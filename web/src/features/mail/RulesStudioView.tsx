@@ -2,16 +2,23 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
+  Ban,
   CheckCircle2,
+  Code2,
   FlaskConical,
+  Forward,
   Pause,
   Pencil,
   Play,
   Plus,
   Search,
   ShieldAlert,
+  Sparkles,
+  Tag,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
@@ -77,15 +84,160 @@ const NUM_OPERATORS = [
   { value: 'lt', label: 'is less than' },
 ] as const
 
+const FIELD_HINTS: Record<string, string> = {
+  sender: 'Full email address (e.g. billing@partner.example)',
+  sender_domain: 'Domain after @ — comma splits multiple domains',
+  recipient: 'Full To or CC recipient address',
+  recipient_domain: 'Domain in To/CC — ideal for restricting outgoing recipients',
+  subject: 'Matches text inside email subject line',
+  reply_to: 'Address set in the Reply-To header',
+  header: 'Checks a custom MIME header name & value',
+  body: 'Scans plain-text / HTML message body text',
+  attachment_ext: 'File extensions without dot (e.g. zip, exe, js)',
+  client_ip: 'IPv4/IPv6 CIDR range of sending relay',
+  size_bytes: 'Total message size threshold in KB',
+  spam_score: 'Built-in spam score (higher = riskier)',
+  all_messages: 'Applies to every message reaching this rule',
+}
+
+const RULE_PRESETS: Record<
+  Direction,
+  Array<{
+    label: string
+    name: string
+    matchMode: 'all' | 'any'
+    conditions: Condition[]
+    actionType: string
+    actionValue: string
+  }>
+> = {
+  inbound: [
+    {
+      label: 'Allow Approved Domains',
+      name: 'Allow Approved Senders',
+      matchMode: 'any',
+      conditions: [{ field: 'sender_domain', operator: 'contains', value: 'trusted.example, partner.example' }],
+      actionType: 'allow',
+      actionValue: 'Approved sender domain',
+    },
+    {
+      label: 'Quarantine Risky Files',
+      name: 'Quarantine Executables & Archives',
+      matchMode: 'any',
+      conditions: [{ field: 'attachment_ext', operator: 'equals', value: 'exe, js, vbs, bat, scr' }],
+      actionType: 'quarantine',
+      actionValue: 'Blocked executable attachment',
+    },
+    {
+      label: 'Forward Team Copy',
+      name: 'Copy Mail to Archive',
+      matchMode: 'all',
+      conditions: [{ field: 'all_messages', operator: 'equals', value: '*' }],
+      actionType: 'redirect',
+      actionValue: '',
+    },
+  ],
+  outbound: [
+    {
+      label: 'Restrict Recipient Domains',
+      name: 'Restrict Outgoing Destinations',
+      matchMode: 'all',
+      conditions: [{ field: 'recipient_domain', operator: 'not_contains', value: 'trusted.example, partner.example' }],
+      actionType: 'block_logged',
+      actionValue: 'Message rejected by outbound policy [POL-OUT]',
+    },
+    {
+      label: 'Allow Specific Recipients',
+      name: 'Allow Partner Outbound',
+      matchMode: 'all',
+      conditions: [{ field: 'recipient_domain', operator: 'contains', value: 'partner.example' }],
+      actionType: 'allow',
+      actionValue: 'Authorized recipient domain',
+    },
+    {
+      label: 'Prefix Subject Line',
+      name: 'Tag Outbound Notice',
+      matchMode: 'all',
+      conditions: [{ field: 'subject', operator: 'not_contains', value: '[CONFIDENTIAL]' }],
+      actionType: 'tag_subject',
+      actionValue: '[CONFIDENTIAL] ',
+    },
+  ],
+}
+
 const ACTION_OPTIONS = [
-  { value: 'allow', label: 'Allow (Stop Processing)', placeholder: 'Optional note' },
-  { value: 'block_logged', label: 'Fail With Message', placeholder: 'Rejection message (e.g. Message blocked by mail policy)' },
-  { value: 'quarantine', label: 'Quarantine', placeholder: 'Reason' },
-  { value: 'discard_logged', label: 'Discard Message', placeholder: 'Reason' },
-  { value: 'redirect', label: 'Forward to Email', placeholder: 'Destination email' },
-  { value: 'tag_subject', label: 'Tag Subject', placeholder: 'Prefix (e.g. [EXTERNAL] )' },
-  { value: 'add_header', label: 'Add Header', placeholder: 'Header value' },
+  {
+    value: 'allow',
+    label: 'Allow',
+    sub: 'Deliver & stop',
+    placeholder: 'Optional note (e.g. Approved sender)',
+    tone: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+    icon: CheckCircle2,
+  },
+  {
+    value: 'block_logged',
+    label: 'Fail & Bounce',
+    sub: 'SMTP 550 reject',
+    placeholder: 'Rejection notice sent to sender (e.g. Policy rejection [POL-01])',
+    tone: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+    icon: XCircle,
+  },
+  {
+    value: 'quarantine',
+    label: 'Quarantine',
+    sub: 'Hold for review',
+    placeholder: 'Hold reason shown in Quarantine tab',
+    tone: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+    icon: ShieldAlert,
+  },
+  {
+    value: 'redirect',
+    label: 'Forward Copy',
+    sub: 'Send copy to...',
+    placeholder: 'Destination email',
+    tone: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
+    icon: Forward,
+  },
+  {
+    value: 'discard_logged',
+    label: 'Discard',
+    sub: 'Silent drop + log',
+    placeholder: 'Ledger reason (never bounces to sender)',
+    tone: 'border-outline-variant bg-surface-container-high text-on-surface-variant',
+    icon: Ban,
+  },
+  {
+    value: 'tag_subject',
+    label: 'Tag Subject',
+    sub: 'Prepend prefix',
+    placeholder: 'Prefix (e.g. [EXTERNAL] )',
+    tone: 'border-indigo-400/40 bg-indigo-500/10 text-indigo-300',
+    icon: Tag,
+  },
+  {
+    value: 'add_header',
+    label: 'Add Header',
+    sub: 'Inject MIME header',
+    placeholder: 'Header value (e.g. verified)',
+    tone: 'border-violet-400/40 bg-violet-500/10 text-violet-300',
+    icon: Code2,
+  },
 ] as const
+
+function splitCommaTokens(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+function fieldLabelFor(val: string): string {
+  return FIELD_OPTIONS.find((f) => f.value === val)?.label ?? val
+}
+
+function opLabelFor(val: string): string {
+  return [...TEXT_OPERATORS, ...IP_OPERATORS, ...NUM_OPERATORS].find((o) => o.value === val)?.label ?? val
+}
 
 function actionLabel(type?: string): string {
   const norm = type === 'forward' ? 'redirect' : type
@@ -204,13 +356,19 @@ function RuleBuilderDrawer({
     } else {
       setName('')
       setMatchMode('all')
-      setConditions([{ field: 'sender_domain', operator: 'equals', value: '' }])
+      setConditions([
+        {
+          field: direction === 'outbound' ? 'recipient_domain' : 'sender_domain',
+          operator: direction === 'outbound' ? 'not_contains' : 'equals',
+          value: '',
+        },
+      ])
       setActionType('allow')
       setActionHeader('')
       setActionValue('')
       setErr('')
     }
-  }, [open, editingRule])
+  }, [open, editingRule, direction])
 
   const saveMut = useMutation({
     mutationFn: async () => {
@@ -307,15 +465,31 @@ function RuleBuilderDrawer({
     )
   }
 
-  const actionMeta = ACTION_OPTIONS.find((a) => a.value === actionType)
+  const actionMeta = ACTION_OPTIONS.find((a) => a.value === actionType) ?? ACTION_OPTIONS[0]
+  const presets = RULE_PRESETS[direction]
+  const isOutbound = direction === 'outbound'
+
+  const applyPreset = (p: (typeof presets)[number]) => {
+    setName(p.name)
+    setMatchMode(p.matchMode)
+    setConditions(p.conditions.map((c) => ({ ...c })))
+    setActionType(p.actionType)
+    setActionHeader('')
+    setActionValue(p.actionValue)
+    setErr('')
+  }
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
       width="max-w-2xl"
-      title={editingRule ? `Edit ${direction === 'inbound' ? 'Incoming' : 'Outgoing'} Rule` : `Add ${direction === 'inbound' ? 'Incoming' : 'Outgoing'} Filter Rule`}
-      subtitle="Match criteria evaluate sequentially; comma-separated values match any item in the list."
+      title={editingRule ? `Edit ${isOutbound ? 'Outgoing' : 'Incoming'} Rule` : `Create ${isOutbound ? 'Outgoing' : 'Incoming'} Filter Rule`}
+      subtitle={
+        isOutbound
+          ? 'Runs on mail leaving your server before external delivery or relay.'
+          : 'Runs on mail arriving at this server before inbox delivery.'
+      }
     >
       <form
         onSubmit={(e) => {
@@ -324,124 +498,289 @@ function RuleBuilderDrawer({
         }}
         className="space-y-5"
       >
-        <div className="grid gap-3 sm:grid-cols-2">
+        {/* 1. Quick-start templates when creating a new rule */}
+        {!editingRule && (
+          <div className="rounded-lg border border-outline-variant/80 bg-surface-container-lowest p-3">
+            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+              <Sparkles className="h-3.5 w-3.5" />
+              Quick Starters ({isOutbound ? 'Outgoing' : 'Incoming'})
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {presets.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => applyPreset(p)}
+                  className="rounded-md border border-outline-variant bg-surface-container-low px-2.5 py-1 text-[11.5px] font-medium text-on-surface transition-colors hover:border-primary/60 hover:bg-primary/10 hover:text-primary"
+                >
+                  + {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 2. Live Human-Readable Rule Preview Sentence */}
+        <div className="rounded-lg border border-primary/25 bg-gradient-to-br from-surface-container-low to-surface-container-lowest px-3.5 py-3">
+          <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-on-surface-variant">
+            <span>Live Rule Logic</span>
+            <span className="font-mono text-primary">{isOutbound ? 'OUTBOUND -> EGRESS' : 'INBOUND -> INBOX'}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs leading-relaxed">
+            <span className="rounded bg-surface-container-high px-1.5 py-0.5 font-mono text-[11px] font-bold text-on-surface">
+              IF {matchMode === 'all' ? 'ALL' : 'ANY'}
+            </span>
+            {conditions.map((c, idx) => (
+              <span key={idx} className="inline-flex flex-wrap items-center gap-1">
+                {idx > 0 && (
+                  <span className="font-mono text-[10.5px] font-bold text-primary">
+                    {matchMode === 'all' ? 'AND' : 'OR'}
+                  </span>
+                )}
+                <span className="rounded border border-outline-variant bg-surface-container-lowest px-2 py-0.5 text-[11.5px] text-on-surface">
+                  <strong className="text-primary">{fieldLabelFor(c.field)}</strong>{' '}
+                  {c.field !== 'all_messages' && (
+                    <>
+                      <span className="text-on-surface-variant">{opLabelFor(c.operator)}</span>{' '}
+                      <code className="font-mono text-sky-300">{c.value.trim() || '...'}</code>
+                    </>
+                  )}
+                </span>
+              </span>
+            ))}
+            <ArrowRight className="h-3.5 w-3.5 text-primary" />
+            <span className={`rounded border px-2 py-0.5 text-[11.5px] font-semibold ${actionMeta.tone}`}>
+              {actionMeta.label}
+              {actionValue.trim() ? `: ${actionValue.trim().slice(0, 36)}${actionValue.trim().length > 36 ? '...' : ''}` : ''}
+            </span>
+          </div>
+        </div>
+
+        {/* 3. Identity */}
+        <div>
           <Input
             label="Rule Name"
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Allow Trusted Domains"
+            placeholder={isOutbound ? 'e.g. Allow Only Partner Recipient Domains' : 'e.g. Allow Trusted Senders'}
           />
-          <Select label="Match Mode" value={matchMode} onChange={(e) => setMatchMode(e.target.value as 'all' | 'any')}>
-            <option value="all">All conditions (AND)</option>
-            <option value="any">Any condition (OR)</option>
-          </Select>
         </div>
 
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-on-surface">Conditions</span>
-            <button
-              type="button"
-              onClick={() => setConditions((prev) => [...prev, { field: 'subject', operator: 'contains', value: '' }])}
-              className="text-xs font-semibold text-primary hover:underline"
-            >
-              + Add Condition
-            </button>
+        {/* 4. WHEN — Connected Conditions Pipeline */}
+        <div className="space-y-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant/60 pb-2.5">
+            <div className="flex items-center gap-2">
+              <span className="rounded bg-primary/15 px-2 py-0.5 font-mono text-[11px] font-bold text-primary">
+                WHEN
+              </span>
+              <span className="text-xs font-semibold text-on-surface">Match Criteria</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div
+                className="inline-flex rounded-md border border-outline-variant bg-surface-container-low p-0.5 text-[11px]"
+                role="group"
+                aria-label="Match logic"
+              >
+                <button
+                  type="button"
+                  onClick={() => setMatchMode('all')}
+                  className={`rounded px-2 py-0.5 font-semibold transition-colors ${
+                    matchMode === 'all' ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  ALL (AND)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMatchMode('any')}
+                  className={`rounded px-2 py-0.5 font-semibold transition-colors ${
+                    matchMode === 'any' ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  ANY (OR)
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setConditions((prev) => [
+                    ...prev,
+                    { field: isOutbound ? 'recipient_domain' : 'subject', operator: 'contains', value: '' },
+                  ])
+                }
+                className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-[11.5px] font-semibold text-primary transition-colors hover:bg-primary/20"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Condition
+              </button>
+            </div>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-1">
             {conditions.map((c, idx) => {
               const isNumeric = c.field === 'size_bytes' || c.field === 'spam_score'
               const isIP = c.field === 'client_ip'
               const isCatchAll = c.field === 'all_messages'
               const ops = isNumeric ? NUM_OPERATORS : isIP ? IP_OPERATORS : TEXT_OPERATORS
+              const parsedTokens = !isCatchAll && !isNumeric ? splitCommaTokens(c.value) : []
 
               return (
-                <div
-                  key={idx}
-                  className="grid gap-2.5 rounded border border-outline-variant bg-surface-container-low p-3 sm:grid-cols-12 sm:items-start"
-                >
-                  <div className="sm:col-span-4">
-                    <Select label="Field" value={c.field} onChange={(e) => updateCond(idx, { field: e.target.value })}>
-                      {FIELD_OPTIONS.filter((f) => f.value !== 'spam_score' || spamEnabled || c.field === 'spam_score').map((f) => (
-                        <option key={f.value} value={f.value}>
-                          {f.label}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-
-                  {!isCatchAll && (
-                    <div className="sm:col-span-3">
-                      <Select label="Operator" value={c.operator} onChange={(e) => updateCond(idx, { operator: e.target.value })}>
-                        {ops.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </Select>
+                <div key={idx}>
+                  {idx > 0 && (
+                    <div className="flex items-center gap-2 py-1 pl-4">
+                      <div className="h-4 w-px bg-outline-variant" />
+                      <span className="rounded border border-primary/35 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-bold text-primary">
+                        {matchMode === 'all' ? 'AND' : 'OR'}
+                      </span>
                     </div>
                   )}
 
-                  {!isCatchAll && (
-                    <div className={conditions.length > 1 ? 'sm:col-span-4' : 'sm:col-span-5'}>
-                      <div className="space-y-2">
-                        {c.field === 'header' && (
-                          <Input
-                            label="Header Name"
-                            placeholder="X-Mailer"
-                            required
-                            value={c.header_name ?? ''}
-                            onChange={(e) => updateCond(idx, { header_name: e.target.value })}
-                            className="font-mono"
-                          />
-                        )}
-                        <Input
-                          label="Value(s)"
-                          placeholder={
-                            isNumeric
-                              ? 'Number'
-                              : isIP
-                                ? '203.0.113.0/24, 198.51.100.5'
-                                : 'trusted.example, partner.example'
-                          }
-                          required
-                          value={c.value}
-                          onChange={(e) => updateCond(idx, { value: e.target.value })}
-                          className="font-mono"
-                        />
+                  <div className="rounded-lg border border-outline-variant bg-surface-container-low p-3">
+                    <div className="grid gap-2.5 sm:grid-cols-12 sm:items-start">
+                      <div className={isCatchAll ? 'sm:col-span-11' : 'sm:col-span-4'}>
+                        <Select label="Field" value={c.field} onChange={(e) => updateCond(idx, { field: e.target.value })}>
+                          {FIELD_OPTIONS.filter((f) => f.value !== 'spam_score' || spamEnabled || c.field === 'spam_score').map(
+                            (f) => (
+                              <option key={f.value} value={f.value}>
+                                {f.label}
+                              </option>
+                            ),
+                          )}
+                        </Select>
                       </div>
-                    </div>
-                  )}
 
-                  {conditions.length > 1 && (
-                    <div className="flex justify-end pt-6 sm:col-span-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-label="Remove condition"
-                        onClick={() => setConditions((prev) => prev.filter((_, i) => i !== idx))}
-                      >
-                        <Trash2 className="h-4 w-4 text-on-error-container" />
-                      </Button>
+                      {!isCatchAll && (
+                        <div className="sm:col-span-3">
+                          <Select label="Operator" value={c.operator} onChange={(e) => updateCond(idx, { operator: e.target.value })}>
+                            {ops.map((o) => (
+                              <option key={o.value} value={o.value}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      )}
+
+                      {!isCatchAll && (
+                        <div className={conditions.length > 1 ? 'sm:col-span-4' : 'sm:col-span-5'}>
+                          <div className="space-y-2">
+                            {c.field === 'header' && (
+                              <Input
+                                label="Header Name"
+                                placeholder="X-Mailer"
+                                required
+                                value={c.header_name ?? ''}
+                                onChange={(e) => updateCond(idx, { header_name: e.target.value })}
+                                className="font-mono"
+                              />
+                            )}
+                            <Input
+                              label="Value(s)"
+                              placeholder={
+                                isNumeric
+                                  ? 'Number'
+                                  : isIP
+                                    ? '203.0.113.0/24, 198.51.100.5'
+                                    : c.field.includes('domain')
+                                      ? 'trusted.example, partner.example'
+                                      : c.field === 'attachment_ext'
+                                        ? 'zip, exe, js'
+                                        : 'Enter value or comma list'
+                              }
+                              required
+                              value={c.value}
+                              onChange={(e) => updateCond(idx, { value: e.target.value })}
+                              className="font-mono"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {conditions.length > 1 && (
+                        <div className="flex justify-end pt-6 sm:col-span-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Remove condition"
+                            onClick={() => setConditions((prev) => prev.filter((_, i) => i !== idx))}
+                          >
+                            <Trash2 className="h-4 w-4 text-on-error-container" />
+                          </Button>
+                        </div>
+                      )}
                     </div>
-                  )}
+
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-on-surface-variant">
+                      <span>{FIELD_HINTS[c.field] ?? ''}</span>
+                      {parsedTokens.length > 1 && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="text-[10.5px] text-on-surface-variant">Matches any:</span>
+                          {parsedTokens.map((tok, tIdx) => (
+                            <span
+                              key={`${tok}-${tIdx}`}
+                              className="inline-flex items-center gap-1 rounded border border-outline-variant bg-surface-container-lowest px-1.5 py-0.5 font-mono text-[10.5px] text-on-surface"
+                            >
+                              {tok}
+                              <button
+                                type="button"
+                                aria-label={`Remove ${tok}`}
+                                onClick={() => {
+                                  const nextTokens = parsedTokens.filter((_, k) => k !== tIdx)
+                                  updateCond(idx, { value: nextTokens.join(', ') })
+                                }}
+                                className="text-on-surface-variant hover:text-rose-400"
+                              >
+                                <X className="h-2.5 w-2.5" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )
             })}
           </div>
         </div>
 
-        <div className="grid gap-3 rounded border border-outline-variant bg-surface-container-low p-3.5 sm:grid-cols-2">
-          <Select label="Action" value={actionType} onChange={(e) => setActionType(e.target.value)}>
-            {ACTION_OPTIONS.map((a) => (
-              <option key={a.value} value={a.value}>
-                {a.label}
-              </option>
-            ))}
-          </Select>
+        {/* 5. THEN — Visual Action Selector Tiles */}
+        <div className="space-y-3 rounded-lg border border-outline-variant bg-surface-container-lowest p-3.5">
+          <div className="flex items-center gap-2 border-b border-outline-variant/60 pb-2">
+            <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-300">
+              THEN
+            </span>
+            <span className="text-xs font-semibold text-on-surface">Action When Matched</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {ACTION_OPTIONS.map((opt) => {
+              const Icon = opt.icon
+              const selected = actionType === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setActionType(opt.value)}
+                  className={`flex flex-col items-start gap-1 rounded-lg border p-2.5 text-left transition-all ${
+                    selected
+                      ? `${opt.tone} ring-1 ring-primary/50 shadow-sm`
+                      : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-outline hover:text-on-surface'
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between">
+                    <Icon className="h-3.5 w-3.5" />
+                    {selected && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
+                  </div>
+                  <div className="text-[12px] font-bold text-on-surface">{opt.label}</div>
+                  <div className="text-[10.5px] opacity-80">{opt.sub}</div>
+                </button>
+              )
+            })}
+          </div>
 
           {actionType === 'add_header' && (
             <Input
@@ -454,38 +793,55 @@ function RuleBuilderDrawer({
             />
           )}
 
-          <div className={actionType === 'add_header' || actionType === 'redirect' ? 'sm:col-span-2' : ''}>
-            {actionType === 'redirect' ? (
-              <ForwardTargetsInput
-                label="Forward To Email(s)"
-                required
-                value={actionValue}
-                onChange={setActionValue}
-                selfEmail={selfEmail}
-                placeholder="forward@example.com, team@example.com"
-                helperText="Press Enter or comma (,) to add multiple recipients. Original email stays in this mailbox."
-              />
-            ) : (
+          {actionType === 'redirect' ? (
+            <ForwardTargetsInput
+              label="Forward To Email(s)"
+              required
+              value={actionValue}
+              onChange={setActionValue}
+              selfEmail={selfEmail}
+              placeholder="forward@example.com, team@example.com"
+              helperText="Press Enter or comma (,) to add multiple recipients. Original email stays in this mailbox."
+            />
+          ) : (
+            <div className="space-y-1.5">
               <Input
-                label="Action Details / Reason"
+                label={actionType === 'block_logged' ? 'Bounce Notice Sent To Sender' : 'Action Details / Reason'}
                 required={actionType === 'tag_subject' || actionType === 'add_header'}
                 value={actionValue}
                 onChange={(e) => setActionValue(e.target.value)}
-                placeholder={actionMeta?.placeholder ?? 'Optional'}
+                placeholder={actionMeta.placeholder}
               />
-            )}
-          </div>
+              {actionType === 'block_logged' && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-on-surface-variant">
+                  <span>Keep bounces neutral (don&apos;t leak rule internals):</span>
+                  <button
+                    type="button"
+                    onClick={() => setActionValue('Delivery blocked by mail policy [POL-01]')}
+                    className="rounded border border-outline-variant bg-surface-container-low px-2 py-0.5 font-mono text-[10.5px] text-on-surface hover:border-primary/50"
+                  >
+                    Use Neutral Notice
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {err && <AlertBanner tone="danger">{err}</AlertBanner>}
 
-        <div className="flex justify-end gap-2 border-t border-outline-variant pt-4">
-          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" size="sm" disabled={saveMut.isPending}>
-            {saveMut.isPending ? 'Saving...' : editingRule ? 'Save Changes' : 'Add Rule'}
-          </Button>
+        <div className="flex items-center justify-between gap-2 border-t border-outline-variant pt-4">
+          <span className="text-[11px] text-on-surface-variant">
+            Rules evaluate top-to-bottom until Allow, Fail, Quarantine, or Discard stops processing.
+          </span>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={saveMut.isPending}>
+              {saveMut.isPending ? 'Saving...' : editingRule ? 'Save Changes' : 'Add Rule'}
+            </Button>
+          </div>
         </div>
       </form>
     </Drawer>
