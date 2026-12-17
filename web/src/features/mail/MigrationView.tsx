@@ -720,7 +720,7 @@ export function MigrationView() {
               <div className="grid gap-3 sm:grid-cols-4">
                 <Input
                   label="Source Hostname or IP"
-                  placeholder="cpmx.example.com"
+                  placeholder="source.example.com"
                   value={host}
                   onChange={(e) => setHost(e.target.value)}
                   required

@@ -99,10 +99,10 @@ filter:
     rules:
       - match: contains
         part: "$header_from:"
-        val: "bank.test"
+        val: "vendor.test"
     actions:
       - action: save
-        dest: "$home/mail/acme.test/alice/.Bank"
+        dest: "$home/mail/acme.test/alice/.Archive"
 `
 	flts, err := ParseFilterYAML(yml)
 	if err != nil {

@@ -414,7 +414,7 @@
         { k: '05 LEDGER', t: 'Mailbox & Event', d: 'Zero silent drops, full trail stored' }
       ],
       deliverLogs: [
-        { ts: '10:14:02.114', tag: 'info', l: 'SMTP', msg: 'MAIL FROM:<billing@partner-bank.in> RCPT TO:<accounts@' + boot.hostname + '>' },
+        { ts: '10:14:02.114', tag: 'info', l: 'SMTP', msg: 'MAIL FROM:<alerts@vendor.example> RCPT TO:<accounts@' + boot.hostname + '>' },
         { ts: '10:14:02.119', tag: 'ok', l: 'PASS', msg: 'SPF pass · DKIM rsa-2048 signature verified' },
         { ts: '10:14:02.121', tag: 'info', l: 'RULE', msg: 'Matched Allow policy #2 -> Deliver to Inbox' },
         { ts: '10:14:02.124', tag: 'ok', l: 'LEDGER', msg: 'Recorded mail_ledger status=delivered event=jmap.push (10ms total)' }

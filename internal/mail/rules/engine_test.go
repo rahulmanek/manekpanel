@@ -100,21 +100,21 @@ func TestPolicyListsVisualOrderAndTrace(t *testing.T) {
 		},
 		{
 			ID:         "r2",
-			PolicyName: "ICICI Strict",
+			PolicyName: "Strict Allowlist",
 			Direction:  DirectionInbound,
-			Name:       "Allow ICICI Domains",
+			Name:       "Allow Trusted Domains",
 			IsActive:   true,
-			Conditions: []Condition{{Field: "sender_domain", Operator: "equals", Value: "icicibank.com, icicicards.com"}},
-			Actions:    []Action{{Type: "allow", Value: "ICICI domain"}},
+			Conditions: []Condition{{Field: "sender_domain", Operator: "equals", Value: "trusted.example, partner.example"}},
+			Actions:    []Action{{Type: "allow", Value: "Trusted domain"}},
 		},
 		{
 			ID:         "r3",
-			PolicyName: "ICICI Strict",
+			PolicyName: "Strict Allowlist",
 			Direction:  DirectionInbound,
 			Name:       "Block All Others",
 			IsActive:   true,
 			Conditions: []Condition{{Field: "all_messages", Operator: "equals", Value: "*"}},
-			Actions:    []Action{{Type: "block_logged", Value: "Only ICICI emails allowed"}},
+			Actions:    []Action{{Type: "block_logged", Value: "Sender domain not allowed"}},
 		},
 	}
 
@@ -128,14 +128,14 @@ func TestPolicyListsVisualOrderAndTrace(t *testing.T) {
 		t.Fatalf("expected immediate allow on r1, got %+v", rAlert)
 	}
 
-	// 2. ICICI domain misses r1, hits r2, stops before r3.
-	rIcici := Evaluate(pipeline, MessageContext{
+	// 2. Trusted domain misses r1, hits r2, stops before r3.
+	rTrusted := Evaluate(pipeline, MessageContext{
 		Direction:  DirectionInbound,
-		Sender:     "statement@icicibank.com",
+		Sender:     "alerts@trusted.example",
 		Recipients: []string{"a@x.com"},
 	})
-	if rIcici.Decision != DecisionAllow || rIcici.MatchedRuleID != "r2" || len(rIcici.Trace) != 2 {
-		t.Fatalf("expected allow on r2 with 2 trace steps, got %+v", rIcici)
+	if rTrusted.Decision != DecisionAllow || rTrusted.MatchedRuleID != "r2" || len(rTrusted.Trace) != 2 {
+		t.Fatalf("expected allow on r2 with 2 trace steps, got %+v", rTrusted)
 	}
 
 	// 3. Random domain misses r1 & r2, blocked by r3.
@@ -144,13 +144,13 @@ func TestPolicyListsVisualOrderAndTrace(t *testing.T) {
 		Sender:     "promo@random.com",
 		Recipients: []string{"a@x.com"},
 	})
-	if rRandom.Decision != DecisionBlock || rRandom.MatchedPolicyName != "ICICI Strict" || len(rRandom.Trace) != 3 {
+	if rRandom.Decision != DecisionBlock || rRandom.MatchedPolicyName != "Strict Allowlist" || len(rRandom.Trace) != 3 {
 		t.Fatalf("expected block by r3, got %+v", rRandom)
 	}
 
 	// 4. Comma-separated values work directly.
-	if res := Evaluate(pipeline, MessageContext{Direction: DirectionInbound, Sender: "bill@icicicards.com"}); res.Decision != DecisionAllow {
-		t.Fatalf("expected comma-separated equals to allow icicicards.com, got %+v", res)
+	if res := Evaluate(pipeline, MessageContext{Direction: DirectionInbound, Sender: "notice@partner.example"}); res.Decision != DecisionAllow {
+		t.Fatalf("expected comma-separated equals to allow partner.example, got %+v", res)
 	}
 
 	// 5. Client IP CIDR matching works.

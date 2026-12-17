@@ -45,7 +45,7 @@ export const NAV_ITEMS: NavItem[] = [
 
   // Mail Engine
   { id: 'mailboxes', label: 'Mailboxes & Aliases', group: 'Mail Engine', keywords: ['email', 'accounts', 'forwarders', 'routing', 'quota'], roles: ALL_ROLES },
-  { id: 'rules', label: 'Filters & Rules', group: 'Mail Engine', keywords: ['policies', 'simulator', 'icici', 'cidr'], roles: ALL_ROLES },
+  { id: 'rules', label: 'Filters & Rules', group: 'Mail Engine', keywords: ['policies', 'simulator', 'filters', 'cidr'], roles: ALL_ROLES },
   { id: 'relays', label: 'Outbound Relays', group: 'Mail Engine', keywords: ['brevo', 'ses', 'postmark', 'smarthost'], roles: ADMIN_ROLES },
   { id: 'spam', label: 'Spam Filtering', group: 'Mail Engine', keywords: ['scoring', 'threshold', 'trust', 'stalwart'], roles: ADMIN_ROLES },
   { id: 'migration', label: 'cPanel Migration', group: 'Mail Engine', keywords: ['cpanel', 'maildir', 'imap', 'import', 'migration'], roles: WRITE_TENANT_ROLES },

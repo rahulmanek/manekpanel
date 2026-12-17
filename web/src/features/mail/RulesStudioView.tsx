@@ -79,11 +79,11 @@ const NUM_OPERATORS = [
 
 const ACTION_OPTIONS = [
   { value: 'allow', label: 'Allow (Stop Processing)', placeholder: 'Optional note' },
-  { value: 'block_logged', label: 'Fail With Message', placeholder: 'Rejection message (e.g. Only ICICI emails allowed)' },
+  { value: 'block_logged', label: 'Fail With Message', placeholder: 'Rejection message (e.g. Message blocked by mail policy)' },
   { value: 'quarantine', label: 'Quarantine', placeholder: 'Reason' },
   { value: 'discard_logged', label: 'Discard Message', placeholder: 'Reason' },
   { value: 'redirect', label: 'Forward to Email', placeholder: 'Destination email' },
-  { value: 'tag_subject', label: 'Tag Subject', placeholder: 'Prefix (e.g. [BANK] )' },
+  { value: 'tag_subject', label: 'Tag Subject', placeholder: 'Prefix (e.g. [EXTERNAL] )' },
   { value: 'add_header', label: 'Add Header', placeholder: 'Header value' },
 ] as const
 
@@ -330,7 +330,7 @@ function RuleBuilderDrawer({
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Allow ICICI Domains"
+            placeholder="e.g. Allow Trusted Domains"
           />
           <Select label="Match Mode" value={matchMode} onChange={(e) => setMatchMode(e.target.value as 'all' | 'any')}>
             <option value="all">All conditions (AND)</option>
@@ -404,7 +404,7 @@ function RuleBuilderDrawer({
                               ? 'Number'
                               : isIP
                                 ? '203.0.113.0/24, 198.51.100.5'
-                                : 'icicibank.com, icicicards.com'
+                                : 'trusted.example, partner.example'
                           }
                           required
                           value={c.value}
@@ -449,7 +449,7 @@ function RuleBuilderDrawer({
               required
               value={actionHeader}
               onChange={(e) => setActionHeader(e.target.value)}
-              placeholder="X-Bank-Verified"
+              placeholder="X-Policy-Verified"
               className="font-mono"
             />
           )}
@@ -727,7 +727,7 @@ function PoliciesTab() {
             <EmptyState
               icon={ShieldAlert}
               title="No reusable policies yet"
-              description="Create named rule templates like 'ICICI Bank Only' and assign them across multiple mailboxes."
+              description="Create named rule templates like 'Trusted Senders Only' and assign them across multiple mailboxes."
               action={
                 <Button size="sm" disabled={isReadOnly} onClick={() => setCreatePolOpen(true)}>
                   <Plus className="h-3.5 w-3.5" /> Create Policy
@@ -904,13 +904,13 @@ function PoliciesTab() {
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. ICICI Bank Only"
+            placeholder="e.g. Trusted Senders Only"
           />
           <Input
             label="Description (optional)"
             value={desc}
             onChange={(e) => setDesc(e.target.value)}
-            placeholder="Allow ICICI emails and block others"
+            placeholder="Allow approved senders and block others"
           />
           {modalErr && <AlertBanner tone="danger">{modalErr}</AlertBanner>}
           <div className="flex justify-end gap-2 border-t border-outline-variant pt-3">
@@ -977,7 +977,7 @@ function AccountFiltersTab() {
 
   // Simulator
   const [testDir, setTestDir] = useState<Direction>('inbound')
-  const [simSender, setSimSender] = useState('alerts@icicibank.com')
+  const [simSender, setSimSender] = useState('sender@trusted.example')
   const [simRcpt, setSimRcpt] = useState('')
   const [simSubject, setSimSubject] = useState('Test email')
   const [simClientIP, setSimClientIP] = useState('')
