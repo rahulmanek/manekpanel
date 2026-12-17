@@ -3,7 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
   Lock,
   Pencil,
   PlugZap,
@@ -11,6 +16,7 @@ import {
   RefreshCw,
   Route,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Webhook,
 } from 'lucide-react'
@@ -110,7 +116,11 @@ export function RelayProfilesView() {
   const [testingID, setTestingID] = useState<string | null>(null)
   const [delTarget, setDelTarget] = useState<RelayDTO | null>(null)
   const [delErr, setDelErr] = useState('')
-  const [copiedProvider, setCopiedProvider] = useState<string | null>(null)
+  const [copiedRelayID, setCopiedRelayID] = useState<string | null>(null)
+  const [revealedURLs, setRevealedURLs] = useState<Record<string, string>>({})
+  const [webhookBusyID, setWebhookBusyID] = useState<string | null>(null)
+  const [webhookBanner, setWebhookBanner] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
+  const [showSupportedCatalog, setShowSupportedCatalog] = useState(false)
   const [copiedDrawerURL, setCopiedDrawerURL] = useState(false)
   const [netMsg, setNetMsg] = useState('')
   const [netErr, setNetErr] = useState('')
@@ -140,20 +150,71 @@ export function RelayProfilesView() {
     queryFn: async () => unwrap(await api.GET('/api/v1/admin/relays/providers')),
   })
 
-  const missingWebhookRelays = useMemo(() => {
-    const readyProviders = new Set(
-      (providersQ.data?.items ?? []).filter((p) => p.webhook_ready).map((p) => p.id),
-    )
-    return (relaysQ.data?.items ?? []).filter(
-      (rp) => rp.is_active && readyProviders.has(rp.provider) && !rp.has_webhook_secret,
-    )
-  }, [providersQ.data?.items, relaysQ.data?.items])
+  const providerById = useMemo(() => {
+    const map = new Map<string, components['schemas']['ProviderInfo']>()
+    for (const p of providersQ.data?.items ?? []) {
+      map.set(p.id, p)
+    }
+    return map
+  }, [providersQ.data?.items])
 
   const generateWebhookSecret = () => {
     const bytes = new Uint8Array(16)
     crypto.getRandomValues(bytes)
     setWebhookSecret(Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''))
   }
+
+  const copySavedWebhookURL = async (relayID: string, toggleReveal = false) => {
+    setWebhookBusyID(relayID)
+    setWebhookBanner(null)
+    try {
+      const info = unwrap(
+        await api.GET('/api/v1/admin/relays/{id}/webhook-url', { params: { path: { id: relayID } } }),
+      )
+      if (!info.configured) {
+        setWebhookBanner({ tone: 'danger', text: 'Webhook secret not configured yet. Click Enable Webhook first.' })
+        return
+      }
+      if (toggleReveal) {
+        setRevealedURLs((prev) => ({ ...prev, [relayID]: info.webhook_url }))
+        return
+      }
+      await navigator.clipboard.writeText(info.webhook_url)
+      setRevealedURLs((prev) => ({ ...prev, [relayID]: info.webhook_url }))
+      setCopiedRelayID(relayID)
+      setTimeout(() => setCopiedRelayID(null), 1800)
+    } catch (e) {
+      setWebhookBanner({ tone: 'danger', text: (e as Error).message })
+    } finally {
+      setWebhookBusyID(null)
+    }
+  }
+
+  const enableOrRotateWebhookMut = useMutation({
+    mutationFn: async (rp: RelayDTO) => {
+      setWebhookBusyID(rp.id)
+      const res = unwrap(
+        await api.POST('/api/v1/admin/relays/{id}/webhook-secret', { params: { path: { id: rp.id } } }),
+      )
+      return { rp, res }
+    },
+    onSuccess: ({ rp, res }) => {
+      setWebhookBusyID(null)
+      setRevealedURLs((prev) => ({ ...prev, [rp.id]: res.webhook_url }))
+      void navigator.clipboard.writeText(res.webhook_url).catch(() => {})
+      setCopiedRelayID(rp.id)
+      setTimeout(() => setCopiedRelayID(null), 2200)
+      setWebhookBanner({
+        tone: 'success',
+        text: `Webhook enabled for "${rp.name}" and full callback URL copied to clipboard.`,
+      })
+      void qc.invalidateQueries({ queryKey: ['admin-relays'] })
+    },
+    onError: (e) => {
+      setWebhookBusyID(null)
+      setWebhookBanner({ tone: 'danger', text: (e as Error).message })
+    },
+  })
 
   const webhookEventsQ = useQuery({
     queryKey: ['admin-relay-webhook-events'],
@@ -485,111 +546,176 @@ export function RelayProfilesView() {
         </div>
       )}
 
-      {/* TAB 2: PROVIDER WEBHOOKS (DEDICATED MULTI-PROVIDER SYSTEM) */}
+      {/* TAB 2: PROVIDER WEBHOOKS (CLEAN YOUR-RELAYS-FIRST UX) */}
       {subTab === 'webhooks' && (
         <div className="space-y-5">
-          {missingWebhookRelays.length > 0 && (
-            <AlertBanner tone="warn" title="Webhook Secret missing — relayed emails will stop at 'relayed' instead of 'delivered'">
-              <div className="mt-1 space-y-2 text-xs">
-                <p>
-                  Relay profiles below support live delivery/bounce webhooks, but no Webhook Secret is configured yet.
-                  Until configured, emails sent through them show <strong>relayed</strong> (handed off to provider) and cannot update to <strong>delivered</strong> or <strong>bounced</strong>:
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {missingWebhookRelays.map((rp) => (
-                    <Button key={rp.id} size="sm" variant="secondary" onClick={() => openEditDrawer(rp)}>
-                      <Pencil className="h-3.5 w-3.5" /> Set Webhook Secret for {rp.name}
-                    </Button>
-                  ))}
-                </div>
-              </div>
+          {webhookBanner && (
+            <AlertBanner tone={webhookBanner.tone} onDismiss={() => setWebhookBanner(null)}>
+              {webhookBanner.text}
             </AlertBanner>
           )}
+
+          {/* Crisp 1-line explainer for why webhooks exist */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 text-xs">
+            <p className="text-on-surface-variant">
+              <strong className="text-on-surface">Why connect a webhook?</strong> Without one, relayed mail stops at{' '}
+              <span className="font-mono text-on-surface">relayed</span>. Connecting your provider lets ManekPanel update{' '}
+              <strong className="text-on-surface">Track Delivery</strong> to{' '}
+              <span className="font-mono text-success">delivered</span> or{' '}
+              <span className="font-mono text-error">bounced</span> automatically.
+            </p>
+          </div>
+
+          {/* Primary Card: YOUR Configured Relay Profiles Only */}
           <Card
-            title="Provider Webhook Endpoints"
-            subtitle="Each relay uses its own webhook endpoint under /webhooks/relay/{provider} to record final Delivered or Bounced status."
-            noPadding
+            title="Your Relay Webhook Connections"
+            subtitle="Only outbound relays configured on this server appear here — copy the callback URL and paste it in your provider dashboard."
           >
-            {providersQ.isLoading ? (
-              <div className="p-4">
-                <SkeletonRows count={4} />
-              </div>
+            {relaysQ.isLoading || providersQ.isLoading ? (
+              <SkeletonRows count={2} />
+            ) : (relaysQ.data?.items ?? []).length === 0 ? (
+              <EmptyState
+                icon={Webhook}
+                title="No outbound relays configured yet"
+                description="Add a Brevo or other SMTP relay profile under Relay Profiles first, then connect its delivery webhook here."
+                action={
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setSubTab('profiles')
+                      openCreateDrawer()
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Relay Profile
+                  </Button>
+                }
+              />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
-                    <tr>
-                      <th className="px-4 py-2.5">Provider</th>
-                      <th className="px-4 py-2.5">Status</th>
-                      <th className="px-4 py-2.5">Webhook URL</th>
-                      <th className="px-4 py-2.5">Events &amp; Notes</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline-variant">
-                    {(providersQ.data?.items ?? []).map((p) => {
-                      const fullURL = `${origin}${p.webhook_path}`
-                      const copied = copiedProvider === p.id
-                      return (
-                        <tr key={p.id} className="hover:bg-surface-container/50">
-                          <td className="px-4 py-3 align-top">
-                            <div className="font-semibold text-on-surface">{p.label}</div>
-                            <div className="font-mono text-[11px] text-on-surface-variant">
-                              SMTP: {p.default_host || 'custom'}:{p.default_port}
-                            </div>
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3 align-top">
-                            <div className="flex flex-col gap-1">
-                              <Badge tone="success">SMTP Relay Ready</Badge>
-                              <Badge tone={p.webhook_ready ? 'primary' : 'neutral'}>
-                                {p.webhook_ready ? 'Live Delivery Telemetry ✓' : 'SMTP Only (No Inbound Webhook)'}
-                              </Badge>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 align-top">
-                            <div className="flex items-center gap-2">
-                              <code className="rounded border border-outline-variant bg-surface-container-lowest px-2 py-1 font-mono text-[11px] text-primary">
-                                {fullURL}
-                              </code>
+              <div className="space-y-4">
+                {(relaysQ.data?.items ?? []).map((rp) => {
+                  const pInfo = providerById.get(rp.provider)
+                  const supportsWebhook = Boolean(pInfo?.webhook_ready)
+                  const revealedURL = revealedURLs[rp.id]
+                  const isBusy = webhookBusyID === rp.id
+                  const isCopied = copiedRelayID === rp.id
+                  const fallbackMaskedURL = `${origin}${pInfo?.webhook_path ?? `/webhooks/relay/${rp.provider}`}?secret=••••••••••••••••••••`
+
+                  return (
+                    <div
+                      key={rp.id}
+                      className="rounded-lg border border-outline-variant bg-surface-container-lowest p-4 space-y-3"
+                    >
+                      {/* Relay Card Header */}
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-on-surface">{rp.name}</span>
+                            <Badge tone="info">{pInfo?.label ?? rp.provider}</Badge>
+                            {!rp.is_active && <Badge tone="neutral">Paused</Badge>}
+                            {supportsWebhook ? (
+                              rp.has_webhook_secret ? (
+                                <Badge tone="success">Webhook Connected ✓</Badge>
+                              ) : (
+                                <Badge tone="warn">Setup Needed</Badge>
+                              )
+                            ) : (
+                              <Badge tone="neutral">SMTP Only (No Webhook)</Badge>
+                            )}
+                          </div>
+                          <div className="mt-1 font-mono text-[11px] text-on-surface-variant">
+                            {rp.host || 'direct'}:{rp.port} · {mailboxUsageByRelay.get(rp.id) ?? 0} mailbox(es)
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {supportsWebhook && !rp.has_webhook_secret && (
+                            <Button
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => enableOrRotateWebhookMut.mutate(rp)}
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              {isBusy ? 'Enabling...' : 'Enable Webhook & Copy URL'}
+                            </Button>
+                          )}
+                          {supportsWebhook && rp.has_webhook_secret && (
+                            <>
+                              <Button
+                                size="sm"
+                                disabled={isBusy}
+                                onClick={() => void copySavedWebhookURL(rp.id)}
+                              >
+                                {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                                {isCopied ? 'Copied Full URL!' : 'Copy Full URL'}
+                              </Button>
                               <Button
                                 size="sm"
                                 variant="secondary"
+                                disabled={isBusy}
                                 onClick={() => {
-                                  void navigator.clipboard.writeText(fullURL)
-                                  setCopiedProvider(p.id)
-                                  setTimeout(() => setCopiedProvider(null), 1500)
+                                  if (revealedURL) {
+                                    setRevealedURLs((prev) => {
+                                      const next = { ...prev }
+                                      delete next[rp.id]
+                                      return next
+                                    })
+                                  } else {
+                                    void copySavedWebhookURL(rp.id, true)
+                                  }
                                 }}
+                                title={revealedURL ? 'Hide secret in URL' : 'Show full URL'}
                               >
-                                {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
+                                {revealedURL ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                                {revealedURL ? 'Hide' : 'Reveal'}
                               </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={isBusy}
+                                onClick={() => enableOrRotateWebhookMut.mutate(rp)}
+                                title="Generate a fresh webhook secret and copy the new URL"
+                              >
+                                <KeyRound className="h-3.5 w-3.5" /> Rotate Secret
+                              </Button>
+                            </>
+                          )}
+                          <Button size="sm" variant="secondary" onClick={() => openEditDrawer(rp)}>
+                            <Pencil className="h-3.5 w-3.5" /> Edit Relay
+                          </Button>
+                        </div>
+                      </div>
+
+                      {/* Connection URL + Provider Instructions */}
+                      {supportsWebhook ? (
+                        <div className="space-y-2.5 pt-1">
+                          {rp.has_webhook_secret ? (
+                            <div className="rounded border border-outline-variant bg-surface-container-low px-3 py-2 font-mono text-[11px] break-all">
+                              <span className="text-on-surface-variant">Callback URL: </span>
+                              <span className="text-primary">{revealedURL || fallbackMaskedURL}</span>
                             </div>
-                            {p.secret_header && (
-                              <div className="mt-1 font-mono text-[10px] text-on-surface-variant">
-                                Header: {p.secret_header} (or ?secret=...)
-                              </div>
-                            )}
-                          </td>
-                          <td className="max-w-md px-4 py-3 align-top text-[11px] text-on-surface-variant">
-                            <p>{p.notes}</p>
-                            {p.id === 'brevo' ? (
-                              <BrevoWebhookGuide compact />
-                            ) : (
-                              (p.supported_events ?? []).length > 0 && (
-                                <p className="mt-1 font-mono text-[10px] text-on-surface">
-                                  Events: {(p.supported_events ?? []).join(', ')}
-                                </p>
-                              )
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+                          ) : (
+                            <div className="rounded border border-warning/40 bg-warning-container/15 px-3 py-2 text-xs text-on-surface-variant">
+                              Click <strong className="text-primary">Enable Webhook &amp; Copy URL</strong> above to generate a unique secret token and copy your ready-to-paste callback URL in one step.
+                            </div>
+                          )}
+
+                          {rp.provider === 'brevo' && <BrevoWebhookGuide compact />}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-on-surface-variant">
+                          Outbound email delivers cleanly via {pInfo?.label ?? rp.provider} SMTP, and Track Delivery logs{' '}
+                          <span className="font-mono text-on-surface">relayed</span> handoffs. Live webhook callbacks are not yet enabled for this provider.
+                        </p>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
             )}
           </Card>
 
-          <Card title={`Recent Provider Webhook Callbacks (${(webhookEventsQ.data?.items ?? []).length})`} noPadding>
+          {/* Recent Callbacks Table */}
+          <Card title={`Recent Delivery Callbacks (${(webhookEventsQ.data?.items ?? []).length})`} noPadding>
             {webhookEventsQ.isLoading ? (
               <div className="p-4">
                 <SkeletonRows count={3} />
@@ -598,8 +724,8 @@ export function RelayProfilesView() {
               <div className="p-5">
                 <EmptyState
                   icon={Webhook}
-                  title="No provider webhook events received yet"
-                  description="Once Brevo (or a connected provider) posts delivery/bounce webhooks, live provider events appear here and automatically update Track Delivery."
+                  title="No provider callbacks received yet"
+                  description="Once your webhook URL is added inside Brevo, delivered and bounced status updates appear here automatically."
                 />
               </div>
             ) : (
@@ -651,6 +777,51 @@ export function RelayProfilesView() {
               </div>
             )}
           </Card>
+
+          {/* Compact Collapsible Provider Support Matrix */}
+          <div className="rounded-lg border border-outline-variant bg-surface-container-low">
+            <button
+              type="button"
+              onClick={() => setShowSupportedCatalog((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-medium text-on-surface-variant hover:text-on-surface"
+            >
+              <span className="flex items-center gap-2">
+                {showSupportedCatalog ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                <span>Supported SMTP Relays &amp; Webhook Availability ({(providersQ.data?.items ?? []).length})</span>
+              </span>
+              <span className="font-mono text-[11px] text-outline">
+                {showSupportedCatalog ? 'Hide matrix' : 'View all providers'}
+              </span>
+            </button>
+            {showSupportedCatalog && (
+              <div className="border-t border-outline-variant overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
+                    <tr>
+                      <th className="px-4 py-2">Provider</th>
+                      <th className="px-4 py-2">Default SMTP</th>
+                      <th className="px-4 py-2">Webhook Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline-variant">
+                    {(providersQ.data?.items ?? []).map((p) => (
+                      <tr key={p.id}>
+                        <td className="px-4 py-2.5 font-medium text-on-surface">{p.label}</td>
+                        <td className="px-4 py-2.5 font-mono text-[11px] text-on-surface-variant">
+                          {p.default_host || 'custom'}:{p.default_port}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <Badge tone={p.webhook_ready ? 'success' : 'neutral'}>
+                            {p.webhook_ready ? 'Live Webhook Ready' : 'SMTP Relay Only'}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -875,16 +1046,22 @@ export function RelayProfilesView() {
               <Button type="button" size="sm" variant="secondary" onClick={generateWebhookSecret}>
                 Generate Webhook Secret
               </Button>
-              {webhookSecret.trim() && (
+              {(webhookSecret.trim() || editingRelay?.has_webhook_secret) && (
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
                   onClick={() => {
-                    const url = `${origin}/webhooks/relay/${provider}?secret=${encodeURIComponent(webhookSecret.trim())}`
-                    void navigator.clipboard.writeText(url)
-                    setCopiedDrawerURL(true)
-                    setTimeout(() => setCopiedDrawerURL(false), 1800)
+                    if (webhookSecret.trim()) {
+                      const url = `${origin}/webhooks/relay/${provider}?secret=${encodeURIComponent(webhookSecret.trim())}`
+                      void navigator.clipboard.writeText(url)
+                      setCopiedDrawerURL(true)
+                      setTimeout(() => setCopiedDrawerURL(false), 1800)
+                    } else if (editingRelay) {
+                      void copySavedWebhookURL(editingRelay.id)
+                      setCopiedDrawerURL(true)
+                      setTimeout(() => setCopiedDrawerURL(false), 1800)
+                    }
                   }}
                 >
                   {copiedDrawerURL ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
@@ -896,9 +1073,9 @@ export function RelayProfilesView() {
               <div className="rounded border border-outline-variant bg-surface-container-low p-2 font-mono text-[11px] text-on-surface-variant break-all">
                 Paste this URL in {provider} Transactional Webhooks:{' '}
                 <span className="text-primary">
-                  {`${origin}/webhooks/relay/${provider}?secret=${
-                    webhookSecret.trim() ? encodeURIComponent(webhookSecret.trim()) : '<YOUR_SAVED_SECRET>'
-                  }`}
+                  {webhookSecret.trim()
+                    ? `${origin}/webhooks/relay/${provider}?secret=${encodeURIComponent(webhookSecret.trim())}`
+                    : `${origin}/webhooks/relay/${provider}?secret=•••••••• (click Copy Full URL above)`}
                 </span>
               </div>
             )}

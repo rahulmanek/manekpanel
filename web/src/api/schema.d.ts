@@ -594,6 +594,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/relays/{id}/webhook-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate or rotate a relay webhook secret and return the ready callback URL */
+        post: operations["admin-relays-rotate-webhook-secret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/relays/{id}/webhook-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get ready-to-paste webhook callback URL for an existing relay profile */
+        get: operations["admin-relays-webhook-url"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/retention-settings": {
         parameters: {
             query?: never;
@@ -4785,6 +4819,20 @@ export interface components {
             tls_mode: string;
             username: string;
         };
+        RelayWebhookURLDTO: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RelayWebhookURLDTO.json
+             */
+            readonly $schema?: string;
+            configured: boolean;
+            header_name: string;
+            provider: string;
+            secret?: string;
+            webhook_path: string;
+            webhook_url: string;
+        };
         SecretEnvelope: {
             db_password?: string;
             hook_secret?: string;
@@ -6559,6 +6607,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Admin-relays-testResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-relays-rotate-webhook-secret": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+                Host?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelayWebhookURLDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-relays-webhook-url": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+                Host?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelayWebhookURLDTO"];
                 };
             };
             /** @description Error */

@@ -325,3 +325,40 @@ func TestPublicLandingInteractivePortalAndAssets(t *testing.T) {
 		t.Fatalf("GET /assets/portal.js leaked private panel_base_path /manekpanel")
 	}
 }
+
+func TestRelayWebhookURLBuilderAndAuthBoundary(t *testing.T) {
+	box, err := crypto.NewEphemeralBox()
+	if err != nil {
+		t.Fatalf("NewEphemeralBox: %v", err)
+	}
+	cfg := config.Load()
+	cfg.Hostname = "post.example.com"
+	srv := newServer(cfg, nil, box, nil, nil, nil)
+
+	path, full := srv.buildRelayWebhookURL(context.Background(), "", "/webhooks/relay/brevo", "ab+cd")
+	if path != "/webhooks/relay/brevo?secret=ab%2Bcd" {
+		t.Fatalf("unexpected encoded path: %q", path)
+	}
+	if full != "https://post.example.com/webhooks/relay/brevo?secret=ab%2Bcd" {
+		t.Fatalf("unexpected full URL: %q", full)
+	}
+
+	_, localURL := srv.buildRelayWebhookURL(context.Background(), "127.0.0.1:8080", "/webhooks/relay/brevo", "s1")
+	if localURL != "http://127.0.0.1:8080/webhooks/relay/brevo?secret=s1" {
+		t.Fatalf("unexpected localhost URL: %q", localURL)
+	}
+
+	h := srv.handler()
+	id := uuid.New().String()
+	for _, ep := range []struct{ m, p string }{
+		{http.MethodGet, "/api/v1/admin/relays/" + id + "/webhook-url"},
+		{http.MethodPost, "/api/v1/admin/relays/" + id + "/webhook-secret"},
+	} {
+		req := httptest.NewRequest(ep.m, ep.p, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized && rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s %s expected 401/503 unauthenticated, got %d", ep.m, ep.p, rec.Code)
+		}
+	}
+}

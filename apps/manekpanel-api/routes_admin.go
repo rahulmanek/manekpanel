@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/smtp"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +53,34 @@ type RelayProfileCreateBody struct {
 	TLSMode            string `json:"tls_mode" enum:"starttls,tls,none" default:"starttls"`
 	IsDefaultSmarthost bool   `json:"is_default_smarthost"`
 	IsActive           bool   `json:"is_active" default:"true"`
+}
+
+type RelayWebhookURLDTO struct {
+	Configured  bool   `json:"configured"`
+	Provider    string `json:"provider"`
+	HeaderName  string `json:"header_name"`
+	WebhookPath string `json:"webhook_path"`
+	WebhookURL  string `json:"webhook_url"`
+	Secret      string `json:"secret,omitempty"`
+}
+
+func (s *server) buildRelayWebhookURL(ctx context.Context, hostHeader, providerPath, secret string) (string, string) {
+	fullPath := providerPath
+	if secret != "" {
+		fullPath = providerPath + "?secret=" + url.QueryEscape(secret)
+	}
+	host := strings.TrimSpace(hostHeader)
+	if host == "" {
+		host = strings.TrimSpace(s.effectiveHostname(ctx))
+	}
+	if host == "" {
+		host = "localhost"
+	}
+	scheme := "https"
+	if strings.HasPrefix(host, "127.0.0.1") || strings.HasPrefix(host, "localhost") {
+		scheme = "http"
+	}
+	return fullPath, scheme + "://" + host + fullPath
 }
 
 func toRelayDTO(rp db.RelayProfile) RelayProfileDTO {
@@ -593,6 +624,132 @@ func (s *server) registerAdminRoutes() {
 		}{}
 		out.Body.Deleted = true
 		return out, nil
+	})
+
+	huma.Register(s.api, huma.Operation{
+		OperationID: "admin-relays-webhook-url",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/admin/relays/{id}/webhook-url",
+		Summary:     "Get ready-to-paste webhook callback URL for an existing relay profile",
+		Tags:        []string{"Admin"},
+	}, func(ctx context.Context, in *struct {
+		Cookie string `header:"Cookie"`
+		Host   string `header:"Host"`
+		ID     string `path:"id"`
+	}) (*struct {
+		CacheControl string `header:"Cache-Control"`
+		Body         RelayWebhookURLDTO
+	}, error) {
+		if _, err := s.requireRole(ctx, in.Cookie, "owner", "admin"); err != nil {
+			return nil, err
+		}
+		id, err := uuid.Parse(in.ID)
+		if err != nil {
+			return nil, huma.Error400BadRequest("invalid uuid")
+		}
+		rp, err := s.store.Q.GetRelayProfile(ctx, id)
+		if err != nil {
+			return nil, huma.Error404NotFound("relay profile not found")
+		}
+		ad, ok := relay.Adapter(rp.Provider)
+		if !ok || !ad.Info().WebhookReady {
+			return nil, huma.Error400BadRequest("this relay provider does not accept inbound webhooks")
+		}
+		var plainSecret string
+		if len(rp.WebhookSecretEnc) > 0 && s.box != nil {
+			if dec, dErr := s.box.Decrypt(rp.WebhookSecretEnc); dErr == nil {
+				plainSecret = string(dec)
+			}
+		}
+		pathWithSecret, fullURL := s.buildRelayWebhookURL(ctx, in.Host, ad.Info().WebhookPath, plainSecret)
+		return &struct {
+			CacheControl string `header:"Cache-Control"`
+			Body         RelayWebhookURLDTO
+		}{
+			CacheControl: "no-store",
+			Body: RelayWebhookURLDTO{
+				Configured:  plainSecret != "",
+				Provider:    rp.Provider,
+				HeaderName:  ad.Info().SecretHeader,
+				WebhookPath: pathWithSecret,
+				WebhookURL:  fullURL,
+				Secret:      plainSecret,
+			},
+		}, nil
+	})
+
+	huma.Register(s.api, huma.Operation{
+		OperationID: "admin-relays-rotate-webhook-secret",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/admin/relays/{id}/webhook-secret",
+		Summary:     "Generate or rotate a relay webhook secret and return the ready callback URL",
+		Tags:        []string{"Admin"},
+	}, func(ctx context.Context, in *struct {
+		Cookie string `header:"Cookie"`
+		Host   string `header:"Host"`
+		ID     string `path:"id"`
+	}) (*struct {
+		CacheControl string `header:"Cache-Control"`
+		Body         RelayWebhookURLDTO
+	}, error) {
+		u, err := s.requireRole(ctx, in.Cookie, "owner", "admin")
+		if err != nil {
+			return nil, err
+		}
+		id, err := uuid.Parse(in.ID)
+		if err != nil {
+			return nil, huma.Error400BadRequest("invalid uuid")
+		}
+		rp, err := s.store.Q.GetRelayProfile(ctx, id)
+		if err != nil {
+			return nil, huma.Error404NotFound("relay profile not found")
+		}
+		ad, ok := relay.Adapter(rp.Provider)
+		if !ok || !ad.Info().WebhookReady {
+			return nil, huma.Error400BadRequest("this relay provider does not accept inbound webhooks")
+		}
+		var rawBytes [16]byte
+		if _, err := rand.Read(rawBytes[:]); err != nil {
+			return nil, huma.Error500InternalServerError("failed to generate secret")
+		}
+		plainSecret := hex.EncodeToString(rawBytes[:])
+		whEnc, err := s.box.Encrypt([]byte(plainSecret))
+		if err != nil {
+			return nil, huma.Error500InternalServerError(err.Error())
+		}
+		if _, err := s.store.Q.UpdateRelayProfile(ctx, db.UpdateRelayProfileParams{
+			ID:                 rp.ID,
+			Name:               rp.Name,
+			Provider:           rp.Provider,
+			Host:               rp.Host,
+			Port:               rp.Port,
+			Username:           rp.Username,
+			SecretEnc:          nil,
+			WebhookSecretEnc:   whEnc,
+			TlsMode:            rp.TlsMode,
+			IsDefaultSmarthost: rp.IsDefaultSmarthost,
+			IsActive:           rp.IsActive,
+		}); err != nil {
+			return nil, huma.Error500InternalServerError(err.Error())
+		}
+		s.audit(ctx, &u.ID, "admin.relay_webhook_secret_rotate", "relay_profile", rp.ID.String(), map[string]any{
+			"name": rp.Name, "provider": rp.Provider,
+		})
+		pathWithSecret, fullURL := s.buildRelayWebhookURL(ctx, in.Host, ad.Info().WebhookPath, plainSecret)
+		return &struct {
+			CacheControl string `header:"Cache-Control"`
+			Body         RelayWebhookURLDTO
+		}{
+			CacheControl: "no-store",
+			Body: RelayWebhookURLDTO{
+				Configured:  true,
+				Provider:    rp.Provider,
+				HeaderName:  ad.Info().SecretHeader,
+				WebhookPath: pathWithSecret,
+				WebhookURL:  fullURL,
+				Secret:      plainSecret,
+			},
+		}, nil
 	})
 
 	huma.Register(s.api, huma.Operation{
