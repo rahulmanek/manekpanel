@@ -1,0 +1,559 @@
+import React, { useEffect, useState } from 'react'
+import { AlertCircle, Check, CheckCircle2, Copy, Eye, EyeOff, Info, Sparkles, X } from 'lucide-react'
+import { toSearchTargetId } from '@/search'
+
+export function Card({
+  title,
+  subtitle,
+  action,
+  children,
+  className = '',
+  noPadding = false,
+}: {
+  title?: string
+  subtitle?: string
+  action?: React.ReactNode
+  children: React.ReactNode
+  className?: string
+  noPadding?: boolean
+}) {
+  return (
+    <div data-search-target={toSearchTargetId(title)} className={`rounded border border-outline-variant bg-surface-container-low ${className}`}>
+      {(title || action) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant bg-surface-container px-4 py-3">
+          <div className="min-w-0">
+            {title && <h3 className="text-[13px] font-semibold text-on-surface">{title}</h3>}
+            {subtitle && <p className="mt-0.5 text-xs text-on-surface-variant">{subtitle}</p>}
+          </div>
+          {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
+        </div>
+      )}
+      <div className={noPadding ? '' : 'p-4'}>{children}</div>
+    </div>
+  )
+}
+
+export function PageHeader({
+  title,
+  subtitle,
+  meta,
+  actions,
+}: {
+  title: string
+  subtitle?: string
+  meta?: React.ReactNode
+  actions?: React.ReactNode
+}) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-outline-variant pb-4">
+      <div className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-xl font-semibold tracking-tight text-on-surface">{title}</h1>
+          {meta}
+        </div>
+        {subtitle && <p className="text-xs text-on-surface-variant">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  )
+}
+
+export function Button({
+  variant = 'primary',
+  size = 'md',
+  className = '',
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost'
+  size?: 'sm' | 'md'
+}) {
+  const variants = {
+    primary: 'bg-primary text-on-primary hover:bg-primary-hover font-semibold',
+    secondary: 'bg-surface-container-high text-on-surface border border-outline-variant hover:border-primary/60',
+    danger: 'bg-error-container text-on-error-container border border-error/50 hover:bg-error hover:text-on-error',
+    ghost: 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface',
+  }
+  const sizes = {
+    sm: 'px-2.5 py-1.5 text-xs',
+    md: 'px-3.5 py-2 text-[13px]',
+  }
+  return (
+    <button
+      className={`inline-flex items-center justify-center gap-1.5 rounded font-medium transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`}
+      {...props}
+    />
+  )
+}
+
+export function BareInput({
+  allowAutofill = false,
+  noAutofill,
+  className = '',
+  ...props
+}: React.InputHTMLAttributes<HTMLInputElement> & {
+  allowAutofill?: boolean
+  noAutofill?: boolean
+}) {
+  const shield = !allowAutofill && (noAutofill ?? props.type === 'password')
+  const [unlocked, setUnlocked] = useState(!shield)
+  const { onFocus, onPointerDown, readOnly, autoComplete, ...rest } = props
+  return (
+    <input
+      className={className}
+      autoComplete={autoComplete ?? (allowAutofill ? undefined : props.type === 'password' ? 'new-password' : 'off')}
+      readOnly={readOnly ?? (shield && !unlocked)}
+      data-lpignore={allowAutofill ? undefined : 'true'}
+      data-1p-ignore={allowAutofill ? undefined : 'true'}
+      data-bwignore={allowAutofill ? undefined : 'true'}
+      data-form-type={allowAutofill ? undefined : 'other'}
+      onFocus={(e) => {
+        if (shield && !unlocked) setUnlocked(true)
+        onFocus?.(e)
+      }}
+      onPointerDown={(e) => {
+        if (shield && !unlocked) setUnlocked(true)
+        onPointerDown?.(e)
+      }}
+      {...rest}
+    />
+  )
+}
+
+export const inputSurfaceClass =
+  'w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 text-[13px] text-on-surface placeholder:text-outline focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50'
+
+export function Input({
+  label,
+  hint,
+  className = '',
+  allowAutofill = false,
+  noAutofill,
+  ...props
+}: React.InputHTMLAttributes<HTMLInputElement> & {
+  label?: string
+  hint?: string
+  allowAutofill?: boolean
+  noAutofill?: boolean
+}) {
+  return (
+    <label data-search-target={toSearchTargetId(label)} className="block space-y-1.5">
+      {label && <span className="block text-xs font-medium text-on-surface-variant">{label}</span>}
+      <BareInput
+        allowAutofill={allowAutofill}
+        noAutofill={noAutofill}
+        className={`${inputSurfaceClass} ${className}`}
+        {...props}
+      />
+      {hint && <span className="block text-[11px] text-on-surface-variant">{hint}</span>}
+    </label>
+  )
+}
+
+export function PasswordInput({
+  label,
+  onGenerate,
+  className = '',
+  allowAutofill = false,
+  noAutofill = true,
+  ...props
+}: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> & {
+  label?: string
+  onGenerate?: () => void
+  allowAutofill?: boolean
+  noAutofill?: boolean
+}) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <div data-search-target={toSearchTargetId(label)} className="space-y-1.5">
+      {(label || onGenerate) && (
+        <div className="flex items-center justify-between gap-2">
+          {label && <span className="text-xs font-medium text-on-surface-variant">{label}</span>}
+          {onGenerate && (
+            <button
+              type="button"
+              onClick={() => {
+                setVisible(true)
+                onGenerate()
+              }}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+            >
+              <Sparkles className="h-3 w-3" /> Generate
+            </button>
+          )}
+        </div>
+      )}
+      <div className="relative flex items-center">
+        <BareInput
+          {...props}
+          allowAutofill={allowAutofill}
+          noAutofill={noAutofill}
+          type={visible ? 'text' : 'password'}
+          className={`${inputSurfaceClass} pr-9 font-mono ${className}`}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? 'Hide password' : 'Show password'}
+          className="absolute right-2.5 text-on-surface-variant hover:text-on-surface"
+        >
+          {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export function Textarea({
+  label,
+  className = '',
+  ...props
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { label?: string }) {
+  return (
+    <label data-search-target={toSearchTargetId(label)} className="block space-y-1.5">
+      {label && <span className="block text-xs font-medium text-on-surface-variant">{label}</span>}
+      <textarea className={`${inputSurfaceClass} ${className}`} {...props} />
+    </label>
+  )
+}
+
+export function Select({
+  label,
+  children,
+  className = '',
+  ...props
+}: React.SelectHTMLAttributes<HTMLSelectElement> & { label?: string }) {
+  return (
+    <label data-search-target={toSearchTargetId(label)} className="block space-y-1.5">
+      {label && <span className="block text-xs font-medium text-on-surface-variant">{label}</span>}
+      <select className={`${inputSurfaceClass} ${className}`} {...props}>
+        {children}
+      </select>
+    </label>
+  )
+}
+
+export function Badge({
+  tone = 'neutral',
+  children,
+  className = '',
+}: {
+  tone?: 'neutral' | 'primary' | 'success' | 'warn' | 'danger' | 'info'
+  children: React.ReactNode
+  className?: string
+}) {
+  const styles = {
+    neutral: 'bg-surface-container-high text-on-surface-variant border-outline-variant',
+    primary: 'bg-primary-container text-on-primary-container border-primary/30',
+    success: 'bg-success-container text-on-success-container border-success/30',
+    warn: 'bg-warning-container text-on-warning-container border-warning/30',
+    danger: 'bg-error-container text-on-error-container border-error/40',
+    info: 'bg-info-container text-on-info-container border-info/30',
+  }
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium whitespace-nowrap ${styles[tone]} ${className}`}
+    >
+      {children}
+    </span>
+  )
+}
+
+export function AlertBanner({
+  tone = 'danger',
+  title,
+  onDismiss,
+  children,
+}: {
+  tone?: 'danger' | 'warn' | 'success' | 'info'
+  title?: string
+  onDismiss?: () => void
+  children: React.ReactNode
+}) {
+  const styles = {
+    danger: 'border-error/50 bg-error-container text-on-error-container',
+    warn: 'border-warning/50 bg-warning-container text-on-warning-container',
+    success: 'border-success/50 bg-success-container text-on-success-container',
+    info: 'border-info/50 bg-info-container text-on-info-container',
+  }
+  const Icon = tone === 'success' ? CheckCircle2 : tone === 'info' ? Info : AlertCircle
+  return (
+    <div role="alert" className={`flex items-start gap-2.5 rounded border p-3 text-xs ${styles[tone]}`}>
+      <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+      <div className="min-w-0 flex-1 space-y-0.5">
+        {title && <p className="font-semibold">{title}</p>}
+        <div className="break-words">{children}</div>
+      </div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss notice"
+          title="Dismiss"
+          className="shrink-0 rounded p-0.5 opacity-70 transition hover:opacity-100"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function Drawer({
+  open,
+  onClose,
+  title,
+  subtitle,
+  width = 'max-w-lg',
+  children,
+  footer,
+}: {
+  open: boolean
+  onClose: () => void
+  title: string
+  subtitle?: string
+  width?: 'max-w-md' | 'max-w-lg' | 'max-w-xl' | 'max-w-2xl'
+  children: React.ReactNode
+  footer?: React.ReactNode
+}) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/70" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className={`flex h-full w-full ${width} flex-col border-l border-outline-variant bg-surface-container shadow-2xl`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-outline-variant bg-surface-container-low px-5 py-4">
+          <div className="min-w-0">
+            <h2 className="text-[15px] font-semibold text-on-surface">{title}</h2>
+            {subtitle && <p className="mt-0.5 text-xs text-on-surface-variant">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close drawer"
+            className="rounded p-1 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-5">{children}</div>
+        {footer && (
+          <div className="flex items-center justify-end gap-2 border-t border-outline-variant bg-surface-container-low px-5 py-3.5">
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  subtitle,
+  maxWidth = 'max-w-lg',
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  title: string
+  subtitle?: string
+  maxWidth?: 'max-w-md' | 'max-w-lg' | 'max-w-xl' | 'max-w-2xl'
+  children: React.ReactNode
+}) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className={`w-full ${maxWidth} max-h-[92vh] overflow-y-auto rounded-md border border-outline-variant bg-surface-container shadow-2xl`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-outline-variant bg-surface-container-low px-5 py-4">
+          <div className="min-w-0">
+            <h2 className="text-[15px] font-semibold text-on-surface">{title}</h2>
+            {subtitle && <p className="mt-0.5 text-xs text-on-surface-variant">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="rounded p-1 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="p-5">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+export function ConfirmDialog({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  confirmLabel = 'Delete',
+  pendingLabel = 'Deleting...',
+  isPending = false,
+  error = '',
+  typedConfirmTarget,
+  tone = 'danger',
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  onConfirm: () => void
+  title: string
+  description?: string
+  confirmLabel?: string
+  pendingLabel?: string
+  isPending?: boolean
+  error?: string
+  typedConfirmTarget?: string
+  tone?: 'danger' | 'primary'
+  children?: React.ReactNode
+}) {
+  const [typed, setTyped] = useState('')
+  useEffect(() => {
+    if (open) setTyped('')
+  }, [open, typedConfirmTarget])
+
+  if (!open) return null
+  const blocked =
+    isPending ||
+    Boolean(typedConfirmTarget && typed.trim().toLowerCase() !== typedConfirmTarget.trim().toLowerCase())
+
+  return (
+    <Modal open={open} onClose={onClose} title={title} maxWidth="max-w-md">
+      <div className="space-y-4">
+        {description && <p className="text-xs leading-relaxed text-on-surface-variant">{description}</p>}
+        {children}
+        {typedConfirmTarget && (
+          <Input
+            label={`Type "${typedConfirmTarget}" to confirm`}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            placeholder={typedConfirmTarget}
+            autoFocus
+            className="font-mono"
+          />
+        )}
+        {error && <AlertBanner tone="danger">{error}</AlertBanner>}
+        <div className="flex justify-end gap-2 border-t border-outline-variant pt-3">
+          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={isPending}>
+            Cancel
+          </Button>
+          <Button type="button" variant={tone} size="sm" onClick={onConfirm} disabled={blocked}>
+            {isPending ? pendingLabel : confirmLabel}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+export function EmptyState({
+  icon: Icon,
+  title,
+  description,
+  action,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  title: string
+  description: string
+  action?: React.ReactNode
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded border border-dashed border-outline-variant bg-surface-container-lowest px-6 py-10 text-center">
+      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded bg-surface-container border border-outline-variant text-primary">
+        <Icon className="h-5 w-5" />
+      </div>
+      <h4 className="text-sm font-semibold text-on-surface">{title}</h4>
+      <p className="mt-1 max-w-md text-xs text-on-surface-variant">{description}</p>
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  )
+}
+
+export function SkeletonRows({ count = 4 }: { count?: number }) {
+  return (
+    <div className="space-y-2.5">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="h-12 animate-pulse rounded border border-outline-variant bg-surface-container-low" />
+      ))}
+    </div>
+  )
+}
+
+export function CopyChip({ value, label }: { value: string; label?: string }) {
+  const [copied, setCopied] = useState(false)
+  if (!value) return null
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void navigator.clipboard.writeText(value)
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1500)
+      }}
+      className="inline-flex shrink-0 items-center gap-1 rounded border border-outline-variant bg-surface-container px-2 py-0.5 font-mono text-[11px] text-primary hover:border-primary/60"
+      title={`Copy ${label ?? 'value'}`}
+    >
+      {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+      {copied ? 'Copied' : label ?? 'Copy'}
+    </button>
+  )
+}
+
+export type QRMatrix = Array<boolean[] | null>
+
+export function TotpQrSvg({ matrix, label = '2FA Authenticator QR Code' }: { matrix?: QRMatrix | null; label?: string }) {
+  if (!matrix || matrix.length === 0) return null
+  const n = matrix.length
+  const pad = 4
+  const total = n + pad * 2
+  return (
+    <div className="inline-flex rounded border border-outline-variant bg-white p-2 shadow-sm">
+      <svg
+        width={156}
+        height={156}
+        viewBox={`0 0 ${total} ${total}`}
+        role="img"
+        aria-label={label}
+        shapeRendering="crispEdges"
+      >
+        <rect x={0} y={0} width={total} height={total} fill="#FFFFFF" />
+        {matrix.map((row, y) =>
+          row?.map((dark, x) =>
+            dark ? <rect key={`${x}-${y}`} x={x + pad} y={y + pad} width={1} height={1} fill="#0B0B0C" /> : null,
+          ),
+        )}
+      </svg>
+    </div>
+  )
+}

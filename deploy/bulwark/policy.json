@@ -1,0 +1,20 @@
+{
+  "features": {
+    "pluginsEnabled": false,
+    "pluginsUploadEnabled": false,
+    "sidebarAppsEnabled": false,
+    "accountArchiveEnabled": false,
+    "accountArchivePasswordsEnabled": false,
+    "remoteContentProxyEnabled": false,
+    "unifiedCrossAccountEnabled": true,
+    "crossUnreadViewEnabled": true,
+    "crossStarredViewEnabled": true,
+    "crossAllViewEnabled": true,
+    "calendarEnabled": true,
+    "contactsEnabled": true,
+    "filesEnabled": true
+  },
+  "themePolicy": {
+    "defaultColorMode": "system"
+  }
+}

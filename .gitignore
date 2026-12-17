@@ -1,0 +1,13 @@
+bin/
+.env
+*.env
+*.tar.gz
+*.log
+tmp/
+.DS_Store
+QA_CHECKLIST.md
+STITCH_UI_UX_SRS.md
+web/node_modules/
+web/dist/
+web/tsconfig.tsbuildinfo
+apps/manekpanel-api/webdist/assets/

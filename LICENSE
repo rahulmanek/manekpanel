@@ -1,0 +1,69 @@
+ManekPanel Community & Commercial License v1.0
+Copyright (c) 2026 Rahul Manek · iDevelop Pro (https://idevelop.pro)
+All rights reserved.
+
+Welcome! ManekPanel Core is published as transparent, source-available software
+so anyone can inspect the code, verify its security, and run it for free.
+
+================================================================================
+1. WHAT YOU CAN DO FOR FREE (NO LIMITS, NO CATCH)
+================================================================================
+You are granted a free, non-exclusive, worldwide right to:
+
+  a) Install and run ManekPanel on unlimited VPS or dedicated servers for your
+     own personal, agency, or business web & mail hosting (unlimited domains,
+     mailboxes, websites, and databases).
+  b) Inspect and audit the full source code for security and transparency.
+  c) Use the built-in Server Settings / Installer customizer to set your own
+     domain, brand title, SVG logo, and favicon for your hosting clients.
+  d) Submit bug reports, security fixes, or patches upstream to the official
+     repository (any accepted contribution becomes part of ManekPanel under
+     this same license).
+
+================================================================================
+2. WHAT REQUIRES PERMISSION / A COMMERCIAL LICENSE
+================================================================================
+To protect the project from unauthorized clones and preserve fair attribution,
+you may NOT do any of the following without prior written permission or a
+commercial license from Rahul Manek / iDevelop Pro:
+
+  a) Clone, fork, repackage, redistribute, or resell ManekPanel (in whole or in
+     part, modified or unmodified) as your own control panel, product, SaaS
+     template, or marketplace bundle under a different product name.
+  b) Publish modified forks or installer mirrors that alter ManekPanel's core
+     software without written approval.
+  c) Remove, obscure, or replace Rahul Manek / iDevelop Pro copyright headers,
+     repository ownership notices, or source attribution.
+
+Note: Customizing your workspace Brand Name and SVG logos through ManekPanel's
+built-in Server Settings or installer options for operating your own hosting
+service is explicitly permitted under Section 1(c).
+
+================================================================================
+3. COMMERCIAL, WHITE-LABEL OEM & PRO ADD-ONS
+================================================================================
+Optional Pro modules, enterprise plugins, OEM redistribution rights, and
+full commercial White-Label/Resale licenses may be offered separately by
+iDevelop Pro (https://idevelop.pro) or authorized marketplaces.
+Contact: rahulmanek1991@gmail.com
+
+================================================================================
+4. THIRD-PARTY & UPSTREAM COMPONENTS
+================================================================================
+During installation, ManekPanel's deployment script downloads separate upstream
+open-source components from their official repositories, including:
+  - Stalwart Mail Server (AGPL-3.0, https://github.com/stalwartlabs/stalwart)
+  - Bulwark Webmail (AGPL-3.0, https://github.com/bulwarkmail/webmail)
+  - Go, Node.js, PostgreSQL, MariaDB, Nginx, PHP-FPM, Fail2ban, nftables
+
+Each third-party component remains governed by its own upstream license and
+retains its original copyright notices.
+
+================================================================================
+5. DISCLAIMER OF WARRANTY
+================================================================================
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+LIABILITY ARISING FROM OR IN CONNECTION WITH THE SOFTWARE.

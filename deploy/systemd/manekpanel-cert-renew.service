@@ -1,0 +1,12 @@
+[Unit]
+Description=Renew ManekPanel TLS Certificates (Host, Websites & Mail Subdomains)
+After=network-online.target nginx.service stalwart-mail.service postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+EnvironmentFile=/etc/manekpanel/manekpanel.env
+EnvironmentFile=-/etc/manekpanel/install.env
+ExecStart=/usr/local/bin/manekpanel renew-certs

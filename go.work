@@ -1,0 +1,9 @@
+go 1.27.0
+
+use (
+	./apps/manekpanel
+	./apps/manekpanel-agent
+	./apps/manekpanel-api
+	./apps/manekpanel-sftp
+	./internal
+)

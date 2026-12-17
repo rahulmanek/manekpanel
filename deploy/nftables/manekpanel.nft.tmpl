@@ -1,0 +1,15 @@
+# Base nftables ruleset for ManekPanel (kept in sync with internal/security/firewall/compiler.go)
+# {{SSH_PORT_COMMENT}}
+table inet manekpanel
+delete table inet manekpanel
+table inet manekpanel {
+    chain input {
+        type filter hook input priority 0; policy accept;
+        iifname "lo" accept
+        ct state established,related accept
+        icmp type echo-request limit rate 10/second accept
+        icmpv6 type { echo-request, nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert } accept
+        # Always-allowed ports (SSH, HTTP/HTTPS, Mail, SFTP, ManageSieve)
+        tcp dport { {{ANTI_LOCKOUT_PORTS}} } accept
+    }
+}

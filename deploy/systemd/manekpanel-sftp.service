@@ -1,0 +1,31 @@
+[Unit]
+Description=ManekPanel Pure-Go SFTP Server (by iDevelop Pro)
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=manekpanel-sftp
+Group=www-data
+EnvironmentFile=/etc/manekpanel/sftp.env
+ExecStart=/usr/local/bin/manekpanel-sftp
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+LimitNOFILE=65536
+StateDirectory=manekpanel-sftp
+StateDirectoryMode=0750
+ReadWritePaths=/var/lib/manekpanel-sftp -/var/www
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

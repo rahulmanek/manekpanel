@@ -1,0 +1,31 @@
+[Unit]
+Description=ManekPanel Control Plane API (by iDevelop Pro)
+After=network-online.target postgresql.service manekpanel-agent.service stalwart-mail.service
+Wants=network-online.target manekpanel-agent.service
+
+[Service]
+Type=simple
+User=manekpanel
+Group=manekpanel
+EnvironmentFile=/etc/manekpanel/manekpanel.env
+ExecStart=/usr/local/bin/manekpanel-api
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+LimitNOFILE=65536
+StateDirectory=manekpanel
+StateDirectoryMode=0750
+ReadWritePaths=/var/lib/manekpanel -/run/manekpanel-agent
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,20 @@
+[Unit]
+Description=ManekPanel Privileged Host Agent (by iDevelop Pro)
+After=network-online.target postgresql.service mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=manekpanel
+RuntimeDirectory=manekpanel-agent
+RuntimeDirectoryMode=0750
+EnvironmentFile=/etc/manekpanel/agent.env
+ExecStart=/usr/local/bin/manekpanel-agent
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

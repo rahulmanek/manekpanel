@@ -1,0 +1,178 @@
+name: Build & Release ManekPanel
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel override (stable or edge)"
+        required: false
+        default: "edge"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Test & Validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.0"
+
+      - name: Install pnpm
+        run: npm install -g pnpm@12.29.0
+
+      - name: Validate shell scripts
+        run: bash -n deploy/install.sh deploy/update.sh deploy/bulwark/build-lite.sh
+
+      - name: Build React frontend
+        run: make build-web
+
+      - name: Run Go unit and QA tests
+        run: CGO_ENABLED=0 go test -count=1 ./internal/... ./apps/manekpanel-api/... ./apps/manekpanel-agent/... ./apps/manekpanel-sftp/... ./apps/manekpanel/...
+
+  package:
+    name: Build Static Releases & Webmail
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.0"
+
+      - name: Install pnpm
+        run: npm install -g pnpm@12.29.0
+
+      - name: Determine release metadata
+        id: meta
+        run: |
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" == v* ]]; then
+            CHANNEL="stable"
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${GITHUB_REF_NAME#v}"
+            IS_PRERELEASE="false"
+          else
+            CHANNEL="${{ github.event.inputs.channel || 'edge' }}"
+            TAG="edge"
+            LATEST_TAG="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)"
+            if [[ "${LATEST_TAG}" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+              NEXT_VER="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
+            else
+              NEXT_VER="1.0.0"
+            fi
+            VERSION="${NEXT_VER}-edge.${SHORT_SHA}"
+            IS_PRERELEASE="true"
+          fi
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "commit=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "build_date=${BUILD_DATE}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Build React frontend
+        run: make build-web
+
+      - name: Cross-compile static Linux amd64 & arm64 bundles
+        run: |
+          mkdir -p dist/bundles
+          VER_PKG="github.com/rahulmanek/manekpanel/internal/version"
+          LDFLAGS="-s -w -X ${VER_PKG}.Version=${{ steps.meta.outputs.version }} -X ${VER_PKG}.Commit=${{ steps.meta.outputs.commit }} -X ${VER_PKG}.BuildDate=${{ steps.meta.outputs.build_date }} -X ${VER_PKG}.Channel=${{ steps.meta.outputs.channel }}"
+          for ARCH in amd64 arm64; do
+            STAGE="dist/stage-${ARCH}"
+            rm -rf "${STAGE}"
+            mkdir -p "${STAGE}/bin" "${STAGE}/deploy" "${STAGE}/apps/manekpanel-api/branding"
+            CGO_ENABLED=0 GOOS=linux GOARCH="${ARCH}" go build -C apps/manekpanel-api -ldflags "${LDFLAGS}" -o "../../${STAGE}/bin/manekpanel-api" .
+            CGO_ENABLED=0 GOOS=linux GOARCH="${ARCH}" go build -C apps/manekpanel-agent -ldflags "${LDFLAGS}" -o "../../${STAGE}/bin/manekpanel-agent" .
+            CGO_ENABLED=0 GOOS=linux GOARCH="${ARCH}" go build -C apps/manekpanel -ldflags "${LDFLAGS}" -o "../../${STAGE}/bin/manekpanel" .
+            CGO_ENABLED=0 GOOS=linux GOARCH="${ARCH}" go build -C apps/manekpanel-sftp -ldflags "${LDFLAGS}" -o "../../${STAGE}/bin/manekpanel-sftp" .
+            cp -r deploy/* "${STAGE}/deploy/"
+            cp -r apps/manekpanel-api/branding/* "${STAGE}/apps/manekpanel-api/branding/"
+            chmod +x "${STAGE}/deploy/install.sh" "${STAGE}/deploy/update.sh" "${STAGE}/deploy/bulwark/build-lite.sh"
+            cat > "${STAGE}/metadata.json" << EOF
+          {
+            "version": "${{ steps.meta.outputs.version }}",
+            "commit": "${{ steps.meta.outputs.commit }}",
+            "channel": "${{ steps.meta.outputs.channel }}",
+            "build_date": "${{ steps.meta.outputs.build_date }}",
+            "arch": "${ARCH}"
+          }
+          EOF
+            tar -C "${STAGE}" -czf "dist/bundles/manekpanel-linux-${ARCH}.tar.gz" .
+            if [[ "${{ steps.meta.outputs.channel }}" == "stable" ]]; then
+              cp "dist/bundles/manekpanel-linux-${ARCH}.tar.gz" "dist/bundles/manekpanel-${{ steps.meta.outputs.tag }}-linux-${ARCH}.tar.gz"
+            fi
+          done
+          cp dist/stage-amd64/metadata.json dist/bundles/metadata.json
+
+      - name: Build precompiled Bulwark Lite webmail bundle
+        run: |
+          BULWARK_TAG="$(grep -E '^BULWARK_TAG=' deploy/install.sh | head -n1 | cut -d'"' -f2 | sed 's/.*:-//; s/}$//')"
+          BULWARK_TAG="${BULWARK_TAG:-1.22.2}"
+          bash deploy/bulwark/build-lite.sh "${BULWARK_TAG}" /tmp/bulwark-ci/mail "ManekPanel"
+          tar -C /tmp/bulwark-ci -czf "dist/bundles/bulwark-lite-${BULWARK_TAG}.tar.gz" mail
+
+      - name: Generate SHA256SUMS
+        run: |
+          cd dist/bundles
+          sha256sum *.tar.gz metadata.json > SHA256SUMS
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          if [[ "${TAG}" == "edge" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -f edge HEAD
+            git push -f origin refs/tags/edge
+            if gh release view edge >/dev/null 2>&1; then
+              gh release edit edge --prerelease --title "ManekPanel Edge (main)" --notes "Latest tested build from main (${{ steps.meta.outputs.commit }} · ${{ steps.meta.outputs.build_date }})."
+              gh release upload edge dist/bundles/* --clobber
+            else
+              gh release create edge dist/bundles/* --prerelease --title "ManekPanel Edge (main)" --notes "Latest tested build from main (${{ steps.meta.outputs.commit }} · ${{ steps.meta.outputs.build_date }})."
+            fi
+          else
+            if gh release view "${TAG}" >/dev/null 2>&1; then
+              gh release upload "${TAG}" dist/bundles/* --clobber
+            else
+              gh release create "${TAG}" dist/bundles/* \
+                --title "ManekPanel ${TAG}" \
+                --generate-notes
+            fi
+          fi

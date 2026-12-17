@@ -1,0 +1,20 @@
+{
+  "_comment": "Bulwark Lite Webmail runtime configuration",
+  "appName": "ManekPanel — Webmail",
+  "jmapServerUrl": "",
+  "allowCustomJmapEndpoint": false,
+  "rememberMeEnabled": true,
+  "loginShowRememberMe": true,
+  "demoMode": false,
+  "noThirdPartyTraffic": false,
+  "loginShowHeading": true,
+  "loginShowSubtitle": true,
+  "loginShowTotp": true,
+  "loginShowVersion": false,
+  "faviconUrl": "/mail/branding/favicon.svg",
+  "appLogoLightUrl": "/mail/branding/logo-light.svg",
+  "appLogoDarkUrl": "/mail/branding/logo-dark.svg",
+  "loginLogoLightUrl": "/mail/branding/logo-light.svg",
+  "loginLogoDarkUrl": "/mail/branding/logo-dark.svg",
+  "loginCompanyName": "ManekPanel Webmail"
+}

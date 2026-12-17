@@ -1,0 +1,1388 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  FlaskConical,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Search,
+  ShieldAlert,
+  Trash2,
+  XCircle,
+} from 'lucide-react'
+import { api, unwrap } from '@/api/client'
+import { ForwardTargetsInput, validateForwardTargets } from '@/components/ForwardTargetsInput'
+import type { components } from '@/api/schema'
+import { useViewSubTab } from '@/search'
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  Drawer,
+  EmptyState,
+  Input,
+  Modal,
+  PageHeader,
+  Select,
+  SkeletonRows,
+} from '@/components/ui'
+
+type SubTab = 'policies' | 'accounts'
+type Direction = 'inbound' | 'outbound'
+type Condition = components['schemas']['Condition']
+type RuleDTO = components['schemas']['MailRuleDTO']
+
+const FIELD_OPTIONS = [
+  { value: 'sender', label: 'From' },
+  { value: 'sender_domain', label: 'From Domain' },
+  { value: 'recipient', label: 'To' },
+  { value: 'recipient_domain', label: 'To Domain' },
+  { value: 'subject', label: 'Subject' },
+  { value: 'reply_to', label: 'Reply-To' },
+  { value: 'header', label: 'Any Header' },
+  { value: 'body', label: 'Body' },
+  { value: 'attachment_ext', label: 'Attachment Type' },
+  { value: 'client_ip', label: 'Client IP' },
+  { value: 'size_bytes', label: 'Message Size (KB)' },
+  { value: 'spam_score', label: 'Spam Score' },
+  { value: 'all_messages', label: 'All Messages' },
+] as const
+
+const IP_OPERATORS = [
+  { value: 'cidr', label: 'in IP/CIDR' },
+  { value: 'not_cidr', label: 'not in IP/CIDR' },
+] as const
+
+const TEXT_OPERATORS = [
+  { value: 'equals', label: 'equals' },
+  { value: 'not_equals', label: 'does not equal' },
+  { value: 'contains', label: 'contains' },
+  { value: 'not_contains', label: 'does not contain' },
+  { value: 'begins_with', label: 'starts with' },
+  { value: 'not_begins_with', label: 'does not start with' },
+  { value: 'ends_with', label: 'ends with' },
+  { value: 'not_ends_with', label: 'does not end with' },
+  { value: 'regex', label: 'matches regex' },
+  { value: 'not_regex', label: 'does not match regex' },
+] as const
+
+const NUM_OPERATORS = [
+  { value: 'gt', label: 'is greater than' },
+  { value: 'lt', label: 'is less than' },
+] as const
+
+const ACTION_OPTIONS = [
+  { value: 'allow', label: 'Allow (Stop Processing)', placeholder: 'Optional note' },
+  { value: 'block_logged', label: 'Fail With Message', placeholder: 'Rejection message (e.g. Only ICICI emails allowed)' },
+  { value: 'quarantine', label: 'Quarantine', placeholder: 'Reason' },
+  { value: 'discard_logged', label: 'Discard Message', placeholder: 'Reason' },
+  { value: 'redirect', label: 'Forward to Email', placeholder: 'Destination email' },
+  { value: 'tag_subject', label: 'Tag Subject', placeholder: 'Prefix (e.g. [BANK] )' },
+  { value: 'add_header', label: 'Add Header', placeholder: 'Header value' },
+] as const
+
+function actionLabel(type?: string): string {
+  const norm = type === 'forward' ? 'redirect' : type
+  return ACTION_OPTIONS.find((a) => a.value === norm)?.label ?? type ?? 'Allow'
+}
+
+function actionTone(type?: string): 'success' | 'danger' | 'warn' | 'info' | 'neutral' {
+  switch (type) {
+    case 'allow':
+      return 'success'
+    case 'block_logged':
+    case 'discard_logged':
+      return 'danger'
+    case 'quarantine':
+      return 'warn'
+    default:
+      return 'info'
+  }
+}
+
+export function RulesStudioView() {
+  const [subTab, setSubTab] = useViewSubTab<SubTab>('rules', 'policies')
+
+  return (
+    <div className="space-y-5 p-6">
+      <PageHeader
+        title="Email Filters & Policies"
+        subtitle="Rules run from top to bottom. The first matching stopping rule wins."
+        meta={
+          <div className="inline-flex rounded border border-outline-variant bg-surface-container p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setSubTab('policies')}
+              className={`rounded-sm px-3 py-1 font-medium transition ${
+                subTab === 'policies' ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              Policies (Global Templates)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('accounts')}
+              className={`rounded-sm px-3 py-1 font-medium transition ${
+                subTab === 'accounts' ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              Account Filters &amp; Simulator
+            </button>
+          </div>
+        }
+      />
+
+      {subTab === 'policies' ? <PoliciesTab /> : <AccountFiltersTab />}
+    </div>
+  )
+}
+
+function RuleBuilderDrawer({
+  open,
+  onClose,
+  target,
+  direction,
+  editingRule,
+  selfEmail,
+  onSaved,
+}: {
+  open: boolean
+  onClose: () => void
+  target: { policy_id?: string; mailbox_id?: string }
+  direction: Direction
+  editingRule: RuleDTO | null
+  selfEmail?: string
+  onSaved: () => void
+}) {
+  const authQ = useQuery({
+    queryKey: ['auth-status'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/auth/status')),
+  })
+  const isAdmin = ['owner', 'admin'].includes((authQ.data?.role ?? '').toLowerCase())
+
+  const spamQ = useQuery({
+    queryKey: ['admin-spam'],
+    enabled: isAdmin,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/spam')),
+  })
+  const spamEnabled = Boolean(spamQ.data?.enabled)
+
+  const [name, setName] = useState('')
+  const [matchMode, setMatchMode] = useState<'all' | 'any'>('all')
+  const [conditions, setConditions] = useState<Condition[]>([{ field: 'sender_domain', operator: 'equals', value: '' }])
+  const [actionType, setActionType] = useState('allow')
+  const [actionHeader, setActionHeader] = useState('')
+  const [actionValue, setActionValue] = useState('')
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    if (!open) return
+    if (editingRule) {
+      setName(editingRule.name)
+      setMatchMode(editingRule.match_mode === 'any' ? 'any' : 'all')
+      setConditions(
+        (editingRule.conditions ?? []).length > 0
+          ? (editingRule.conditions ?? []).map((c) => {
+              const normField = c.field === 'to_addr' ? 'recipient' : c.field
+              return normField === 'size_bytes'
+                ? { ...c, field: normField, value: String(Math.round(Number(c.value) / 1024)) }
+                : { ...c, field: normField }
+            })
+          : [{ field: 'sender_domain', operator: 'equals', value: '' }],
+      )
+      const act = editingRule.actions?.[0]
+      setActionType(act?.type === 'forward' ? 'redirect' : (act?.type ?? 'allow'))
+      setActionHeader(act?.header_name ?? '')
+      setActionValue(act?.value ?? '')
+      setErr('')
+    } else {
+      setName('')
+      setMatchMode('all')
+      setConditions([{ field: 'sender_domain', operator: 'equals', value: '' }])
+      setActionType('allow')
+      setActionHeader('')
+      setActionValue('')
+      setErr('')
+    }
+  }, [open, editingRule])
+
+  const saveMut = useMutation({
+    mutationFn: async () => {
+      const normalizedConds = conditions.map((c) => {
+        if (c.field === 'all_messages') {
+          return { field: 'all_messages', operator: 'equals', value: '*' }
+        }
+        if (c.field === 'size_bytes') {
+          const kb = Number(c.value)
+          return { ...c, value: String(Number.isFinite(kb) ? Math.round(kb * 1024) : 0) }
+        }
+        return c
+      })
+      let finalActionValue = actionValue
+      if (actionType === 'redirect') {
+        const check = validateForwardTargets(actionValue, selfEmail)
+        if (check.error) {
+          throw new Error(check.error)
+        }
+        if (check.emails.length === 0) {
+          throw new Error('Add at least one destination email address.')
+        }
+        finalActionValue = check.emails.join(', ')
+      }
+      const actionsPayload = [
+        {
+          type: actionType,
+          header_name: actionType === 'add_header' ? actionHeader : undefined,
+          value: finalActionValue || undefined,
+        },
+      ]
+      if (editingRule) {
+        return unwrap(
+          await api.PUT('/api/v1/mail/rules/{id}', {
+            params: { path: { id: editingRule.id } },
+            body: {
+              name,
+              priority: editingRule.priority,
+              match_mode: matchMode,
+              conditions: normalizedConds,
+              actions: actionsPayload,
+              is_active: editingRule.is_active,
+            },
+          }),
+        )
+      }
+      return unwrap(
+        await api.POST('/api/v1/mail/rules', {
+          body: {
+            ...target,
+            direction,
+            name,
+            priority: 100,
+            match_mode: matchMode,
+            conditions: normalizedConds,
+            actions: actionsPayload,
+            is_active: true,
+          },
+        }),
+      )
+    },
+    onSuccess: () => {
+      setErr('')
+      onSaved()
+      onClose()
+    },
+    onError: (e) => setErr((e as Error).message),
+  })
+
+  const updateCond = (idx: number, patch: Partial<Condition>) => {
+    setConditions((prev) =>
+      prev.map((c, i) => {
+        if (i !== idx) return c
+        const next = { ...c, ...patch }
+        if (patch.field) {
+          if (patch.field === 'size_bytes' || patch.field === 'spam_score') {
+            next.operator = 'gt'
+          } else if (patch.field === 'client_ip') {
+            next.operator = 'cidr'
+          } else if (patch.field === 'all_messages') {
+            next.operator = 'equals'
+            next.value = '*'
+          } else if (
+            next.operator === 'gt' ||
+            next.operator === 'lt' ||
+            next.operator === 'cidr' ||
+            next.operator === 'not_cidr'
+          ) {
+            next.operator = 'equals'
+          }
+        }
+        return next
+      }),
+    )
+  }
+
+  const actionMeta = ACTION_OPTIONS.find((a) => a.value === actionType)
+
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      width="max-w-2xl"
+      title={editingRule ? `Edit ${direction === 'inbound' ? 'Incoming' : 'Outgoing'} Rule` : `Add ${direction === 'inbound' ? 'Incoming' : 'Outgoing'} Filter Rule`}
+      subtitle="Match criteria evaluate sequentially; comma-separated values match any item in the list."
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          saveMut.mutate()
+        }}
+        className="space-y-5"
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input
+            label="Rule Name"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Allow ICICI Domains"
+          />
+          <Select label="Match Mode" value={matchMode} onChange={(e) => setMatchMode(e.target.value as 'all' | 'any')}>
+            <option value="all">All conditions (AND)</option>
+            <option value="any">Any condition (OR)</option>
+          </Select>
+        </div>
+
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-on-surface">Conditions</span>
+            <button
+              type="button"
+              onClick={() => setConditions((prev) => [...prev, { field: 'subject', operator: 'contains', value: '' }])}
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              + Add Condition
+            </button>
+          </div>
+
+          <div className="space-y-2.5">
+            {conditions.map((c, idx) => {
+              const isNumeric = c.field === 'size_bytes' || c.field === 'spam_score'
+              const isIP = c.field === 'client_ip'
+              const isCatchAll = c.field === 'all_messages'
+              const ops = isNumeric ? NUM_OPERATORS : isIP ? IP_OPERATORS : TEXT_OPERATORS
+
+              return (
+                <div
+                  key={idx}
+                  className="grid gap-2.5 rounded border border-outline-variant bg-surface-container-low p-3 sm:grid-cols-12 sm:items-start"
+                >
+                  <div className="sm:col-span-4">
+                    <Select label="Field" value={c.field} onChange={(e) => updateCond(idx, { field: e.target.value })}>
+                      {FIELD_OPTIONS.filter((f) => f.value !== 'spam_score' || spamEnabled || c.field === 'spam_score').map((f) => (
+                        <option key={f.value} value={f.value}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  {!isCatchAll && (
+                    <div className="sm:col-span-3">
+                      <Select label="Operator" value={c.operator} onChange={(e) => updateCond(idx, { operator: e.target.value })}>
+                        {ops.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  )}
+
+                  {!isCatchAll && (
+                    <div className={conditions.length > 1 ? 'sm:col-span-4' : 'sm:col-span-5'}>
+                      <div className="space-y-2">
+                        {c.field === 'header' && (
+                          <Input
+                            label="Header Name"
+                            placeholder="X-Mailer"
+                            required
+                            value={c.header_name ?? ''}
+                            onChange={(e) => updateCond(idx, { header_name: e.target.value })}
+                            className="font-mono"
+                          />
+                        )}
+                        <Input
+                          label="Value(s)"
+                          placeholder={
+                            isNumeric
+                              ? 'Number'
+                              : isIP
+                                ? '203.0.113.0/24, 198.51.100.5'
+                                : 'icicibank.com, icicicards.com'
+                          }
+                          required
+                          value={c.value}
+                          onChange={(e) => updateCond(idx, { value: e.target.value })}
+                          className="font-mono"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {conditions.length > 1 && (
+                    <div className="flex justify-end pt-6 sm:col-span-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Remove condition"
+                        onClick={() => setConditions((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Trash2 className="h-4 w-4 text-on-error-container" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="grid gap-3 rounded border border-outline-variant bg-surface-container-low p-3.5 sm:grid-cols-2">
+          <Select label="Action" value={actionType} onChange={(e) => setActionType(e.target.value)}>
+            {ACTION_OPTIONS.map((a) => (
+              <option key={a.value} value={a.value}>
+                {a.label}
+              </option>
+            ))}
+          </Select>
+
+          {actionType === 'add_header' && (
+            <Input
+              label="Header Name"
+              required
+              value={actionHeader}
+              onChange={(e) => setActionHeader(e.target.value)}
+              placeholder="X-Bank-Verified"
+              className="font-mono"
+            />
+          )}
+
+          <div className={actionType === 'add_header' || actionType === 'redirect' ? 'sm:col-span-2' : ''}>
+            {actionType === 'redirect' ? (
+              <ForwardTargetsInput
+                label="Forward To Email(s)"
+                required
+                value={actionValue}
+                onChange={setActionValue}
+                selfEmail={selfEmail}
+                placeholder="forward@example.com, team@example.com"
+                helperText="Press Enter or comma (,) to add multiple recipients. Original email stays in this mailbox."
+              />
+            ) : (
+              <Input
+                label="Action Details / Reason"
+                required={actionType === 'tag_subject' || actionType === 'add_header'}
+                value={actionValue}
+                onChange={(e) => setActionValue(e.target.value)}
+                placeholder={actionMeta?.placeholder ?? 'Optional'}
+              />
+            )}
+          </div>
+        </div>
+
+        {err && <AlertBanner tone="danger">{err}</AlertBanner>}
+
+        <div className="flex justify-end gap-2 border-t border-outline-variant pt-4">
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" size="sm" disabled={saveMut.isPending}>
+            {saveMut.isPending ? 'Saving...' : editingRule ? 'Save Changes' : 'Add Rule'}
+          </Button>
+        </div>
+      </form>
+    </Drawer>
+  )
+}
+
+function VisualRuleList({
+  rules,
+  onReorder,
+  onToggleActive,
+  onEdit,
+  onDelete,
+  disabled = false,
+}: {
+  rules: RuleDTO[]
+  onReorder: (ids: string[]) => void
+  onToggleActive: (r: RuleDTO) => void
+  onEdit: (r: RuleDTO) => void
+  onDelete: (r: RuleDTO) => void
+  disabled?: boolean
+}) {
+  const move = (idx: number, delta: -1 | 1) => {
+    const next = [...rules]
+    const target = idx + delta
+    if (target < 0 || target >= next.length) return
+    ;[next[idx], next[target]] = [next[target], next[idx]]
+    onReorder(next.map((r) => r.id))
+  }
+
+  if (rules.length === 0) {
+    return (
+      <EmptyState
+        icon={ShieldAlert}
+        title="No rules in this direction yet"
+        description="Add rules to filter messages by sender, domain, headers, IP/CIDR, attachment type, or spam score."
+      />
+    )
+  }
+
+  return (
+    <div className="divide-y divide-outline-variant rounded border border-outline-variant bg-surface-container-lowest">
+      {rules.map((r, idx) => (
+        <div
+          key={r.id}
+          className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${!r.is_active ? 'opacity-60' : ''}`}
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="mt-0.5 flex h-6 w-7 shrink-0 items-center justify-center rounded border border-outline-variant bg-surface-container font-mono text-[11px] font-semibold text-primary">
+              #{idx + 1}
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[13px] font-semibold text-on-surface">{r.name}</span>
+                <Badge tone={actionTone(r.actions?.[0]?.type)}>{actionLabel(r.actions?.[0]?.type)}</Badge>
+                {!r.is_active && <Badge tone="neutral">Paused</Badge>}
+                {(r.conditions?.length ?? 0) > 1 && (
+                  <Badge tone="neutral">{r.match_mode === 'any' ? 'ANY (OR)' : 'ALL (AND)'}</Badge>
+                )}
+              </div>
+              <p className="mt-1 break-all font-mono text-[11px] text-on-surface-variant">
+                {(r.conditions ?? [])
+                  .map((c) => {
+                    if (c.field === 'all_messages') return 'All Messages'
+                    const val = c.field === 'size_bytes' ? `${Math.round(Number(c.value) / 1024)} KB` : c.value
+                    return `${c.field}${c.header_name ? `(${c.header_name})` : ''} ${c.operator} "${val}"`
+                  })
+                  .join(r.match_mode === 'any' ? '  OR  ' : '  AND  ')}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <Button variant="ghost" size="sm" disabled={disabled || idx === 0} onClick={() => move(idx, -1)} title="Move up">
+              <ArrowUp className="h-3.5 w-3.5" />
+            </Button>
+            <Button variant="ghost" size="sm" disabled={disabled || idx === rules.length - 1} onClick={() => move(idx, 1)} title="Move down">
+              <ArrowDown className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={disabled}
+              onClick={() => onToggleActive(r)}
+              title={r.is_active ? 'Pause rule' : 'Enable rule'}
+            >
+              {r.is_active ? <Pause className="h-3.5 w-3.5 text-warning" /> : <Play className="h-3.5 w-3.5 text-success" />}
+            </Button>
+            <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onEdit(r)} title="Edit rule">
+              <Pencil className="h-3.5 w-3.5 text-primary" />
+            </Button>
+            <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onDelete(r)} title="Delete rule">
+              <Trash2 className="h-4 w-4 text-on-error-container" />
+            </Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function PoliciesTab() {
+  const qc = useQueryClient()
+  const authQ = useQuery({
+    queryKey: ['auth-status'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/auth/status')),
+  })
+  const isReadOnly = (authQ.data?.role ?? '').toLowerCase() === 'readonly'
+  const [createPolOpen, setCreatePolOpen] = useState(false)
+  const [editingPolicy, setEditingPolicy] = useState<{ id: string; name: string; description: string } | null>(null)
+  const [name, setName] = useState('')
+  const [desc, setDesc] = useState('')
+  const [selectedID, setSelectedID] = useState<string | null>(null)
+  const [direction, setDirection] = useState<Direction>('inbound')
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [editingRule, setEditingRule] = useState<RuleDTO | null>(null)
+  const [delPolicy, setDelPolicy] = useState<{ id: string; name: string } | null>(null)
+  const [delRule, setDelRule] = useState<RuleDTO | null>(null)
+  const [err, setErr] = useState('')
+  const [modalErr, setModalErr] = useState('')
+
+  const policiesQ = useQuery({
+    queryKey: ['mail-policies'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/mail/policies')),
+  })
+  const activePolicy = policiesQ.data?.items?.find((p) => p.id === selectedID) ?? policiesQ.data?.items?.[0] ?? null
+
+  const rulesQ = useQuery({
+    queryKey: ['mail-policy-rules', activePolicy?.id, direction],
+    enabled: Boolean(activePolicy?.id),
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/mail/rules', {
+          params: { query: { policy_id: activePolicy!.id, direction } },
+        }),
+      ),
+  })
+
+  const savePolMut = useMutation({
+    mutationFn: async () => {
+      if (editingPolicy) {
+        return unwrap(
+          await api.PUT('/api/v1/mail/policies/{id}', {
+            params: { path: { id: editingPolicy.id } },
+            body: { name: name.trim(), description: desc || undefined },
+          }),
+        )
+      }
+      return unwrap(await api.POST('/api/v1/mail/policies', { body: { name: name.trim(), description: desc || undefined } }))
+    },
+    onSuccess: (saved) => {
+      setEditingPolicy(null)
+      setName('')
+      setDesc('')
+      setModalErr('')
+      setCreatePolOpen(false)
+      setSelectedID(saved.id)
+      void qc.invalidateQueries({ queryKey: ['mail-policies'] })
+    },
+    onError: (e) => setModalErr((e as Error).message),
+  })
+
+  const delPolMut = useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.DELETE('/api/v1/mail/policies/{id}', { params: { path: { id } } })),
+    onSuccess: () => {
+      setSelectedID(null)
+      setDelPolicy(null)
+      setModalErr('')
+      void qc.invalidateQueries({ queryKey: ['mail-policies'] })
+    },
+    onError: (e) => setModalErr((e as Error).message),
+  })
+
+  const reorderMut = useMutation({
+    mutationFn: async (ids: string[]) => unwrap(await api.POST('/api/v1/mail/rules/reorder', { body: { ids } })),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['mail-policy-rules', activePolicy?.id, direction] }),
+    onError: (e) => setErr((e as Error).message),
+  })
+
+  const toggleRuleMut = useMutation({
+    mutationFn: async (r: RuleDTO) =>
+      unwrap(
+        await api.PUT('/api/v1/mail/rules/{id}', {
+          params: { path: { id: r.id } },
+          body: {
+            name: r.name,
+            priority: r.priority,
+            match_mode: (r.match_mode === 'any' ? 'any' : 'all') as 'all' | 'any',
+            conditions: r.conditions,
+            actions: r.actions,
+            is_active: !r.is_active,
+          },
+        }),
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['mail-policy-rules', activePolicy?.id, direction] }),
+    onError: (e) => setErr((e as Error).message),
+  })
+
+  const delRuleMut = useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.DELETE('/api/v1/mail/rules/{id}', { params: { path: { id } } })),
+    onSuccess: () => {
+      setDelRule(null)
+      setModalErr('')
+      void qc.invalidateQueries({ queryKey: ['mail-policy-rules', activePolicy?.id, direction] })
+      void qc.invalidateQueries({ queryKey: ['mail-policies'] })
+    },
+    onError: (e) => setModalErr((e as Error).message),
+  })
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-12">
+      <Card
+        title={`Policies (${policiesQ.data?.items?.length ?? 0})`}
+        className="lg:col-span-4"
+        action={
+          <Button
+            size="sm"
+            disabled={isReadOnly}
+            onClick={() => {
+              setEditingPolicy(null)
+              setName('')
+              setDesc('')
+              setModalErr('')
+              setCreatePolOpen(true)
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" /> Create Policy
+          </Button>
+        }
+        noPadding
+      >
+        {policiesQ.isLoading ? (
+          <div className="p-4">
+            <SkeletonRows count={3} />
+          </div>
+        ) : (policiesQ.data?.items ?? []).length === 0 ? (
+          <div className="p-4">
+            <EmptyState
+              icon={ShieldAlert}
+              title="No reusable policies yet"
+              description="Create named rule templates like 'ICICI Bank Only' and assign them across multiple mailboxes."
+              action={
+                <Button size="sm" disabled={isReadOnly} onClick={() => setCreatePolOpen(true)}>
+                  <Plus className="h-3.5 w-3.5" /> Create Policy
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <div className="divide-y divide-outline-variant">
+            {(policiesQ.data?.items ?? []).map((p) => {
+              const isSel = activePolicy?.id === p.id
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => {
+                    setSelectedID(p.id)
+                    setEditingRule(null)
+                  }}
+                  className={`flex cursor-pointer items-center justify-between gap-2 px-4 py-3 transition ${
+                    isSel ? 'border-l-2 border-primary bg-surface-container' : 'hover:bg-surface-container/60'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-[13px] font-semibold text-on-surface">{p.name}</div>
+                    <div className="mt-1 flex gap-1.5">
+                      <Badge tone="info">{p.rule_count} rules</Badge>
+                      <Badge tone="neutral">{p.mailbox_count} accounts</Badge>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={isReadOnly}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setModalErr('')
+                        setEditingPolicy({ id: p.id, name: p.name, description: p.description || '' })
+                        setName(p.name)
+                        setDesc(p.description || '')
+                        setCreatePolOpen(true)
+                      }}
+                      title="Edit policy"
+                    >
+                      <Pencil className="h-3.5 w-3.5 text-on-surface-variant" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={isReadOnly}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setModalErr('')
+                        setDelPolicy({ id: p.id, name: p.name })
+                      }}
+                      title="Delete policy"
+                    >
+                      <Trash2 className="h-4 w-4 text-on-error-container" />
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </Card>
+
+      <Card
+        className="lg:col-span-8"
+        title={activePolicy ? activePolicy.name : 'Policy Rules'}
+        subtitle={activePolicy?.description || 'Ordered priority list'}
+        action={
+          activePolicy && (
+            <>
+              <div className="inline-flex rounded border border-outline-variant bg-surface-container-lowest p-0.5 text-xs">
+                {(['inbound', 'outbound'] as const).map((dir) => (
+                  <button
+                    key={dir}
+                    type="button"
+                    onClick={() => {
+                      setDirection(dir)
+                      setEditingRule(null)
+                    }}
+                    className={`rounded-sm px-2.5 py-1 font-medium transition ${
+                      direction === dir ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
+                    }`}
+                  >
+                    {dir === 'inbound' ? 'Incoming' : 'Outgoing'}
+                  </button>
+                ))}
+              </div>
+              <Button
+                size="sm"
+                disabled={isReadOnly}
+                onClick={() => {
+                  setEditingRule(null)
+                  setDrawerOpen(true)
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Rule
+              </Button>
+            </>
+          )
+        }
+      >
+        {err && (
+          <div className="mb-3">
+            <AlertBanner tone="danger">{err}</AlertBanner>
+          </div>
+        )}
+        {!activePolicy ? (
+          <EmptyState icon={ShieldAlert} title="Select a policy" description="Choose or create a policy on the left to build ordered mail filter rules." />
+        ) : (
+          <div className="space-y-4">
+            {(activePolicy.mailboxes?.length ?? 0) > 0 && (
+              <div className="rounded border border-outline-variant bg-surface-container px-3 py-2 text-xs text-on-surface-variant">
+                Used by: <span className="font-mono text-on-surface">{activePolicy.mailboxes?.join(', ')}</span>
+              </div>
+            )}
+
+            <VisualRuleList
+              rules={rulesQ.data?.items ?? []}
+              disabled={isReadOnly}
+              onReorder={(ids) => reorderMut.mutate(ids)}
+              onToggleActive={(r) => toggleRuleMut.mutate(r)}
+              onEdit={(r) => {
+                setEditingRule(r)
+                setDrawerOpen(true)
+              }}
+              onDelete={(r) => {
+                setModalErr('')
+                setDelRule(r)
+              }}
+            />
+          </div>
+        )}
+      </Card>
+
+      {activePolicy && (
+        <RuleBuilderDrawer
+          open={drawerOpen}
+          onClose={() => {
+            setDrawerOpen(false)
+            setEditingRule(null)
+          }}
+          target={{ policy_id: activePolicy.id }}
+          direction={direction}
+          editingRule={editingRule}
+          onSaved={() => {
+            void qc.invalidateQueries({ queryKey: ['mail-policy-rules', activePolicy.id, direction] })
+            void qc.invalidateQueries({ queryKey: ['mail-policies'] })
+          }}
+        />
+      )}
+
+      <Modal
+        open={createPolOpen}
+        onClose={() => {
+          setCreatePolOpen(false)
+          setEditingPolicy(null)
+        }}
+        title={editingPolicy ? `Edit Filter Policy: ${editingPolicy.name}` : 'Create Filter Policy'}
+        maxWidth="max-w-md"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            savePolMut.mutate()
+          }}
+          className="space-y-4"
+        >
+          <Input
+            label="Policy Name"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. ICICI Bank Only"
+          />
+          <Input
+            label="Description (optional)"
+            value={desc}
+            onChange={(e) => setDesc(e.target.value)}
+            placeholder="Allow ICICI emails and block others"
+          />
+          {modalErr && <AlertBanner tone="danger">{modalErr}</AlertBanner>}
+          <div className="flex justify-end gap-2 border-t border-outline-variant pt-3">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setCreatePolOpen(false)
+                setEditingPolicy(null)
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={savePolMut.isPending}>
+              {savePolMut.isPending ? 'Saving...' : editingPolicy ? 'Save Changes' : 'Create Policy'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(delPolicy)}
+        onClose={() => setDelPolicy(null)}
+        onConfirm={() => delPolicy && delPolMut.mutate(delPolicy.id)}
+        title={`Delete Policy: ${delPolicy?.name ?? ''}?`}
+        description="Detaches this policy from assigned mailboxes and permanently removes its template rules."
+        confirmLabel="Delete Policy"
+        isPending={delPolMut.isPending}
+        error={modalErr}
+      />
+
+      <ConfirmDialog
+        open={Boolean(delRule)}
+        onClose={() => setDelRule(null)}
+        onConfirm={() => delRule && delRuleMut.mutate(delRule.id)}
+        title={`Delete Rule: ${delRule?.name ?? ''}?`}
+        description="Removes this rule from the evaluation sequence."
+        confirmLabel="Delete Rule"
+        isPending={delRuleMut.isPending}
+        error={modalErr}
+      />
+    </div>
+  )
+}
+
+function AccountFiltersTab() {
+  const qc = useQueryClient()
+  const authQ = useQuery({
+    queryKey: ['auth-status'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/auth/status')),
+  })
+  const role = (authQ.data?.role ?? '').toLowerCase()
+  const isAdmin = role === 'owner' || role === 'admin'
+  const isReadOnly = role === 'readonly'
+  const [mailboxSearch, setMailboxSearch] = useState('')
+  const [mailboxID, setMailboxID] = useState('')
+  const [customDir, setCustomDir] = useState<Direction>('inbound')
+  const [attachPolicyID, setAttachPolicyID] = useState('')
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [editingRule, setEditingRule] = useState<RuleDTO | null>(null)
+  const [delRule, setDelRule] = useState<RuleDTO | null>(null)
+  const [modalErr, setModalErr] = useState('')
+
+  // Simulator
+  const [testDir, setTestDir] = useState<Direction>('inbound')
+  const [simSender, setSimSender] = useState('alerts@icicibank.com')
+  const [simRcpt, setSimRcpt] = useState('')
+  const [simSubject, setSimSubject] = useState('Test email')
+  const [simClientIP, setSimClientIP] = useState('')
+  const [simSpamScore, setSimSpamScore] = useState('')
+
+  const mbsQ = useQuery({
+    queryKey: ['mail-mailboxes'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/mail/mailboxes')),
+  })
+  const filteredMbs = useMemo(() => {
+    const q = mailboxSearch.trim().toLowerCase()
+    const items = mbsQ.data?.items ?? []
+    if (!q) return items
+    return items.filter((m) => m.email.toLowerCase().includes(q))
+  }, [mbsQ.data?.items, mailboxSearch])
+
+  const spamQ = useQuery({
+    queryKey: ['admin-spam'],
+    enabled: isAdmin,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/spam')),
+  })
+  const spamEnabled = Boolean(spamQ.data?.enabled)
+
+  const activeMB =
+    (mbsQ.data?.items ?? []).find((m) => m.id === mailboxID) ?? filteredMbs[0] ?? mbsQ.data?.items?.[0] ?? null
+
+  const policiesQ = useQuery({
+    queryKey: ['mail-policies'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/mail/policies')),
+  })
+  const attachedQ = useQuery({
+    queryKey: ['mail-mailbox-policies', activeMB?.id],
+    enabled: Boolean(activeMB?.id),
+    queryFn: async () =>
+      unwrap(await api.GET('/api/v1/mail/mailboxes/{id}/policies', { params: { path: { id: activeMB!.id } } })),
+  })
+  const acctRulesQ = useQuery({
+    queryKey: ['mail-account-rules', activeMB?.id, customDir],
+    enabled: Boolean(activeMB?.id),
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/mail/rules', {
+          params: { query: { mailbox_id: activeMB!.id, direction: customDir } },
+        }),
+      ),
+  })
+
+  const setPoliciesMut = useMutation({
+    mutationFn: async (ids: string[]) =>
+      unwrap(
+        await api.PUT('/api/v1/mail/mailboxes/{id}/policies', {
+          params: { path: { id: activeMB!.id } },
+          body: { policy_ids: ids },
+        }),
+      ),
+    onSuccess: () => {
+      setAttachPolicyID('')
+      void qc.invalidateQueries({ queryKey: ['mail-mailbox-policies', activeMB?.id] })
+      void qc.invalidateQueries({ queryKey: ['mail-policies'] })
+    },
+  })
+
+  const reorderAcctMut = useMutation({
+    mutationFn: async (ids: string[]) => unwrap(await api.POST('/api/v1/mail/rules/reorder', { body: { ids } })),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['mail-account-rules', activeMB?.id, customDir] }),
+  })
+
+  const toggleAcctRuleMut = useMutation({
+    mutationFn: async (r: RuleDTO) =>
+      unwrap(
+        await api.PUT('/api/v1/mail/rules/{id}', {
+          params: { path: { id: r.id } },
+          body: {
+            name: r.name,
+            priority: r.priority,
+            match_mode: (r.match_mode === 'any' ? 'any' : 'all') as 'all' | 'any',
+            conditions: r.conditions,
+            actions: r.actions,
+            is_active: !r.is_active,
+          },
+        }),
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['mail-account-rules', activeMB?.id, customDir] }),
+  })
+
+  const delRuleMut = useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.DELETE('/api/v1/mail/rules/{id}', { params: { path: { id } } })),
+    onSuccess: () => {
+      setDelRule(null)
+      setModalErr('')
+      void qc.invalidateQueries({ queryKey: ['mail-account-rules', activeMB?.id, customDir] })
+    },
+    onError: (e) => setModalErr((e as Error).message),
+  })
+
+  const simMut = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/api/v1/mail/rules/simulate', {
+          body: {
+            mailbox_email: activeMB!.email,
+            direction: testDir,
+            sender: simSender,
+            recipients: [simRcpt.trim() || activeMB!.email],
+            subject: simSubject,
+            client_ip: simClientIP.trim() || undefined,
+            spam_score: simSpamScore.trim() ? Number(simSpamScore) : undefined,
+          },
+        }),
+      ),
+  })
+
+  const attached = attachedQ.data?.items ?? []
+  const unassigned = (policiesQ.data?.items ?? []).filter((p) => !attached.some((a) => a.id === p.id))
+
+  const movePolicy = (idx: number, delta: -1 | 1) => {
+    const ids = attached.map((p) => p.id)
+    const target = idx + delta
+    if (target < 0 || target >= ids.length) return
+    ;[ids[idx], ids[target]] = [ids[target], ids[idx]]
+    setPoliciesMut.mutate(ids)
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Mailbox Selector Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-outline-variant bg-surface-container-low px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
+            <input
+              value={mailboxSearch}
+              onChange={(e) => setMailboxSearch(e.target.value)}
+              placeholder="Find mailbox..."
+              className="w-44 rounded border border-outline-variant bg-surface-container-lowest py-1.5 pr-3 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+            />
+          </div>
+          <select
+            value={activeMB?.id ?? ''}
+            onChange={(e) => {
+              setMailboxID(e.target.value)
+              setEditingRule(null)
+            }}
+            className="w-72 rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-mono text-xs text-on-surface focus:border-primary focus:outline-none"
+          >
+            {filteredMbs.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.email}
+              </option>
+            ))}
+          </select>
+        </div>
+        <span className="font-mono text-[11px] text-on-surface-variant">
+          Assigned Policies execute first → followed by Custom Account Rules
+        </span>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="space-y-5 lg:col-span-7">
+          <Card title="Assigned Policies (Priority Order)" subtitle="Evaluated from top to bottom; use arrows to reorder">
+            <div className="space-y-3">
+              {attached.length === 0 ? (
+                <p className="text-xs text-on-surface-variant">No policies assigned to this mailbox yet.</p>
+              ) : (
+                <div className="divide-y divide-outline-variant rounded border border-outline-variant bg-surface-container-lowest">
+                  {attached.map((p, idx) => (
+                    <div key={p.id} className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-mono text-xs font-semibold text-primary">#{idx + 1}</span>
+                        <span className="text-xs font-semibold text-on-surface">{p.name}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="sm" disabled={isReadOnly || idx === 0} onClick={() => movePolicy(idx, -1)}>
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button variant="ghost" size="sm" disabled={isReadOnly || idx === attached.length - 1} onClick={() => movePolicy(idx, 1)}>
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={isReadOnly}
+                          onClick={() => setPoliciesMut.mutate(attached.filter((x) => x.id !== p.id).map((x) => x.id))}
+                        >
+                          <Trash2 className="h-4 w-4 text-on-error-container" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {unassigned.length > 0 && (
+                <div className="flex items-center gap-2 pt-1">
+                  <select
+                    value={attachPolicyID}
+                    disabled={isReadOnly}
+                    onChange={(e) => setAttachPolicyID(e.target.value)}
+                    className="flex-1 rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none disabled:opacity-50"
+                  >
+                    <option value="">Select policy to assign...</option>
+                    {unassigned.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.rule_count} rules)
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isReadOnly || !attachPolicyID || setPoliciesMut.isPending}
+                    onClick={() => setPoliciesMut.mutate([...attached.map((p) => p.id), attachPolicyID])}
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Assign
+                  </Button>
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <Card
+            title={`Custom Account Rules (${(acctRulesQ.data?.items ?? []).length})`}
+            action={
+              <>
+                <div className="inline-flex rounded border border-outline-variant bg-surface-container-lowest p-0.5 text-xs">
+                  {(['inbound', 'outbound'] as const).map((dir) => (
+                    <button
+                      key={dir}
+                      type="button"
+                      onClick={() => {
+                        setCustomDir(dir)
+                        setEditingRule(null)
+                      }}
+                      className={`rounded-sm px-2.5 py-1 font-medium transition ${
+                        customDir === dir ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {dir === 'inbound' ? 'Incoming' : 'Outgoing'}
+                    </button>
+                  ))}
+                </div>
+                <Button
+                  size="sm"
+                  disabled={isReadOnly || !activeMB}
+                  onClick={() => {
+                    setEditingRule(null)
+                    setDrawerOpen(true)
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Custom Rule
+                </Button>
+              </>
+            }
+          >
+            <VisualRuleList
+              rules={acctRulesQ.data?.items ?? []}
+              disabled={isReadOnly}
+              onReorder={(ids) => reorderAcctMut.mutate(ids)}
+              onToggleActive={(r) => toggleAcctRuleMut.mutate(r)}
+              onEdit={(r) => {
+                setEditingRule(r)
+                setDrawerOpen(true)
+              }}
+              onDelete={(r) => {
+                setModalErr('')
+                setDelRule(r)
+              }}
+            />
+          </Card>
+        </div>
+
+        {/* Sticky Simulator */}
+        <Card
+          className="lg:col-span-5"
+          title="Live Filter Test Simulator"
+          subtitle="Traces every policy and custom rule step-by-step"
+          action={
+            <div className="inline-flex rounded border border-outline-variant bg-surface-container-lowest p-0.5 text-xs">
+              {(['inbound', 'outbound'] as const).map((dir) => (
+                <button
+                  key={dir}
+                  type="button"
+                  onClick={() => setTestDir(dir)}
+                  className={`rounded-sm px-2.5 py-1 font-medium transition ${
+                    testDir === dir ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  {dir === 'inbound' ? 'Incoming' : 'Outgoing'}
+                </button>
+              ))}
+            </div>
+          }
+        >
+          <div className="space-y-3">
+            <Input label="From" value={simSender} onChange={(e) => setSimSender(e.target.value)} className="font-mono" />
+            <Input
+              label="To"
+              value={simRcpt}
+              onChange={(e) => setSimRcpt(e.target.value)}
+              placeholder={activeMB?.email ?? 'recipient@example.com'}
+              className="font-mono"
+            />
+            <Input label="Subject" value={simSubject} onChange={(e) => setSimSubject(e.target.value)} />
+            <Input
+              label="Client IP (optional)"
+              value={simClientIP}
+              onChange={(e) => setSimClientIP(e.target.value)}
+              placeholder="203.0.113.10"
+              className="font-mono"
+            />
+            {spamEnabled && (
+              <Input
+                label="Spam Score (optional)"
+                type="number"
+                step="0.5"
+                value={simSpamScore}
+                onChange={(e) => setSimSpamScore(e.target.value)}
+                placeholder="6.5"
+              />
+            )}
+
+            <Button
+              type="button"
+              className="w-full"
+              disabled={!activeMB || simMut.isPending}
+              onClick={() => simMut.mutate()}
+            >
+              <FlaskConical className="h-4 w-4" /> Test {testDir === 'inbound' ? 'Incoming' : 'Outgoing'} Mail
+            </Button>
+
+            {simMut.isError && <AlertBanner tone="danger">{(simMut.error as Error).message}</AlertBanner>}
+
+            {simMut.data && (
+              <div className="space-y-3 pt-2">
+                <div className="rounded border border-outline-variant bg-surface-container-lowest p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-on-surface">Final Decision</span>
+                    <Badge tone={actionTone(simMut.data.decision)}>{actionLabel(simMut.data.decision)}</Badge>
+                  </div>
+                  {simMut.data.matched_rule_name && (
+                    <p className="mt-1.5 text-on-surface-variant">
+                      Matched:{' '}
+                      <span className="font-mono text-primary">
+                        {simMut.data.matched_policy_name} → {simMut.data.matched_rule_name}
+                      </span>
+                    </p>
+                  )}
+                  <p className="mt-1 font-mono text-[11px] text-outline">{simMut.data.reason}</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="font-mono text-[11px] uppercase text-on-surface-variant">Step-by-Step Execution Trace</div>
+                  {(simMut.data.trace ?? []).map((t) => (
+                    <div
+                      key={`${t.order}-${t.rule_name}`}
+                      className="flex items-center justify-between gap-2 rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 text-xs"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        {t.matched ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
+                        ) : (
+                          <XCircle className="h-3.5 w-3.5 shrink-0 text-outline" />
+                        )}
+                        <span className="truncate text-on-surface">
+                          #{t.order} [{t.policy_name}] {t.rule_name}
+                        </span>
+                      </div>
+                      <Badge tone={t.stopped ? 'primary' : t.matched ? 'info' : 'neutral'}>
+                        {t.stopped ? 'Stopped' : t.matched ? 'Continued' : 'No match'}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </Card>
+      </div>
+
+      {activeMB && (
+        <RuleBuilderDrawer
+          open={drawerOpen}
+          onClose={() => {
+            setDrawerOpen(false)
+            setEditingRule(null)
+          }}
+          target={{ mailbox_id: activeMB.id }}
+          direction={customDir}
+          editingRule={editingRule}
+          selfEmail={activeMB.email}
+          onSaved={() => void qc.invalidateQueries({ queryKey: ['mail-account-rules', activeMB.id, customDir] })}
+        />
+      )}
+
+      <ConfirmDialog
+        open={Boolean(delRule)}
+        onClose={() => setDelRule(null)}
+        onConfirm={() => delRule && delRuleMut.mutate(delRule.id)}
+        title={`Delete Custom Rule: ${delRule?.name ?? ''}?`}
+        description="Removes this rule from the mailbox."
+        confirmLabel="Delete Rule"
+        isPending={delRuleMut.isPending}
+        error={modalErr}
+      />
+    </div>
+  )
+}

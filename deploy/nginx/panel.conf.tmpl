@@ -1,0 +1,242 @@
+# Production Nginx virtual host template for the control panel.
+# Placeholders: {{PANEL_HOSTNAME}}, {{LISTEN_V6_80}}, {{LISTEN_V6_443}}
+server {
+    listen 80;
+    {{LISTEN_V6_80}}
+    server_name {{PANEL_HOSTNAME}};
+
+    server_tokens off;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/_acme;
+        default_type "text/plain";
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    {{LISTEN_V6_443}}
+    http2 on;
+    server_name {{PANEL_HOSTNAME}};
+
+    server_tokens off;
+
+    ssl_certificate     /etc/manekpanel/certs/{{PANEL_HOSTNAME}}/fullchain.pem;
+    ssl_certificate_key /etc/manekpanel/certs/{{PANEL_HOSTNAME}}/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:PanelSSL:10m;
+    ssl_session_timeout 10m;
+
+    client_max_body_size 50M;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/_acme;
+        default_type "text/plain";
+        try_files $uri =404;
+    }
+
+    location = /.well-known/caldav {
+        return 301 /dav/;
+    }
+
+    location = /.well-known/carddav {
+        return 301 /dav/;
+    }
+
+    location /dav/ {
+        set $manekpanel_dav_upstream "127.0.0.1:8085";
+        if ($http_authorization ~* "^Bearer mp_wm_") {
+            set $manekpanel_dav_upstream "127.0.0.1:8080";
+        }
+        proxy_pass http://$manekpanel_dav_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Same-origin Stalwart JMAP + OAuth endpoints for Bulwark Lite Webmail (zero CORS)
+    location = /.well-known/jmap {
+        set $manekpanel_wk_jmap_upstream "127.0.0.1:8085";
+        if ($http_authorization ~* "^Bearer mp_wm_") {
+            set $manekpanel_wk_jmap_upstream "127.0.0.1:8080";
+        }
+        proxy_pass http://$manekpanel_wk_jmap_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location = /.well-known/oauth-authorization-server {
+        proxy_pass http://127.0.0.1:8085/.well-known/oauth-authorization-server;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location = /jmap/ws {
+        set $manekpanel_ws_upstream "127.0.0.1:8085";
+        if ($http_authorization ~* "^Bearer mp_wm_") {
+            set $manekpanel_ws_upstream "127.0.0.1:8080";
+        }
+        proxy_pass http://$manekpanel_ws_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+    }
+
+    location ^~ /jmap/ {
+        set $manekpanel_jmap_upstream "127.0.0.1:8085";
+        if ($http_authorization ~* "^Bearer mp_wm_") {
+            set $manekpanel_jmap_upstream "127.0.0.1:8080";
+        }
+        proxy_pass http://$manekpanel_jmap_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+    }
+
+    location = /api/auth {
+        proxy_pass http://127.0.0.1:8085/api/auth;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location = /api/discover {
+        proxy_pass http://127.0.0.1:8085/api/discover;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location ^~ /auth/ {
+        proxy_pass http://127.0.0.1:8085/auth/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Bulwark Lite Static JMAP Webmail (/mail/) — root maps /mail/* to /var/www/bulwark-webmail/mail/*
+    location = /mail {
+        return 301 /mail/;
+    }
+
+    location ^~ /mail/_next/static/ {
+        root /var/www/bulwark-webmail;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options SAMEORIGIN always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+    }
+
+    location = /mail/manifest.webmanifest {
+        root /var/www/bulwark-webmail;
+        types { }
+        default_type application/manifest+json;
+    }
+
+    location = /mail/config.json {
+        root /var/www/bulwark-webmail;
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location = /mail/policy.json {
+        root /var/www/bulwark-webmail;
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location ~ ^/mail/(?<locale>[a-zA-Z-]+)/(?<surface>mail|calendar|tasks|contacts|files|settings|login|pro)(/.*)?$ {
+        root /var/www/bulwark-webmail;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options SAMEORIGIN always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+        add_header X-Robots-Tag "index, follow, max-image-preview:large, max-snippet:-1" always;
+        try_files $uri $uri/ $uri/index.html /mail/$locale/$surface/index.html;
+    }
+
+    location /mail/ {
+        root /var/www/bulwark-webmail;
+        index index.html;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options SAMEORIGIN always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+        add_header X-Robots-Tag "index, follow, max-image-preview:large, max-snippet:-1" always;
+        try_files $uri $uri/ $uri/index.html =404;
+        error_page 404 /mail/404.html;
+    }
+
+    # Block internal MTA / webhook endpoints from external exposure
+    location ^~ /internal/ {
+        return 403;
+    }
+
+    # Unbuffered SSE stream for live mail ledger
+    location = /api/v1/mail/ledger/stream {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        chunked_transfer_encoding off;
+        proxy_read_timeout 3600s;
+    }
+
+    # WebSocket proxy for Admin Ops PTY terminal
+    location = /api/v1/admin/terminal/ws {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 300s;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    }
+}
