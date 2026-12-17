@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Clock,
   Cpu,
   Gauge,
@@ -94,8 +92,8 @@ export function MigrationMissionControl({
   const events = live?.events ?? []
   const workers = live?.active_workers ?? []
 
-  // Keep progress panel open during active operations; allow collapsing after finish
-  const [logOpen, setLogOpen] = useState(true)
+  // Keep progress panel focused by default; only expand raw event console on failure or click
+  const [logOpen, setLogOpen] = useState(false)
   const [collapsedPostRun, setCollapsedPostRun] = useState(false)
   const [followTail, setFollowTail] = useState(true)
   const logBoxRef = useRef<HTMLDivElement | null>(null)
@@ -105,6 +103,7 @@ export function MigrationMissionControl({
   useEffect(() => {
     if (!isBusy) return
     setCollapsedPostRun(false)
+    setLogOpen(false)
     const id = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [isBusy])
@@ -165,6 +164,11 @@ export function MigrationMissionControl({
 
   // Pipeline steps
   const phase = live?.phase || (isDiscovering ? 'inspecting' : isRunning ? 'provisioning' : 'completed')
+  useEffect(() => {
+    if (phase === 'failed' || phase === 'partial_failed' || (!isBusy && Boolean(run.error_text))) {
+      setLogOpen(true)
+    }
+  }, [phase, isBusy, run.error_text])
   const pipelineSteps = useMemo(() => {
     if (isDiscovering || live?.mode === 'inspect') {
       const doneAll = phase === 'completed'
@@ -278,6 +282,20 @@ export function MigrationMissionControl({
                 <Zap className="h-3.5 w-3.5" />
                 <span className="tabular-nums">ETA ~{fmtDuration(live.eta_seconds)}</span>
               </div>
+            )}
+            {events.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLogOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                  logOpen
+                    ? 'border-primary/60 bg-primary/15 text-primary'
+                    : 'border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:border-primary/50 hover:text-on-surface'
+                }`}
+              >
+                <Terminal className="h-3 w-3" />
+                <span>Logs ({events.length})</span>
+              </button>
             )}
             {!isBusy && (
               <button
@@ -456,20 +474,15 @@ export function MigrationMissionControl({
           </div>
         )}
 
-        {/* Collapsible Real-Time Event Console */}
-        {events.length > 0 && (
+        {/* On-demand Real-Time Event Console (hidden by default; auto-expands on failure) */}
+        {events.length > 0 && logOpen && (
           <div className="rounded border border-outline-variant bg-[#070708]">
             <div className="flex items-center justify-between border-b border-outline-variant/60 px-3 py-1.5">
-              <button
-                type="button"
-                onClick={() => setLogOpen((v) => !v)}
-                className="flex items-center gap-1.5 font-mono text-[11px] font-medium text-on-surface hover:text-primary"
-              >
-                {logOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+              <span className="flex items-center gap-1.5 font-mono text-[11px] font-medium text-on-surface">
                 <Terminal className="h-3.5 w-3.5 text-primary" />
                 Live Activity Stream ({events.length})
-              </button>
-              {logOpen && (
+              </span>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setFollowTail((v) => !v)}
@@ -479,32 +492,37 @@ export function MigrationMissionControl({
                 >
                   {followTail ? 'Auto-scroll ON' : 'Auto-scroll OFF'}
                 </button>
-              )}
-            </div>
-            {logOpen && (
-              <div
-                ref={logBoxRef}
-                className="max-h-48 overflow-y-auto px-3 py-2 font-mono text-[11px] leading-relaxed"
-              >
-                {events.map((ev, idx) => {
-                  const color =
-                    ev.level === 'ok'
-                      ? 'text-emerald-400'
-                      : ev.level === 'warn'
-                        ? 'text-amber-400'
-                        : ev.level === 'error'
-                          ? 'text-rose-400'
-                          : 'text-primary'
-                  return (
-                    <div key={`${ev.timestamp_unix}-${idx}`} className="flex items-start gap-2 py-0.5">
-                      <span className="shrink-0 text-stone-500">[{ev.timestamp}]</span>
-                      <span className={`shrink-0 uppercase ${color}`}>[{ev.scope}]</span>
-                      <span className="break-all text-stone-200">{ev.message}</span>
-                    </div>
-                  )
-                })}
+                <button
+                  type="button"
+                  onClick={() => setLogOpen(false)}
+                  className="rounded px-2 py-0.5 font-mono text-[10px] text-on-surface-variant hover:text-on-surface"
+                >
+                  Hide
+                </button>
               </div>
-            )}
+            </div>
+            <div
+              ref={logBoxRef}
+              className="max-h-48 overflow-y-auto px-3 py-2 font-mono text-[11px] leading-relaxed"
+            >
+              {events.map((ev, idx) => {
+                const color =
+                  ev.level === 'ok'
+                    ? 'text-emerald-400'
+                    : ev.level === 'warn'
+                      ? 'text-amber-400'
+                      : ev.level === 'error'
+                        ? 'text-rose-400'
+                        : 'text-primary'
+                return (
+                  <div key={`${ev.timestamp_unix}-${idx}`} className="flex items-start gap-2 py-0.5">
+                    <span className="shrink-0 text-stone-500">[{ev.timestamp}]</span>
+                    <span className={`shrink-0 uppercase ${color}`}>[{ev.scope}]</span>
+                    <span className="break-all text-stone-200">{ev.message}</span>
+                  </div>
+                )
+              })}
+            </div>
           </div>
         )}
       </div>
