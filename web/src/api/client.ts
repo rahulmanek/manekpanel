@@ -1,7 +1,7 @@
 import createClient from 'openapi-fetch'
 import type { paths } from './schema'
 
-function readCookie(name: string): string {
+export function readCookie(name: string): string {
   if (typeof document === 'undefined') return ''
   const prefix = `${name}=`
   for (const part of document.cookie.split(';')) {

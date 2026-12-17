@@ -122,7 +122,7 @@ Launch **Static, multi-version PHP-FPM, or Reverse Proxy** Nginx sites with one-
 - **Separate Inbound & Outbound Rule Engine + Visual Simulator:** Match Sender, Recipient, Domains, `client_ip` CIDRs, Headers, Subject regex, Attachments, Size, or Spam Score (`allow`, `block_logged`, `quarantine`, `tag_subject`, `redirect`, RFC 3834 `autoresponder`).
 - **Mail Client Autodiscover & Profiles:** Built-in Thunderbird Autoconfig XML, Outlook Autodiscover, CalDAV/CardDAV endpoints, and dynamic Apple `.mobileconfig` download matching your white-label brand.
 - **Anti-Lockout Security Stack:** Auto-detects custom SSH ports in `nftables`, runs Fail2ban across `sshd` + Stalwart `auth.failed` logs, enforces sliding-window login brute-force blocks, and writes immutable admin audit logs.
-- **Ops & Recovery:** Encrypted Restic backups (S3 / R2 / Local), Cron job manager, live service health cards, and 1-command `sudo manekpanel doctor`.
+- **Ops & Recovery:** Encrypted full-stack backups (S3 / R2 / Local) with 1-click granular restore & integrity verify, portable `.mpbak` export/import capsules, Cron job manager, live service health cards, and 1-command `sudo manekpanel doctor`.
 
 </details>
 

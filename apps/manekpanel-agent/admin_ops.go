@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -95,6 +94,52 @@ func dispatchAdminOps(req rpc.Request) (any, bool, error) {
 		}
 		res, err := runResticBackup(p)
 		return res, true, err
+
+	case "ListBackupSnapshots":
+		var p rpc.BackupRepoParams
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return nil, true, err
+		}
+		snaps, err := listBackupSnapshots(p)
+		if err != nil {
+			return nil, true, err
+		}
+		return map[string]any{"snapshots": snaps}, true, nil
+
+	case "VerifyBackup":
+		var p rpc.BackupVerifyParams
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return nil, true, err
+		}
+		res, err := verifyBackupRepo(p)
+		return res, true, err
+
+	case "RestoreBackup":
+		var p rpc.BackupRestoreParams
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return nil, true, err
+		}
+		res, err := restoreFromResticSnapshot(p)
+		return res, true, err
+
+	case "ExportCapsule":
+		var p rpc.CapsuleExportParams
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return nil, true, err
+		}
+		res, err := exportCapsuleBundle(p)
+		return res, true, err
+
+	case "ImportCapsule":
+		var p rpc.CapsuleImportParams
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return nil, true, err
+		}
+		res, err := importCapsuleBundle(p)
+		return res, true, err
+
+	case "DiskSpaceStatus":
+		return getDiskSpaceStatus(), true, nil
 
 	case "SyncCronJobs":
 		var p rpc.CronSyncParams
@@ -575,109 +620,7 @@ func syncCronJobs(content string) error {
 	return os.WriteFile("/etc/cron.d/manekpanel", []byte(content), 0o644)
 }
 
-func validateBackupRepo(repo string) error {
-	repo = strings.TrimSpace(repo)
-	if repo == "" || strings.HasPrefix(repo, "-") || strings.ContainsAny(repo, "\r\n\x00") {
-		return fmt.Errorf("invalid restic repository %q", repo)
-	}
-	if strings.HasPrefix(repo, "s3:https://") || strings.HasPrefix(repo, "s3:http://") {
-		if strings.ContainsAny(repo, " \t") {
-			return fmt.Errorf("invalid s3 repository URI")
-		}
-		return nil
-	}
-	if strings.Contains(repo, ":") {
-		return fmt.Errorf("unsupported restic repository scheme in %q (allowed: local /var/backups/ path or s3:https://...)", repo)
-	}
-	clean := filepath.Clean(repo)
-	if clean != "/var/backups/manekpanel" && !strings.HasPrefix(clean, "/var/backups/") {
-		return fmt.Errorf("local restic repository %q must reside inside /var/backups/", repo)
-	}
-	return nil
-}
-
-func validateBackupIncludePaths(paths []string) ([]string, error) {
-	if len(paths) == 0 {
-		return []string{"/var/www", "/etc/manekpanel"}, nil
-	}
-	out := make([]string, 0, len(paths))
-	for _, raw := range paths {
-		if strings.HasPrefix(strings.TrimSpace(raw), "-") || strings.ContainsAny(raw, "\r\n\x00") {
-			return nil, fmt.Errorf("invalid backup include path %q", raw)
-		}
-		clean := filepath.Clean(strings.TrimSpace(raw))
-		allowed := false
-		for _, root := range allowedBackupRoots {
-			if clean == root || strings.HasPrefix(clean, root+"/") {
-				allowed = true
-				break
-			}
-		}
-		if !allowed {
-			return nil, fmt.Errorf("backup path %q is not inside an allowed backup directory", raw)
-		}
-		out = append(out, clean)
-	}
-	return out, nil
-}
-
-func runResticBackup(p rpc.BackupRunParams) (*rpc.BackupRunResult, error) {
-	if p.Repository == "" || p.RepoPassword == "" {
-		return nil, fmt.Errorf("repository and repo_password are required")
-	}
-	if err := validateBackupRepo(p.Repository); err != nil {
-		return nil, err
-	}
-	paths, err := validateBackupIncludePaths(p.IncludePaths)
-	if err != nil {
-		return nil, err
-	}
-	env := append(os.Environ(), "RESTIC_REPOSITORY="+strings.TrimSpace(p.Repository), "RESTIC_PASSWORD="+p.RepoPassword)
-	for k, v := range p.Env {
-		if !allowedResticEnv[k] || strings.ContainsAny(v, "\r\n\x00") {
-			continue
-		}
-		env = append(env, k+"="+v)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-
-	// Initialize repo if first run (ignore error if already initialized).
-	initCmd := exec.CommandContext(ctx, "restic", "init")
-	initCmd.Env = env
-	_ = initCmd.Run()
-
-	args := append([]string{"backup", "--json", "--"}, paths...)
-	cmd := exec.CommandContext(ctx, "restic", args...)
-	cmd.Env = env
-	var outBuf bytes.Buffer
-	cmd.Stdout = &outBuf
-	cmd.Stderr = &outBuf
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("restic backup failed: %v (%s)", err, strings.TrimSpace(outBuf.String()))
-	}
-
-	if p.RetentionDays > 0 {
-		forgetCmd := exec.CommandContext(ctx, "restic", "forget", "--keep-within", fmt.Sprintf("%dd", p.RetentionDays), "--prune")
-		forgetCmd.Env = env
-		_ = forgetCmd.Run()
-	}
-
-	res := &rpc.BackupRunResult{Output: outBuf.String()}
-	for _, line := range strings.Split(outBuf.String(), "\n") {
-		var summary struct {
-			MessageType string `json:"message_type"`
-			SnapshotID  string `json:"snapshot_id"`
-			TotalBytes  int64  `json:"total_bytes_processed"`
-		}
-		if json.Unmarshal([]byte(line), &summary) == nil && summary.MessageType == "summary" {
-			res.SnapshotID = summary.SnapshotID
-			res.SizeBytes = summary.TotalBytes
-		}
-	}
-	return res, nil
-}
+// Backup helpers moved to backup_ops.go.
 
 func issuePTYTicket() (string, error) {
 	buf := make([]byte, 32)

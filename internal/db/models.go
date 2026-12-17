@@ -57,14 +57,17 @@ type BackgroundJob struct {
 }
 
 type BackupRun struct {
-	ID         uuid.UUID          `json:"id"`
-	TargetID   uuid.UUID          `json:"target_id"`
-	SnapshotID string             `json:"snapshot_id"`
-	Status     string             `json:"status"`
-	SizeBytes  int64              `json:"size_bytes"`
-	LogOutput  string             `json:"log_output"`
-	StartedAt  time.Time          `json:"started_at"`
-	FinishedAt pgtype.Timestamptz `json:"finished_at"`
+	ID           uuid.UUID          `json:"id"`
+	TargetID     pgtype.UUID        `json:"target_id"`
+	RunType      string             `json:"run_type"`
+	SnapshotID   string             `json:"snapshot_id"`
+	Status       string             `json:"status"`
+	SizeBytes    int64              `json:"size_bytes"`
+	LogOutput    string             `json:"log_output"`
+	ManifestJson json.RawMessage    `json:"manifest_json"`
+	VerifiedAt   pgtype.Timestamptz `json:"verified_at"`
+	StartedAt    time.Time          `json:"started_at"`
+	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
 }
 
 type BackupTarget struct {
@@ -78,6 +81,8 @@ type BackupTarget struct {
 	RepoPasswordEnc []byte      `json:"repo_password_enc"`
 	ScheduleCron    string      `json:"schedule_cron"`
 	RetentionDays   int32       `json:"retention_days"`
+	VerifyDataPct   int32       `json:"verify_data_pct"`
+	ExcludeGlobs    string      `json:"exclude_globs"`
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
 }

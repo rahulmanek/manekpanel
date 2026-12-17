@@ -484,6 +484,8 @@ CREATE TABLE backup_targets (
     repo_password_enc BYTEA NOT NULL,
     schedule_cron TEXT NOT NULL DEFAULT '0 2 * * *',
     retention_days INTEGER NOT NULL DEFAULT 14 CHECK (retention_days >= 1),
+    verify_data_pct INTEGER NOT NULL DEFAULT 2 CHECK (verify_data_pct >= 0 AND verify_data_pct <= 100),
+    exclude_globs TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -491,11 +493,14 @@ CREATE TRIGGER trg_backup_targets_updated BEFORE UPDATE ON backup_targets FOR EA
 
 CREATE TABLE backup_runs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    target_id UUID NOT NULL REFERENCES backup_targets(id) ON DELETE CASCADE,
+    target_id UUID REFERENCES backup_targets(id) ON DELETE CASCADE,
+    run_type TEXT NOT NULL DEFAULT 'backup' CHECK (run_type IN ('backup', 'restore', 'verify', 'export', 'import')),
     snapshot_id TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'completed', 'failed')),
     size_bytes BIGINT NOT NULL DEFAULT 0,
     log_output TEXT NOT NULL DEFAULT '',
+    manifest_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    verified_at TIMESTAMPTZ,
     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     finished_at TIMESTAMPTZ
 );

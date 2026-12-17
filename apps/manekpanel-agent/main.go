@@ -45,6 +45,7 @@ func main() {
 	if err := os.MkdirAll(cfg.QuarantineDir, 0o750); err != nil {
 		log.Fatalf("mkdir quarantine dir: %v", err)
 	}
+	recoverInterruptedBackupStage()
 	_ = os.Remove(cfg.AgentSocketPath)
 
 	ln, err := net.Listen("unix", cfg.AgentSocketPath)

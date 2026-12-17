@@ -59,7 +59,7 @@ export const NAV_ITEMS: NavItem[] = [
 
   // System & Security
   { id: 'firewall', label: 'Firewall & Bans', group: 'System & Security', keywords: ['nftables', 'fail2ban', 'ports', 'ratelimit'], roles: ADMIN_ROLES },
-  { id: 'backups', label: 'Backups', group: 'System & Security', keywords: ['s3', 'snapshot', 'restore', 'r2', 'restic'], roles: OWNER_ONLY },
+  { id: 'backups', label: 'Backups', group: 'System & Security', keywords: ['s3', 'snapshot', 'restore', 'verify', 'export', 'import', 'mpbak', 'r2', 'restic'], roles: OWNER_ONLY },
   { id: 'system', label: 'Server Health', group: 'System & Security', keywords: ['cpu', 'memory', 'services', 'logs', 'audit', 'jobs'], roles: ADMIN_ROLES },
   { id: 'settings', label: 'Server Settings', group: 'System & Security', keywords: ['hostname', 'brand', 'branding', 'logo', 'favicon', 'svg', 'whitelabel', 'dkim', 'spf', 'dmarc', 'bounce', 'dsn', 'mta', 'limits', 'retention', '2fa', 'totp', 'update', 'upgrade', 'version'], roles: ADMIN_ROLES },
   { id: 'ops', label: 'Server Console', group: 'System & Security', keywords: ['terminal', 'pty', 'cron', 'nodes'], roles: OWNER_ONLY },

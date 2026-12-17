@@ -1359,7 +1359,7 @@ install_packages_and_users() {
   id -u stalwart-mail >/dev/null 2>&1 || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin stalwart-mail
 
   mkdir -p \
-    "${ENV_DIR}" "${CERTS_DIR}" "${QUARANTINE_DIR}" "${SFTP_STATE_DIR}" \
+    "${ENV_DIR}" "${CERTS_DIR}" "${QUARANTINE_DIR}" /var/lib/manekpanel/exports "${SFTP_STATE_DIR}" \
     "${STALWART_CONF_DIR}" "${STALWART_DATA_DIR}" "${STALWART_LOG_DIR}" \
     "${WEB_ROOT}" "${ACME_WEBROOT}" "${BULWARK_ROOT}" \
     /etc/nginx/sites-available /etc/nginx/sites-enabled /etc/nginx/conf.d \
@@ -1371,7 +1371,7 @@ install_packages_and_users() {
   chown root:root "${CERTS_DIR}"
 
   chown -R manekpanel:manekpanel /var/lib/manekpanel
-  chmod 0750 /var/lib/manekpanel "${QUARANTINE_DIR}"
+  chmod 0750 /var/lib/manekpanel "${QUARANTINE_DIR}" /var/lib/manekpanel/exports
 
   chown -R manekpanel-sftp:www-data "${SFTP_STATE_DIR}"
   chmod 0750 "${SFTP_STATE_DIR}"

@@ -153,7 +153,7 @@ func runSetupCommand(args []string) {
 				return fmt.Errorf("useradd manekpanel-sftp: %v (%s)", err, string(out))
 			}
 		}
-		for _, d := range []string{"/etc/manekpanel", "/etc/manekpanel/certs", "/var/lib/manekpanel/quarantine", "/var/lib/manekpanel-sftp", "/var/www/_acme"} {
+		for _, d := range []string{"/etc/manekpanel", "/etc/manekpanel/certs", "/var/lib/manekpanel/quarantine", "/var/lib/manekpanel/exports", "/var/lib/manekpanel-sftp", "/var/www/_acme"} {
 			if err := os.MkdirAll(d, 0o755); err != nil {
 				return err
 			}

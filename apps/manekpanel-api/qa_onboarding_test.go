@@ -540,6 +540,13 @@ func TestV2SchemaAndOpenAPIContract(t *testing.T) {
 		"/api/v1/profile/sessions/revoke-others",
 		"/api/v1/profile/activity",
 		"/api/v1/auth/totp/disable",
+		"/api/v1/admin/backups",
+		"/api/v1/admin/backups/disk-status",
+		"/api/v1/admin/backups/{id}/snapshots",
+		"/api/v1/admin/backups/{id}/verify",
+		"/api/v1/admin/backups/{id}/restore",
+		"/api/v1/admin/backup-capsules/export",
+		"/api/v1/admin/backup-capsules/import",
 	} {
 		if !strings.Contains(spec, wantPath) {
 			t.Fatalf("OpenAPI spec missing V2 endpoint %s", wantPath)
@@ -1941,5 +1948,102 @@ func TestWebmailSSOAndImpersonationProxy(t *testing.T) {
 	srv.handler().ServeHTTP(suspRec, suspReq)
 	if suspRec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 once target mailbox is suspended, got %d", suspRec.Code)
+	}
+}
+
+func TestBackupRestoreAndCapsuleRBACContracts(t *testing.T) {
+	box, err := crypto.NewEphemeralBox()
+	if err != nil {
+		t.Fatalf("NewEphemeralBox: %v", err)
+	}
+	tenantID := uuid.New()
+	ownerSess := "backup-owner-sess"
+	adminSess := "backup-admin-sess"
+	tenantSess := "backup-tenant-sess"
+
+	fakeDB := &qaDynamicDB{
+		settings: db.SystemSetting{ID: 1, PanelHostname: "panel.example.invalid"},
+		sessions: map[string]db.GetSessionByTokenHashRow{
+			crypto.HashSHA256Hex(ownerSess): {
+				ID: uuid.New(), UserID: uuid.New(), UserEmail: "owner@example.invalid", UserRole: "owner",
+				UserTenantID: db.ToPgUUID(&tenantID),
+			},
+			crypto.HashSHA256Hex(adminSess): {
+				ID: uuid.New(), UserID: uuid.New(), UserEmail: "admin@example.invalid", UserRole: "admin",
+				UserTenantID: db.ToPgUUID(&tenantID),
+			},
+			crypto.HashSHA256Hex(tenantSess): {
+				ID: uuid.New(), UserID: uuid.New(), UserEmail: "tenant@example.invalid", UserRole: "tenant",
+				UserTenantID: db.ToPgUUID(&tenantID),
+			},
+		},
+		domains: map[string]db.CreateDomainRow{},
+	}
+
+	cfg := config.Load()
+	cfg.Hostname = "panel.example.invalid"
+	srv := newServer(cfg, &db.Store{Q: db.New(fakeDB)}, box, rpc.NewClient("/nonexistent/agent.sock"), nil, nil)
+
+	doReq := func(method, path, body, sess string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if sess != "" {
+			csrf := "csrf-" + sess
+			req.Header.Set("Cookie", fmt.Sprintf("panel_session=%s; panel_csrf=%s", sess, csrf))
+			if method != http.MethodGet {
+				req.Header.Set("X-CSRF-Token", csrf)
+			}
+		}
+		rec := httptest.NewRecorder()
+		srv.handler().ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 1. Unauthenticated requests must be rejected cleanly with 401.
+	for _, ep := range []struct{ m, p, b string }{
+		{http.MethodGet, "/api/v1/admin/backups", ""},
+		{http.MethodGet, "/api/v1/admin/backups/disk-status", ""},
+		{http.MethodPost, "/api/v1/admin/backup-capsules/export", `{"scope":"full"}`},
+		{http.MethodGet, "/api/v1/admin/backup-capsules/files/test.mpbak", ""},
+	} {
+		if rec := doReq(ep.m, ep.p, ep.b, ""); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 unauthenticated for %s %s, got %d", ep.m, ep.p, rec.Code)
+		}
+	}
+
+	// 2. Non-owner (admin and tenant) must receive 403 across all backup, restore, verify & capsule routes.
+	sampleID := uuid.New().String()
+	for _, sess := range []string{adminSess, tenantSess} {
+		for _, ep := range []struct{ m, p, b string }{
+			{http.MethodGet, "/api/v1/admin/backups", ""},
+			{http.MethodGet, "/api/v1/admin/backups/disk-status", ""},
+			{http.MethodGet, "/api/v1/admin/backups/" + sampleID + "/snapshots", ""},
+			{http.MethodPost, "/api/v1/admin/backups/" + sampleID + "/verify", ""},
+			{http.MethodPost, "/api/v1/admin/backups/" + sampleID + "/restore", `{"snapshot_id":"a1b2c3d4","scope":"full"}`},
+			{http.MethodPost, "/api/v1/admin/backup-capsules/export", `{"scope":"full"}`},
+			{http.MethodPost, "/api/v1/admin/backup-capsules/import", `{"input_path":"/var/backups/manekpanel/a.mpbak","scope":"full"}`},
+			{http.MethodGet, "/api/v1/admin/backup-capsules/files/test.mpbak", ""},
+			{http.MethodPost, "/api/v1/admin/backup-capsules/import/upload", ""},
+		} {
+			if rec := doReq(ep.m, ep.p, ep.b, sess); rec.Code != http.StatusForbidden {
+				t.Fatalf("expected 403 for non-owner on %s %s, got %d: %s", ep.m, ep.p, rec.Code, rec.Body.String())
+			}
+		}
+	}
+
+	// 3. Input validation & path-traversal rejection for owner.
+	if rec := doReq(http.MethodPost, "/api/v1/admin/backups", `{"name":"t","provider":"local","repository":"/var/backups/manekpanel","repo_password":"strongpass","schedule_cron":"0 2 * * *","retention_days":14,"verify_data_pct":150}`, ownerSess); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on verify_data_pct>100, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(http.MethodPost, "/api/v1/admin/backups", `{"name":"t","provider":"local","repository":"/var/backups/manekpanel","repo_password":"strongpass","schedule_cron":"0 2 * * *","retention_days":14,"verify_data_pct":2,"exclude_globs":"--flag-inject"}`, ownerSess); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on flag exclude_globs, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(http.MethodPost, "/api/v1/admin/backup-capsules/import", `{"input_path":"/etc/passwd.mpbak","scope":"full"}`, ownerSess); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on unsafe import path, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(http.MethodGet, "/api/v1/admin/backup-capsules/files/..evil.mpbak", "", ownerSess); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on unsafe capsule download name, got %d", rec.Code)
 	}
 }

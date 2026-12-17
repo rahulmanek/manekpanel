@@ -72,6 +72,9 @@ func TestRenderSiteVariants(t *testing.T) {
 		"/mail/",
 		`X-Robots-Tag "index, follow`,
 		"/api/v1/admin/terminal/ws",
+		"/api/v1/admin/backup-capsules/import/upload",
+		"/api/v1/admin/backup-capsules/files/",
+		"client_max_body_size 4G;",
 		`X-Robots-Tag "noindex, nofollow, noarchive"`,
 		"/var/www/bulwark-webmail",
 	} {

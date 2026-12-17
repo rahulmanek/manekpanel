@@ -403,7 +403,33 @@ func RenderPanelHostWithOpts(opts PanelHostOpts) (string, error) {
         proxy_set_header Connection "upgrade";
         proxy_read_timeout 3600s;
         add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
-    }`, swUp, panelUp, swUp, panelUp, swUp, swUp, panelUp, swUp, panelUp, swUp, swUp, swUp, panelUp, panelUp)
+    }
+
+    location = /api/v1/admin/backup-capsules/import/upload {
+        proxy_pass http://%s;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 4G;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 1800s;
+        proxy_send_timeout 1800s;
+    }
+
+    location ^~ /api/v1/admin/backup-capsules/files/ {
+        proxy_pass http://%s;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 1800s;
+        proxy_send_timeout 1800s;
+    }`, swUp, panelUp, swUp, panelUp, swUp, swUp, panelUp, swUp, panelUp, swUp, swUp, swUp, panelUp, panelUp, panelUp, panelUp)
 
 	proxyHTTP := fmt.Sprintf(`    location / {
         proxy_pass http://%s;

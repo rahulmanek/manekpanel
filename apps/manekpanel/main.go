@@ -26,7 +26,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("usage: manekpanel <setup|update|migrate|sync-nginx|renew-certs|set-hostname|bootstrap-admin|doctor|version|issue-ssl|sync-stalwart|sync-stalwart-cert|sync-stalwart-dkim> [args]")
+		fmt.Println("usage: manekpanel <setup|update|backup|export|import|migrate|sync-nginx|renew-certs|set-hostname|bootstrap-admin|doctor|version|issue-ssl|sync-stalwart|sync-stalwart-cert|sync-stalwart-dkim> [args]")
 		os.Exit(1)
 	}
 	if os.Args[1] == "version" || os.Args[1] == "-v" || os.Args[1] == "--version" {
@@ -49,6 +49,18 @@ func main() {
 	defer cancel()
 
 	switch os.Args[1] {
+	case "backup":
+		runBackupCLI(cfg, os.Args[2:])
+		return
+
+	case "export":
+		runExportCLI(cfg, os.Args[2:])
+		return
+
+	case "import":
+		runImportCLI(cfg, os.Args[2:])
+		return
+
 	case "setup":
 		runSetupCommand(os.Args[2:])
 		return

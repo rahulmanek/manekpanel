@@ -55,6 +55,7 @@ manekpanel/
 │   └── manekpanel/              # Admin CLI for bootstrap, recovery & diagnostics
 ├── internal/
 │   ├── config/                # Typed env/config loader
+│   ├── backup/                # Full-stack backup manifest, disk headroom & .mpbak AEAD zstd capsules
 │   ├── crypto/                # AES-256-GCM encryption & signed token verification
 │   ├── db/                    # SQL migrations (goose) + sqlc generated queries
 │   ├── mail/
@@ -122,7 +123,7 @@ Single relational schema with `set_updated_at()` triggers, `tenants` multi-tenan
   - **Core & Auth:** `manekpanel-api`, `manekpanel-agent` (Unix RPC), Session Auth + TOTP 2FA, Audit Logs, White-label Branding.
   - **Mail Server:** Domains, Mailboxes, Quotas, Aliases, Autoresponders, Cloudflare DNS Sync, Separate Inbound/Outbound Rules, Per-Mailbox Direct vs. Relay Routing, Quarantine Queue, Unified Delivery Ledger, Bulwark JMAP Webmail (`/mail/`), Queue & IP Health, cPanel/Roundcube Migration.
   - **Web, Databases & Files:** Nginx vhost compiler + validation/rollback, PHP-FPM site hosting, Go ACME AutoSSL, MariaDB/PostgreSQL provisioning, Web File Manager, Jailed Go SFTP (`manekpanel-sftp`).
-  - **Security & Ops:** `nftables` firewall, Fail2ban jails, Restic S3/Local backups, Web Terminal (`creack/pty` + `xterm.js`), Cron manager.
+  - **Security & Ops:** `nftables` firewall, Fail2ban jails, full-stack Restic Local/S3/R2 backups (`PG + MariaDB + Stalwart Mail + Websites + Configs`) with cgroup caps, 1-click granular Restore & Verify, portable `.mpbak` export/import capsules, Web Terminal (`creack/pty` + `xterm.js`), Cron manager.
 - **Future Roadmap:** Node/Docker app manager, CrowdSec integration, Multi-server `manekpanel-agent` clustering over mTLS/gRPC.
 
 ---

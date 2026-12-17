@@ -8,6 +8,7 @@ require (
 	github.com/go-acme/lego/v4 v4.35.2
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
+	github.com/klauspost/compress v1.21.0
 	github.com/pkg/sftp v1.13.13
 	golang.org/x/crypto v0.59.0
 	gopkg.in/yaml.v3 v3.0.1

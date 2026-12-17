@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net"
 	"time"
+
+	"github.com/rahulmanek/manekpanel/internal/backup"
 )
 
 // Request represents an allowlisted RPC call from manekpanel-api to manekpanel-agent.
@@ -170,14 +172,94 @@ type BackupRunParams struct {
 	Repository    string            `json:"repository"`
 	RepoPassword  string            `json:"repo_password"`
 	Env           map[string]string `json:"env,omitempty"`
-	IncludePaths  []string          `json:"include_paths"`
+	IncludePaths  []string          `json:"include_paths,omitempty"`
 	RetentionDays int32             `json:"retention_days,omitempty"`
+	ExcludeGlobs  string            `json:"exclude_globs,omitempty"`
+	PanelHostname string            `json:"panel_hostname,omitempty"`
+	PanelBrand    string            `json:"panel_brand,omitempty"`
+	PanelVersion  string            `json:"panel_version,omitempty"`
+	SkipPrune     bool              `json:"skip_prune,omitempty"`
 }
 
 type BackupRunResult struct {
-	SnapshotID string `json:"snapshot_id"`
-	SizeBytes  int64  `json:"size_bytes"`
-	Output     string `json:"output"`
+	SnapshotID string           `json:"snapshot_id"`
+	SizeBytes  int64            `json:"size_bytes"`
+	Output     string           `json:"output"`
+	Manifest   *backup.Manifest `json:"manifest,omitempty"`
+}
+
+type BackupRepoParams struct {
+	Repository   string            `json:"repository"`
+	RepoPassword string            `json:"repo_password"`
+	Env          map[string]string `json:"env,omitempty"`
+}
+
+type BackupSnapshotInfo struct {
+	ID       string           `json:"id"`
+	ShortID  string           `json:"short_id"`
+	Time     string           `json:"time"`
+	Hostname string           `json:"hostname"`
+	Tags     []string         `json:"tags,omitempty"`
+	Paths    []string         `json:"paths,omitempty"`
+	Manifest *backup.Manifest `json:"manifest,omitempty"`
+}
+
+type BackupVerifyParams struct {
+	Repository   string            `json:"repository"`
+	RepoPassword string            `json:"repo_password"`
+	Env          map[string]string `json:"env,omitempty"`
+	ReadDataPct  int32             `json:"read_data_pct"`
+}
+
+type BackupVerifyResult struct {
+	OK        bool   `json:"ok"`
+	Output    string `json:"output"`
+	SizeBytes int64  `json:"size_bytes"`
+}
+
+type BackupRestoreParams struct {
+	Repository   string            `json:"repository"`
+	RepoPassword string            `json:"repo_password"`
+	Env          map[string]string `json:"env,omitempty"`
+	SnapshotID   string            `json:"snapshot_id"`
+	Scope        string            `json:"scope"`
+	DomainFilter string            `json:"domain_filter,omitempty"`
+}
+
+type BackupRestoreResult struct {
+	OK       bool             `json:"ok"`
+	Output   string           `json:"output"`
+	Manifest *backup.Manifest `json:"manifest,omitempty"`
+	Warnings []string         `json:"warnings,omitempty"`
+}
+
+type CapsuleExportParams struct {
+	OutputPath    string `json:"output_path"`
+	Passphrase    string `json:"passphrase,omitempty"`
+	Scope         string `json:"scope"`
+	DomainFilter  string `json:"domain_filter,omitempty"`
+	ExcludeGlobs  string `json:"exclude_globs,omitempty"`
+	PanelHostname string `json:"panel_hostname,omitempty"`
+	PanelBrand    string `json:"panel_brand,omitempty"`
+	PanelVersion  string `json:"panel_version,omitempty"`
+}
+
+type CapsuleResult struct {
+	FilePath  string           `json:"file_path"`
+	SizeBytes int64            `json:"size_bytes"`
+	Output    string           `json:"output"`
+	Manifest  *backup.Manifest `json:"manifest,omitempty"`
+}
+
+type CapsuleImportParams struct {
+	InputPath    string `json:"input_path"`
+	Passphrase   string `json:"passphrase,omitempty"`
+	Scope        string `json:"scope"`
+	DomainFilter string `json:"domain_filter,omitempty"`
+}
+
+type DiskSpaceResult struct {
+	Mounts []backup.DiskMountInfo `json:"mounts"`
 }
 
 type CronSyncParams struct {
@@ -422,6 +504,56 @@ func (c *Client) Fail2banUnban(ctx context.Context, jail, ip string) error {
 func (c *Client) RunBackup(ctx context.Context, p BackupRunParams) (*BackupRunResult, error) {
 	var res BackupRunResult
 	if err := c.Call(ctx, "RunBackup", p, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *Client) ListBackupSnapshots(ctx context.Context, p BackupRepoParams) ([]BackupSnapshotInfo, error) {
+	var res struct {
+		Snapshots []BackupSnapshotInfo `json:"snapshots"`
+	}
+	if err := c.Call(ctx, "ListBackupSnapshots", p, &res); err != nil {
+		return nil, err
+	}
+	return res.Snapshots, nil
+}
+
+func (c *Client) VerifyBackup(ctx context.Context, p BackupVerifyParams) (*BackupVerifyResult, error) {
+	var res BackupVerifyResult
+	if err := c.Call(ctx, "VerifyBackup", p, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *Client) RestoreBackup(ctx context.Context, p BackupRestoreParams) (*BackupRestoreResult, error) {
+	var res BackupRestoreResult
+	if err := c.Call(ctx, "RestoreBackup", p, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *Client) ExportCapsule(ctx context.Context, p CapsuleExportParams) (*CapsuleResult, error) {
+	var res CapsuleResult
+	if err := c.Call(ctx, "ExportCapsule", p, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *Client) ImportCapsule(ctx context.Context, p CapsuleImportParams) (*BackupRestoreResult, error) {
+	var res BackupRestoreResult
+	if err := c.Call(ctx, "ImportCapsule", p, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *Client) DiskSpaceStatus(ctx context.Context) (*DiskSpaceResult, error) {
+	var res DiskSpaceResult
+	if err := c.Call(ctx, "DiskSpaceStatus", nil, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil

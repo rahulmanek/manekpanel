@@ -16,8 +16,8 @@ RETURNING *;
 DELETE FROM firewall_rules WHERE id = $1;
 
 -- name: CreateBackupTarget :one
-INSERT INTO backup_targets (tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO backup_targets (tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days, verify_data_pct, exclude_globs)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING *;
 
 -- name: ListBackupTargets :many
@@ -25,6 +25,9 @@ SELECT * FROM backup_targets ORDER BY name ASC;
 
 -- name: GetBackupTarget :one
 SELECT * FROM backup_targets WHERE id = $1;
+
+-- name: GetBackupTargetByName :one
+SELECT * FROM backup_targets WHERE name = $1;
 
 -- name: UpdateBackupTarget :one
 UPDATE backup_targets
@@ -35,7 +38,9 @@ SET name = $2,
     secret_enc = COALESCE(sqlc.narg('secret_enc'), secret_enc),
     repo_password_enc = COALESCE(sqlc.narg('repo_password_enc'), repo_password_enc),
     schedule_cron = $6,
-    retention_days = $7
+    retention_days = $7,
+    verify_data_pct = $8,
+    exclude_globs = $9
 WHERE id = $1
 RETURNING *;
 
@@ -43,18 +48,34 @@ RETURNING *;
 DELETE FROM backup_targets WHERE id = $1;
 
 -- name: CreateBackupRun :one
-INSERT INTO backup_runs (target_id, status)
-VALUES ($1, 'running')
+INSERT INTO backup_runs (target_id, run_type, status)
+VALUES ($1, $2, 'running')
 RETURNING *;
+
+-- name: GetBackupRun :one
+SELECT * FROM backup_runs WHERE id = $1;
 
 -- name: FinishBackupRun :one
 UPDATE backup_runs
-SET status = $2, snapshot_id = $3, size_bytes = $4, log_output = $5, finished_at = NOW()
+SET status = $2,
+    snapshot_id = $3,
+    size_bytes = $4,
+    log_output = $5,
+    manifest_json = COALESCE(sqlc.narg('manifest_json')::jsonb, manifest_json),
+    verified_at = COALESCE(sqlc.narg('verified_at')::timestamptz, verified_at),
+    finished_at = NOW()
 WHERE id = $1
 RETURNING *;
 
 -- name: ListBackupRuns :many
 SELECT * FROM backup_runs ORDER BY started_at DESC LIMIT $1;
+
+-- name: FailStaleRunningBackupRuns :exec
+UPDATE backup_runs
+SET status = 'failed',
+    log_output = CASE WHEN log_output = '' THEN 'Interrupted by API restart or timeout' ELSE log_output END,
+    finished_at = COALESCE(finished_at, NOW())
+WHERE status = 'running';
 
 -- name: PruneOldBackupRuns :exec
 DELETE FROM backup_runs WHERE started_at < NOW() - make_interval(days => $1) AND status <> 'running';

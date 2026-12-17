@@ -105,21 +105,29 @@ func (q *Queries) CreateBackgroundJob(ctx context.Context, arg CreateBackgroundJ
 }
 
 const createBackupRun = `-- name: CreateBackupRun :one
-INSERT INTO backup_runs (target_id, status)
-VALUES ($1, 'running')
-RETURNING id, target_id, snapshot_id, status, size_bytes, log_output, started_at, finished_at
+INSERT INTO backup_runs (target_id, run_type, status)
+VALUES ($1, $2, 'running')
+RETURNING id, target_id, run_type, snapshot_id, status, size_bytes, log_output, manifest_json, verified_at, started_at, finished_at
 `
 
-func (q *Queries) CreateBackupRun(ctx context.Context, targetID uuid.UUID) (BackupRun, error) {
-	row := q.db.QueryRow(ctx, createBackupRun, targetID)
+type CreateBackupRunParams struct {
+	TargetID pgtype.UUID `json:"target_id"`
+	RunType  string      `json:"run_type"`
+}
+
+func (q *Queries) CreateBackupRun(ctx context.Context, arg CreateBackupRunParams) (BackupRun, error) {
+	row := q.db.QueryRow(ctx, createBackupRun, arg.TargetID, arg.RunType)
 	var i BackupRun
 	err := row.Scan(
 		&i.ID,
 		&i.TargetID,
+		&i.RunType,
 		&i.SnapshotID,
 		&i.Status,
 		&i.SizeBytes,
 		&i.LogOutput,
+		&i.ManifestJson,
+		&i.VerifiedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
 	)
@@ -127,9 +135,9 @@ func (q *Queries) CreateBackupRun(ctx context.Context, targetID uuid.UUID) (Back
 }
 
 const createBackupTarget = `-- name: CreateBackupTarget :one
-INSERT INTO backup_targets (tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days, created_at, updated_at
+INSERT INTO backup_targets (tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days, verify_data_pct, exclude_globs)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days, verify_data_pct, exclude_globs, created_at, updated_at
 `
 
 type CreateBackupTargetParams struct {
@@ -142,6 +150,8 @@ type CreateBackupTargetParams struct {
 	RepoPasswordEnc []byte      `json:"repo_password_enc"`
 	ScheduleCron    string      `json:"schedule_cron"`
 	RetentionDays   int32       `json:"retention_days"`
+	VerifyDataPct   int32       `json:"verify_data_pct"`
+	ExcludeGlobs    string      `json:"exclude_globs"`
 }
 
 func (q *Queries) CreateBackupTarget(ctx context.Context, arg CreateBackupTargetParams) (BackupTarget, error) {
@@ -155,6 +165,8 @@ func (q *Queries) CreateBackupTarget(ctx context.Context, arg CreateBackupTarget
 		arg.RepoPasswordEnc,
 		arg.ScheduleCron,
 		arg.RetentionDays,
+		arg.VerifyDataPct,
+		arg.ExcludeGlobs,
 	)
 	var i BackupTarget
 	err := row.Scan(
@@ -168,6 +180,8 @@ func (q *Queries) CreateBackupTarget(ctx context.Context, arg CreateBackupTarget
 		&i.RepoPasswordEnc,
 		&i.ScheduleCron,
 		&i.RetentionDays,
+		&i.VerifyDataPct,
+		&i.ExcludeGlobs,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -341,19 +355,40 @@ func (q *Queries) FailBackgroundJob(ctx context.Context, arg FailBackgroundJobPa
 	return err
 }
 
+const failStaleRunningBackupRuns = `-- name: FailStaleRunningBackupRuns :exec
+UPDATE backup_runs
+SET status = 'failed',
+    log_output = CASE WHEN log_output = '' THEN 'Interrupted by API restart or timeout' ELSE log_output END,
+    finished_at = COALESCE(finished_at, NOW())
+WHERE status = 'running'
+`
+
+func (q *Queries) FailStaleRunningBackupRuns(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, failStaleRunningBackupRuns)
+	return err
+}
+
 const finishBackupRun = `-- name: FinishBackupRun :one
 UPDATE backup_runs
-SET status = $2, snapshot_id = $3, size_bytes = $4, log_output = $5, finished_at = NOW()
+SET status = $2,
+    snapshot_id = $3,
+    size_bytes = $4,
+    log_output = $5,
+    manifest_json = COALESCE($6::jsonb, manifest_json),
+    verified_at = COALESCE($7::timestamptz, verified_at),
+    finished_at = NOW()
 WHERE id = $1
-RETURNING id, target_id, snapshot_id, status, size_bytes, log_output, started_at, finished_at
+RETURNING id, target_id, run_type, snapshot_id, status, size_bytes, log_output, manifest_json, verified_at, started_at, finished_at
 `
 
 type FinishBackupRunParams struct {
-	ID         uuid.UUID `json:"id"`
-	Status     string    `json:"status"`
-	SnapshotID string    `json:"snapshot_id"`
-	SizeBytes  int64     `json:"size_bytes"`
-	LogOutput  string    `json:"log_output"`
+	ID           uuid.UUID          `json:"id"`
+	Status       string             `json:"status"`
+	SnapshotID   string             `json:"snapshot_id"`
+	SizeBytes    int64              `json:"size_bytes"`
+	LogOutput    string             `json:"log_output"`
+	ManifestJson []byte             `json:"manifest_json"`
+	VerifiedAt   pgtype.Timestamptz `json:"verified_at"`
 }
 
 func (q *Queries) FinishBackupRun(ctx context.Context, arg FinishBackupRunParams) (BackupRun, error) {
@@ -363,15 +398,20 @@ func (q *Queries) FinishBackupRun(ctx context.Context, arg FinishBackupRunParams
 		arg.SnapshotID,
 		arg.SizeBytes,
 		arg.LogOutput,
+		arg.ManifestJson,
+		arg.VerifiedAt,
 	)
 	var i BackupRun
 	err := row.Scan(
 		&i.ID,
 		&i.TargetID,
+		&i.RunType,
 		&i.SnapshotID,
 		&i.Status,
 		&i.SizeBytes,
 		&i.LogOutput,
+		&i.ManifestJson,
+		&i.VerifiedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
 	)
@@ -403,8 +443,31 @@ func (q *Queries) GetBackgroundJob(ctx context.Context, id uuid.UUID) (Backgroun
 	return i, err
 }
 
+const getBackupRun = `-- name: GetBackupRun :one
+SELECT id, target_id, run_type, snapshot_id, status, size_bytes, log_output, manifest_json, verified_at, started_at, finished_at FROM backup_runs WHERE id = $1
+`
+
+func (q *Queries) GetBackupRun(ctx context.Context, id uuid.UUID) (BackupRun, error) {
+	row := q.db.QueryRow(ctx, getBackupRun, id)
+	var i BackupRun
+	err := row.Scan(
+		&i.ID,
+		&i.TargetID,
+		&i.RunType,
+		&i.SnapshotID,
+		&i.Status,
+		&i.SizeBytes,
+		&i.LogOutput,
+		&i.ManifestJson,
+		&i.VerifiedAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+	)
+	return i, err
+}
+
 const getBackupTarget = `-- name: GetBackupTarget :one
-SELECT id, tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days, created_at, updated_at FROM backup_targets WHERE id = $1
+SELECT id, tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days, verify_data_pct, exclude_globs, created_at, updated_at FROM backup_targets WHERE id = $1
 `
 
 func (q *Queries) GetBackupTarget(ctx context.Context, id uuid.UUID) (BackupTarget, error) {
@@ -421,6 +484,34 @@ func (q *Queries) GetBackupTarget(ctx context.Context, id uuid.UUID) (BackupTarg
 		&i.RepoPasswordEnc,
 		&i.ScheduleCron,
 		&i.RetentionDays,
+		&i.VerifyDataPct,
+		&i.ExcludeGlobs,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getBackupTargetByName = `-- name: GetBackupTargetByName :one
+SELECT id, tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days, verify_data_pct, exclude_globs, created_at, updated_at FROM backup_targets WHERE name = $1
+`
+
+func (q *Queries) GetBackupTargetByName(ctx context.Context, name string) (BackupTarget, error) {
+	row := q.db.QueryRow(ctx, getBackupTargetByName, name)
+	var i BackupTarget
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Name,
+		&i.Provider,
+		&i.Repository,
+		&i.AccessKey,
+		&i.SecretEnc,
+		&i.RepoPasswordEnc,
+		&i.ScheduleCron,
+		&i.RetentionDays,
+		&i.VerifyDataPct,
+		&i.ExcludeGlobs,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -583,7 +674,7 @@ func (q *Queries) ListBackgroundJobs(ctx context.Context, limit int32) ([]Backgr
 }
 
 const listBackupRuns = `-- name: ListBackupRuns :many
-SELECT id, target_id, snapshot_id, status, size_bytes, log_output, started_at, finished_at FROM backup_runs ORDER BY started_at DESC LIMIT $1
+SELECT id, target_id, run_type, snapshot_id, status, size_bytes, log_output, manifest_json, verified_at, started_at, finished_at FROM backup_runs ORDER BY started_at DESC LIMIT $1
 `
 
 func (q *Queries) ListBackupRuns(ctx context.Context, limit int32) ([]BackupRun, error) {
@@ -598,10 +689,13 @@ func (q *Queries) ListBackupRuns(ctx context.Context, limit int32) ([]BackupRun,
 		if err := rows.Scan(
 			&i.ID,
 			&i.TargetID,
+			&i.RunType,
 			&i.SnapshotID,
 			&i.Status,
 			&i.SizeBytes,
 			&i.LogOutput,
+			&i.ManifestJson,
+			&i.VerifiedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
 		); err != nil {
@@ -616,7 +710,7 @@ func (q *Queries) ListBackupRuns(ctx context.Context, limit int32) ([]BackupRun,
 }
 
 const listBackupTargets = `-- name: ListBackupTargets :many
-SELECT id, tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days, created_at, updated_at FROM backup_targets ORDER BY name ASC
+SELECT id, tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days, verify_data_pct, exclude_globs, created_at, updated_at FROM backup_targets ORDER BY name ASC
 `
 
 func (q *Queries) ListBackupTargets(ctx context.Context) ([]BackupTarget, error) {
@@ -639,6 +733,8 @@ func (q *Queries) ListBackupTargets(ctx context.Context) ([]BackupTarget, error)
 			&i.RepoPasswordEnc,
 			&i.ScheduleCron,
 			&i.RetentionDays,
+			&i.VerifyDataPct,
+			&i.ExcludeGlobs,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -835,12 +931,14 @@ SET name = $2,
     provider = $3,
     repository = $4,
     access_key = $5,
-    secret_enc = COALESCE($8, secret_enc),
-    repo_password_enc = COALESCE($9, repo_password_enc),
+    secret_enc = COALESCE($10, secret_enc),
+    repo_password_enc = COALESCE($11, repo_password_enc),
     schedule_cron = $6,
-    retention_days = $7
+    retention_days = $7,
+    verify_data_pct = $8,
+    exclude_globs = $9
 WHERE id = $1
-RETURNING id, tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days, created_at, updated_at
+RETURNING id, tenant_id, name, provider, repository, access_key, secret_enc, repo_password_enc, schedule_cron, retention_days, verify_data_pct, exclude_globs, created_at, updated_at
 `
 
 type UpdateBackupTargetParams struct {
@@ -851,6 +949,8 @@ type UpdateBackupTargetParams struct {
 	AccessKey       string    `json:"access_key"`
 	ScheduleCron    string    `json:"schedule_cron"`
 	RetentionDays   int32     `json:"retention_days"`
+	VerifyDataPct   int32     `json:"verify_data_pct"`
+	ExcludeGlobs    string    `json:"exclude_globs"`
 	SecretEnc       []byte    `json:"secret_enc"`
 	RepoPasswordEnc []byte    `json:"repo_password_enc"`
 }
@@ -864,6 +964,8 @@ func (q *Queries) UpdateBackupTarget(ctx context.Context, arg UpdateBackupTarget
 		arg.AccessKey,
 		arg.ScheduleCron,
 		arg.RetentionDays,
+		arg.VerifyDataPct,
+		arg.ExcludeGlobs,
 		arg.SecretEnc,
 		arg.RepoPasswordEnc,
 	)
@@ -879,6 +981,8 @@ func (q *Queries) UpdateBackupTarget(ctx context.Context, arg UpdateBackupTarget
 		&i.RepoPasswordEnc,
 		&i.ScheduleCron,
 		&i.RetentionDays,
+		&i.VerifyDataPct,
+		&i.ExcludeGlobs,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

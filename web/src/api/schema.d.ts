@@ -21,6 +21,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/backup-capsules/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a portable encrypted .mpbak full-server export bundle */
+        post: operations["admin-backups-export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backup-capsules/files/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a local .mpbak export archive to free disk space */
+        delete: operations["admin-backups-export-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backup-capsules/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import & restore a portable .mpbak bundle from server path */
+        post: operations["admin-backups-import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/backups": {
         parameters: {
             query?: never;
@@ -28,11 +79,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Restic backup targets and recent backup runs */
+        /** List Restic backup targets, run history, and local .mpbak export bundles */
         get: operations["admin-backups-list"];
         put?: never;
-        /** Create an encrypted Restic backup target (local or S3) */
+        /** Create an encrypted Restic backup target (local or S3/R2) */
         post: operations["admin-backups-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backups/disk-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect free space across backup and data mounts */
+        get: operations["admin-backups-disk-status"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -57,6 +125,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/backups/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start async full or granular restore from a Restic snapshot */
+        post: operations["admin-backups-restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/backups/{id}/run": {
         parameters: {
             query?: never;
@@ -66,8 +151,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Trigger an immediate Restic backup run */
+        /** Start an async full-stack Restic backup run */
         post: operations["admin-backups-run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backups/{id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List restorable snapshots inside a Restic repository */
+        get: operations["admin-backups-snapshots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/backups/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run non-destructive integrity verification on a Restic repository */
+        post: operations["admin-backups-verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1799,6 +1918,7 @@ export interface components {
              */
             readonly $schema?: string;
             access_key?: string;
+            exclude_globs?: string;
             name: string;
             /** @enum {string} */
             provider: "local" | "s3";
@@ -1812,6 +1932,11 @@ export interface components {
             /** @default 0 2 * * * */
             schedule_cron: string;
             secret_key?: string;
+            /**
+             * Format: int32
+             * @default 2
+             */
+            verify_data_pct: number;
         };
         "Admin-backups-deleteResponse": {
             /**
@@ -1822,6 +1947,47 @@ export interface components {
             readonly $schema?: string;
             deleted: boolean;
         };
+        "Admin-backups-export-deleteResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Admin-backups-export-deleteResponse.json
+             */
+            readonly $schema?: string;
+            deleted: boolean;
+        };
+        "Admin-backups-exportRequest": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Admin-backups-exportRequest.json
+             */
+            readonly $schema?: string;
+            domain_filter?: string;
+            exclude_globs?: string;
+            passphrase?: string;
+            /**
+             * @default full
+             * @enum {string}
+             */
+            scope: "full" | "mail" | "websites" | "website" | "databases";
+        };
+        "Admin-backups-importRequest": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Admin-backups-importRequest.json
+             */
+            readonly $schema?: string;
+            domain_filter?: string;
+            input_path: string;
+            passphrase?: string;
+            /**
+             * @default full
+             * @enum {string}
+             */
+            scope: "full" | "mail" | "websites" | "website" | "databases";
+        };
         "Admin-backups-listResponse": {
             /**
              * Format: uri
@@ -1829,8 +1995,30 @@ export interface components {
              * @example https://example.com/schemas/Admin-backups-listResponse.json
              */
             readonly $schema?: string;
-            runs: components["schemas"]["BackupRun"][] | null;
+            exports: components["schemas"]["ExportFileDTO"][] | null;
+            runs: components["schemas"]["BackupRunDTO"][] | null;
             targets: components["schemas"]["BackupTargetDTO"][] | null;
+        };
+        "Admin-backups-restoreRequest": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Admin-backups-restoreRequest.json
+             */
+            readonly $schema?: string;
+            domain_filter?: string;
+            /** @enum {string} */
+            scope: "full" | "mail" | "websites" | "website" | "databases";
+            snapshot_id: string;
+        };
+        "Admin-backups-snapshotsResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Admin-backups-snapshotsResponse.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["BackupSnapshotInfo"][] | null;
         };
         "Admin-backups-updateRequest": {
             /**
@@ -1840,6 +2028,7 @@ export interface components {
              */
             readonly $schema?: string;
             access_key?: string;
+            exclude_globs?: string;
             name: string;
             /** @enum {string} */
             provider: "local" | "s3";
@@ -1853,6 +2042,11 @@ export interface components {
             /** @default 0 2 * * * */
             schedule_cron: string;
             secret_key?: string;
+            /**
+             * Format: int32
+             * @default 2
+             */
+            verify_data_pct: number;
         };
         "Admin-branding-assets-updateRequest": {
             /**
@@ -2551,23 +2745,37 @@ export interface components {
             target_id: string;
             target_label: string;
         };
-        BackupRun: {
+        BackupRunDTO: {
             /**
              * Format: uri
              * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/BackupRun.json
+             * @example https://example.com/schemas/BackupRunDTO.json
              */
             readonly $schema?: string;
-            finished_at: components["schemas"]["Timestamptz"];
+            /** Format: date-time */
+            finished_at?: string;
             id: string;
             log_output: string;
+            manifest?: components["schemas"]["Manifest"];
+            run_type: string;
             /** Format: int64 */
             size_bytes: number;
             snapshot_id: string;
             /** Format: date-time */
             started_at: string;
             status: string;
-            target_id: string;
+            target_id?: string;
+            /** Format: date-time */
+            verified_at?: string;
+        };
+        BackupSnapshotInfo: {
+            hostname: string;
+            id: string;
+            manifest?: components["schemas"]["Manifest"];
+            paths?: string[] | null;
+            short_id: string;
+            tags?: string[] | null;
+            time: string;
         };
         BackupTargetDTO: {
             /**
@@ -2577,6 +2785,7 @@ export interface components {
              */
             readonly $schema?: string;
             access_key: string;
+            exclude_globs: string;
             id: string;
             name: string;
             provider: string;
@@ -2584,6 +2793,16 @@ export interface components {
             /** Format: int32 */
             retention_days: number;
             schedule_cron: string;
+            /** Format: int32 */
+            verify_data_pct: number;
+        };
+        ComponentInfo: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            items: number;
+            note?: string;
+            ok: boolean;
         };
         Condition: {
             field: string;
@@ -2661,6 +2880,25 @@ export interface components {
             raw_target?: string;
             source_email: string;
             type: string;
+        };
+        DiskMountInfo: {
+            /** Format: int64 */
+            free_bytes: number;
+            healthy: boolean;
+            path: string;
+            /** Format: int64 */
+            total_bytes: number;
+            /** Format: double */
+            used_pct: number;
+        };
+        DiskSpaceResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DiskSpaceResult.json
+             */
+            readonly $schema?: string;
+            mounts: components["schemas"]["DiskMountInfo"][] | null;
         };
         DnsCheck: {
             actual: string;
@@ -2797,6 +3035,14 @@ export interface components {
             subject_prefix?: string;
             trace: components["schemas"]["TraceStep"][] | null;
             webhook_urls?: string[] | null;
+        };
+        ExportFileDTO: {
+            /** Format: date-time */
+            mod_time: string;
+            name: string;
+            path: string;
+            /** Format: int64 */
+            size_bytes: number;
         };
         Fail2banJail: {
             banned_ips: string[] | null;
@@ -3960,6 +4206,27 @@ export interface components {
             id: string;
             tenant_id: string;
         };
+        Manifest: {
+            components: {
+                [key: string]: components["schemas"]["ComponentInfo"];
+            };
+            /** Format: date-time */
+            created_at: string;
+            file_sha256?: {
+                [key: string]: string;
+            };
+            format_version: string;
+            mail_domains?: string[] | null;
+            manekpanel_version: string;
+            mariadb_dbs?: string[] | null;
+            panel_brand_name: string;
+            panel_hostname: string;
+            postgres_dbs?: string[] | null;
+            scope: string;
+            secrets?: components["schemas"]["SecretEnvelope"];
+            stalwart_mode?: string;
+            websites?: components["schemas"]["WebsiteMeta"][] | null;
+        };
         MigrationDomainDTO: {
             /** Format: int32 */
             alias_count: number;
@@ -4518,6 +4785,12 @@ export interface components {
             tls_mode: string;
             username: string;
         };
+        SecretEnvelope: {
+            db_password?: string;
+            hook_secret?: string;
+            master_key_hex?: string;
+            stalwart_admin_key?: string;
+        };
         ServerDNSRecordDTO: {
             host_fqdn: string;
             name: string;
@@ -4719,6 +4992,12 @@ export interface components {
             /** Format: int32 */
             upstream_port: number;
         };
+        WebsiteMeta: {
+            doc_root: string;
+            domain: string;
+            php_version?: string;
+            runtime_type: string;
+        };
         WorkerProgress: {
             /** Format: int64 */
             bytes_done: number;
@@ -4768,6 +5047,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Admin-audit-listResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-backups-export": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Admin-backups-exportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRunDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-backups-export-delete": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Admin-backups-export-deleteResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-backups-import": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Admin-backups-importRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRunDTO"];
                 };
             };
             /** @description Error */
@@ -4834,6 +5216,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BackupTargetDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-backups-disk-status": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskSpaceResult"];
                 };
             };
             /** @description Error */
@@ -4917,6 +5330,43 @@ export interface operations {
             };
         };
     };
+    "admin-backups-restore": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Admin-backups-restoreRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRunDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "admin-backups-run": {
         parameters: {
             query?: never;
@@ -4936,7 +5386,73 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BackupRun"];
+                    "application/json": components["schemas"]["BackupRunDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-backups-snapshots": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Admin-backups-snapshotsResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-backups-verify": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRunDTO"];
                 };
             };
             /** @description Error */

@@ -12,8 +12,11 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/rahulmanek/manekpanel/internal/agent/rpc"
+	"github.com/rahulmanek/manekpanel/internal/backup"
 	"github.com/rahulmanek/manekpanel/internal/db"
+	"github.com/rahulmanek/manekpanel/internal/version"
 )
 
 func (s *server) startWorkerAndScheduler(ctx context.Context) {
@@ -23,6 +26,7 @@ func (s *server) startWorkerAndScheduler(ctx context.Context) {
 	}
 	_ = s.store.Q.RecoverStuckBackgroundJobs(ctx)
 	_ = s.store.Q.RecoverStuckMigrationRuns(ctx)
+	_ = s.store.Q.FailStaleRunningBackupRuns(ctx)
 
 	go func() {
 		ticker := time.NewTicker(2 * time.Second)
@@ -78,58 +82,109 @@ func (s *server) runDueScheduledBackups(ctx context.Context, now time.Time) {
 	if s.store == nil || s.agent == nil {
 		return
 	}
-	bCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	bCtx, cancel := context.WithTimeout(ctx, 45*time.Minute)
 	defer cancel()
 	targets, err := s.store.Q.ListBackupTargets(bCtx)
 	if err != nil {
 		return
 	}
+	isWeeklyVerify := now.UTC().Weekday() == time.Sunday && now.UTC().Hour() == 3 && now.UTC().Minute() == 30
+	host := s.effectiveHostname(bCtx)
+	brand := s.effectiveBrandName(bCtx)
+	ver := version.Current().Version
+
 	for _, target := range targets {
-		if !cronMatchesTime(target.ScheduleCron, now) {
-			continue
-		}
-		repoPW, err := s.box.Decrypt(target.RepoPasswordEnc)
-		if err != nil {
-			continue
-		}
-		envMap := map[string]string{}
-		if target.Provider == "s3" {
-			envMap["AWS_ACCESS_KEY_ID"] = target.AccessKey
-			if len(target.SecretEnc) > 0 {
-				if sec, dErr := s.box.Decrypt(target.SecretEnc); dErr == nil {
-					envMap["AWS_SECRET_ACCESS_KEY"] = string(sec)
+		if cronMatchesTime(target.ScheduleCron, now) {
+			repoPW, envMap, err := s.decryptBackupTargetCreds(target)
+			if err != nil {
+				continue
+			}
+			tid := target.ID
+			runRow, rErr := s.store.Q.CreateBackupRun(bCtx, db.CreateBackupRunParams{
+				TargetID: db.ToPgUUID(&tid),
+				RunType:  "backup",
+			})
+			if rErr != nil {
+				continue
+			}
+			res, runErr := s.agent.RunBackup(bCtx, rpc.BackupRunParams{
+				Repository:    target.Repository,
+				RepoPassword:  repoPW,
+				Env:           envMap,
+				RetentionDays: target.RetentionDays,
+				ExcludeGlobs:  target.ExcludeGlobs,
+				PanelHostname: host,
+				PanelBrand:    brand,
+				PanelVersion:  ver,
+			})
+			status := "completed"
+			var snapID, logOut string
+			var size int64
+			var manBytes []byte
+			if runErr != nil {
+				status = "failed"
+				logOut = runErr.Error()
+			} else if res != nil {
+				snapID = res.SnapshotID
+				size = res.SizeBytes
+				logOut = res.Output
+				if res.Manifest != nil {
+					manBytes, _ = json.Marshal(res.Manifest)
 				}
 			}
+			_, _ = s.store.Q.FinishBackupRun(bCtx, db.FinishBackupRunParams{
+				ID:           runRow.ID,
+				Status:       status,
+				SnapshotID:   snapID,
+				SizeBytes:    size,
+				LogOutput:    logOut,
+				ManifestJson: manBytes,
+			})
 		}
-		runRow, rErr := s.store.Q.CreateBackupRun(bCtx, target.ID)
-		if rErr != nil {
-			continue
+
+		if isWeeklyVerify && target.VerifyDataPct > 0 {
+			repoPW, envMap, err := s.decryptBackupTargetCreds(target)
+			if err != nil {
+				continue
+			}
+			tid := target.ID
+			runRow, rErr := s.store.Q.CreateBackupRun(bCtx, db.CreateBackupRunParams{
+				TargetID: db.ToPgUUID(&tid),
+				RunType:  "verify",
+			})
+			if rErr != nil {
+				continue
+			}
+			vRes, vErr := s.agent.VerifyBackup(bCtx, rpc.BackupVerifyParams{
+				Repository:   target.Repository,
+				RepoPassword: repoPW,
+				Env:          envMap,
+				ReadDataPct:  target.VerifyDataPct,
+			})
+			status := "completed"
+			logOut := ""
+			var verAt pgtype.Timestamptz
+			if vErr != nil {
+				status = "failed"
+				logOut = vErr.Error()
+			} else if vRes != nil {
+				logOut = vRes.Output
+				if vRes.OK {
+					verAt = pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
+				}
+			}
+			var emptyMan []byte
+			_ = backup.DefaultExcludeGlobs
+			_, _ = s.store.Q.FinishBackupRun(bCtx, db.FinishBackupRunParams{
+				ID:           runRow.ID,
+				Status:       status,
+				SnapshotID:   "check",
+				SizeBytes:    0,
+				LogOutput:    logOut,
+				ManifestJson: emptyMan,
+				VerifiedAt:   verAt,
+			})
 		}
-		res, runErr := s.agent.RunBackup(bCtx, rpc.BackupRunParams{
-			Repository:    target.Repository,
-			RepoPassword:  string(repoPW),
-			Env:           envMap,
-			IncludePaths:  []string{"/var/www", "/etc/manekpanel"},
-			RetentionDays: target.RetentionDays,
-		})
-		status := "completed"
-		var snapID, logOut string
-		var size int64
-		if runErr != nil {
-			status = "failed"
-			logOut = runErr.Error()
-		} else if res != nil {
-			snapID = res.SnapshotID
-			size = res.SizeBytes
-			logOut = res.Output
-		}
-		_, _ = s.store.Q.FinishBackupRun(bCtx, db.FinishBackupRunParams{
-			ID:         runRow.ID,
-			Status:     status,
-			SnapshotID: snapID,
-			SizeBytes:  size,
-			LogOutput:  logOut,
-		})
 	}
 }
 
