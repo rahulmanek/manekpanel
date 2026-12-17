@@ -417,6 +417,10 @@ func (s *server) registerStaticUI() {
 			s.renderSitemapXML(w, r)
 			return
 		}
+		if r.URL.Path == "/assets/portal.js" {
+			s.renderPortalJS(w, r)
+			return
+		}
 		panelBase := s.effectivePortalSettings(r.Context()).PanelBasePath
 		if r.URL.Path == panelBase {
 			w.Header().Set("Cache-Control", "no-store")

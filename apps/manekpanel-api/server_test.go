@@ -267,3 +267,61 @@ func TestProfileValidatorsAndUserAgentParsing(t *testing.T) {
 		t.Fatalf("unexpected iOS Safari UA parse: %q %q %q", lblMob, browserMob, osMob)
 	}
 }
+
+func TestPublicLandingInteractivePortalAndAssets(t *testing.T) {
+	box, err := crypto.NewEphemeralBox()
+	if err != nil {
+		t.Fatalf("NewEphemeralBox: %v", err)
+	}
+	srv := newServer(config.Load(), nil, box, nil, nil, nil)
+	h := srv.handler()
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / expected 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Fast, reliable mail",
+		"Open Webmail",
+		`href="/mail/"`,
+		`rel="canonical"`,
+		`property="og:title"`,
+		`application/ld+json`,
+		`FAQPage`,
+		`id="hero-canvas"`,
+		`id="reactor"`,
+		`id="arsenal"`,
+		`id="faq"`,
+		`/assets/portal.js?v=`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("GET / missing expected interactive/SEO marker %q", want)
+		}
+	}
+	if strings.Contains(body, "/manekpanel") {
+		t.Fatalf("GET / leaked private panel_base_path /manekpanel")
+	}
+	if !strings.Contains(rec.Header().Get("X-Robots-Tag"), "index, follow") {
+		t.Fatalf("GET / expected X-Robots-Tag index, follow, got %q", rec.Header().Get("X-Robots-Tag"))
+	}
+
+	jsReq := httptest.NewRequest(http.MethodGet, "/assets/portal.js", nil)
+	jsRec := httptest.NewRecorder()
+	h.ServeHTTP(jsRec, jsReq)
+	if jsRec.Code != http.StatusOK {
+		t.Fatalf("GET /assets/portal.js expected 200, got %d", jsRec.Code)
+	}
+	if ct := jsRec.Header().Get("Content-Type"); !strings.Contains(ct, "application/javascript") {
+		t.Fatalf("GET /assets/portal.js unexpected Content-Type %q", ct)
+	}
+	jsBody := jsRec.Body.String()
+	if !strings.Contains(jsBody, "hero-canvas") || !strings.Contains(jsBody, "sim-nodes") {
+		t.Fatalf("GET /assets/portal.js missing interactive modules")
+	}
+	if strings.Contains(jsBody, "/manekpanel") {
+		t.Fatalf("GET /assets/portal.js leaked private panel_base_path /manekpanel")
+	}
+}
