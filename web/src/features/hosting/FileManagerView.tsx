@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { pgStr } from '@/lib/pg'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -40,12 +40,26 @@ import {
 
 type SftpAccount = components['schemas']['SftpAccount']
 
-export function FileManagerView() {
+export function FileManagerView({
+  initialPath,
+  onClearInitialPath,
+}: {
+  initialPath?: string | null
+  onClearInitialPath?: () => void
+} = {}) {
   const qc = useQueryClient()
   const [subTab, setSubTab] = useViewSubTab<'files' | 'sftp'>('files', 'files')
 
   // File Manager state
-  const [cwd, setCwd] = useState('/')
+  const [cwd, setCwd] = useState(initialPath || '/')
+
+  useEffect(() => {
+    if (initialPath) {
+      setSubTab('files')
+      setCwd(initialPath)
+      onClearInitialPath?.()
+    }
+  }, [initialPath, onClearInitialPath, setSubTab])
   const [search, setSearch] = useState('')
   const [newDirOpen, setNewDirOpen] = useState(false)
   const [newDir, setNewDir] = useState('')

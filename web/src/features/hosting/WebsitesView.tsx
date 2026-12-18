@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Globe, LayoutGrid, Lock, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { FolderCode, Globe, LayoutGrid, Lock, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
 import { pgStr } from '@/lib/pg'
@@ -18,7 +18,13 @@ import {
   SkeletonRows,
 } from '@/components/ui'
 
-export function WebsitesView() {
+export function WebsitesView({
+  onOpenFiles,
+  onOpenDomain,
+}: {
+  onOpenFiles?: (path: string) => void
+  onOpenDomain?: (domainID: string) => void
+} = {}) {
   const qc = useQueryClient()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editingSite, setEditingSite] = useState<components['schemas']['Website'] | null>(null)
@@ -309,7 +315,18 @@ export function WebsitesView() {
                           const domID = pgStr(site.domain_id)
                           const domName = domID ? domainNameById.get(domID) : undefined
                           return domName ? (
-                            <Badge tone="primary">{domName}</Badge>
+                            onOpenDomain ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenDomain(domID)}
+                                className="hover:underline"
+                                title={`Open ${domName} in Domains Hub`}
+                              >
+                                <Badge tone="primary">{domName}</Badge>
+                              </button>
+                            ) : (
+                              <Badge tone="primary">{domName}</Badge>
+                            )
                           ) : (
                             <span className="font-mono text-[11px] text-outline">Standalone</span>
                           )
@@ -317,6 +334,16 @@ export function WebsitesView() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex items-center gap-2">
+                          {onOpenFiles && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => onOpenFiles(site.doc_root)}
+                              title={`Browse files in ${site.doc_root}`}
+                            >
+                              <FolderCode className="h-3.5 w-3.5" /> Files
+                            </Button>
+                          )}
                           <Button
                             variant="secondary"
                             size="sm"

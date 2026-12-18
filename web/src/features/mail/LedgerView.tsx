@@ -71,17 +71,21 @@ function actionTabLabel(tab?: string) {
 export function LedgerView({
   initialSelectedID,
   onClearInitial,
+  initialQuery,
+  onClearInitialQuery,
   onNavigate,
 }: {
   initialSelectedID?: string | null
   onClearInitial?: () => void
+  initialQuery?: string | null
+  onClearInitialQuery?: () => void
   onNavigate?: (tab: NavTab) => void
 }) {
   const qc = useQueryClient()
   const [direction, setDirection] = useState('')
   const [status, setStatus] = useState('')
-  const [inputQuery, setInputQuery] = useState('')
-  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [inputQuery, setInputQuery] = useState(initialQuery ?? '')
+  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery ?? '')
   const [selectedID, setSelectedID] = useState<string | null>(initialSelectedID ?? null)
   const [sseState, setSseState] = useState<'connecting' | 'connected' | 'reconnecting'>('connecting')
 
@@ -91,6 +95,14 @@ export function LedgerView({
       onClearInitial?.()
     }
   }, [initialSelectedID, onClearInitial])
+
+  useEffect(() => {
+    if (initialQuery) {
+      setInputQuery(initialQuery)
+      setDebouncedQuery(initialQuery)
+      onClearInitialQuery?.()
+    }
+  }, [initialQuery, onClearInitialQuery])
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(inputQuery.trim()), 280)

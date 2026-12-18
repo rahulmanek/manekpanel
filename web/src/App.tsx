@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import { AppShell } from '@/components/AppShell'
+import { GroupTabStrip } from '@/components/GroupTabStrip'
 import { NavTab, canAccessTab, defaultTabForRole, hasExplicitHashTab, parseTabFromHash } from '@/navigation'
 import { AuthGate } from '@/features/auth/AuthGate'
 import { ProfileView } from '@/features/profile/ProfileView'
@@ -14,7 +15,7 @@ import { MailQueueView } from '@/features/admin/MailQueueView'
 import { SecurityFirewallView } from '@/features/admin/SecurityFirewallView'
 import { BackupsView } from '@/features/admin/BackupsView'
 import { OpsTerminalView } from '@/features/admin/OpsTerminalView'
-import { DomainsDnsView } from '@/features/mail/DomainsDnsView'
+import { DomainsDnsView, type DomainHubSection } from '@/features/mail/DomainsDnsView'
 import { MailboxesView } from '@/features/mail/MailboxesView'
 import { RulesStudioView } from '@/features/mail/RulesStudioView'
 import { QuarantineView } from '@/features/mail/QuarantineView'
@@ -28,6 +29,13 @@ export function App() {
   const qc = useQueryClient()
   const [tab, setTab] = useState<NavTab>(() => parseTabFromHash())
   const [focusedLedgerID, setFocusedLedgerID] = useState<string | null>(null)
+  const [focusedLedgerQuery, setFocusedLedgerQuery] = useState<string | null>(null)
+  const [focusedDomainID, setFocusedDomainID] = useState<string | null>(null)
+  const [focusedDomainSection, setFocusedDomainSection] = useState<DomainHubSection | undefined>(undefined)
+  const [focusedMailboxDomainID, setFocusedMailboxDomainID] = useState<string | null | undefined>(undefined)
+  const [focusedMailboxSearch, setFocusedMailboxSearch] = useState('')
+  const [focusedFilePath, setFocusedFilePath] = useState<string | null>(null)
+  const [focusedDbDomainID, setFocusedDbDomainID] = useState<string | null>(null)
   const appliedDefaultLandingRef = useRef(false)
 
   useEffect(() => {
@@ -161,6 +169,27 @@ export function App() {
     )
   }
 
+  const openDomainHub = (domainID: string, sec: DomainHubSection = 'dns') => {
+    setFocusedDomainID(domainID)
+    setFocusedDomainSection(sec)
+    navigate('domains')
+  }
+
+  const openFilesAt = (dirPath?: string) => {
+    if (dirPath) setFocusedFilePath(dirPath)
+    navigate('files')
+  }
+
+  const openDatabasesForDomain = (domID?: string) => {
+    setFocusedDbDomainID(domID ?? null)
+    navigate('databases')
+  }
+
+  const openLedgerSearch = (query?: string) => {
+    setFocusedLedgerQuery(query ?? null)
+    navigate('ledger')
+  }
+
   return (
     <AppShell
       activeTab={tab}
@@ -173,23 +202,67 @@ export function App() {
       totpEnabled={Boolean(authQ.data.totp_enabled)}
       onLogout={() => logoutMut.mutate()}
       logoutPending={logoutMut.isPending}
+      onSelectResource={(res) => {
+        if (res.type === 'domain') {
+          setFocusedDomainID(res.id)
+          setFocusedDomainSection('dns')
+        } else if (res.type === 'mailbox') {
+          setFocusedMailboxDomainID(res.id)
+          setFocusedMailboxSearch(res.title)
+        }
+      }}
     >
-      {tab === 'overview' && canAccessTab('overview', userRole) && <FlightDeckView onNavigate={navigate} />}
+      <GroupTabStrip activeTab={tab} userRole={userRole} onNavigate={navigate} />
+      {tab === 'overview' && canAccessTab('overview', userRole) && (
+        <FlightDeckView
+          onNavigate={navigate}
+          onInspectDomainDNS={(domID) => openDomainHub(domID, 'dns')}
+        />
+      )}
       {tab === 'profile' && canAccessTab('profile', userRole) && <ProfileView onNavigate={navigate} />}
-      {tab === 'domains' && canAccessTab('domains', userRole) && <DomainsDnsView />}
-      {tab === 'mailboxes' && canAccessTab('mailboxes', userRole) && <MailboxesView />}
+      {tab === 'domains' && canAccessTab('domains', userRole) && (
+        <DomainsDnsView
+          initialDomainID={focusedDomainID}
+          initialSection={focusedDomainSection}
+          onOpenFiles={openFilesAt}
+          onOpenDatabases={openDatabasesForDomain}
+          onOpenLedger={openLedgerSearch}
+          onOpenWebsites={() => navigate('websites')}
+        />
+      )}
+      {tab === 'mailboxes' && canAccessTab('mailboxes', userRole) && (
+        <MailboxesView
+          initialDomainID={focusedMailboxDomainID}
+          initialSearch={focusedMailboxSearch}
+          onOpenDomainDNS={(domID) => openDomainHub(domID, 'dns')}
+        />
+      )}
       {tab === 'rules' && canAccessTab('rules', userRole) && <RulesStudioView />}
       {tab === 'quarantine' && canAccessTab('quarantine', userRole) && <QuarantineView />}
       {tab === 'ledger' && canAccessTab('ledger', userRole) && (
         <LedgerView
           initialSelectedID={focusedLedgerID}
           onClearInitial={() => setFocusedLedgerID(null)}
+          initialQuery={focusedLedgerQuery}
+          onClearInitialQuery={() => setFocusedLedgerQuery(null)}
           onNavigate={navigate}
         />
       )}
-      {tab === 'websites' && canAccessTab('websites', userRole) && <WebsitesView />}
-      {tab === 'databases' && canAccessTab('databases', userRole) && <DatabasesView />}
-      {tab === 'files' && canAccessTab('files', userRole) && <FileManagerView />}
+      {tab === 'websites' && canAccessTab('websites', userRole) && (
+        <WebsitesView
+          onOpenFiles={openFilesAt}
+          onOpenDomain={(domID) => openDomainHub(domID, 'website')}
+        />
+      )}
+      {tab === 'databases' && canAccessTab('databases', userRole) && (
+        <DatabasesView initialDomainID={focusedDbDomainID} />
+      )}
+      {tab === 'files' && canAccessTab('files', userRole) && (
+        <FileManagerView
+          initialPath={focusedFilePath}
+          onClearInitialPath={() => setFocusedFilePath(null)}
+        />
+      )}
       {tab === 'system' && canAccessTab('system', userRole) && <SystemHealthView onNavigate={navigate} />}
       {tab === 'settings' && canAccessTab('settings', userRole) && <ServerSettingsView onOpenProfile={() => navigate('profile')} />}
       {tab === 'relays' && canAccessTab('relays', userRole) && <RelayProfilesView />}

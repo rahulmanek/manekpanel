@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Database, Plus, Search, Trash2 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
@@ -28,15 +28,20 @@ function generateStrongPassword(len = 16): string {
   return Array.from(buf, (n) => chars[n % chars.length]).join('')
 }
 
-export function DatabasesView() {
+export function DatabasesView({
+  initialDomainID,
+}: {
+  initialDomainID?: string | null
+} = {}) {
   const qc = useQueryClient()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [engineFilter, setEngineFilter] = useState<'all' | 'postgresql' | 'mariadb'>('all')
+  const [domainFilterID, setDomainFilterID] = useState(initialDomainID ?? 'all')
   const [copiedID, setCopiedID] = useState<string | null>(null)
 
   const [engine, setEngine] = useState<'postgresql' | 'mariadb'>('postgresql')
-  const [domainId, setDomainId] = useState('')
+  const [domainId, setDomainId] = useState(initialDomainID ?? '')
   const [dbName, setDbName] = useState('')
   const [dbUser, setDbUser] = useState('')
   const [password, setPassword] = useState('')
@@ -65,14 +70,24 @@ export function DatabasesView() {
     queryFn: async () => unwrap(await api.GET('/api/v1/hosting/databases')),
   })
 
+  useEffect(() => {
+    if (initialDomainID) {
+      setDomainFilterID(initialDomainID)
+      setDomainId(initialDomainID)
+    } else {
+      setDomainFilterID('all')
+    }
+  }, [initialDomainID])
+
   const filteredDBs = useMemo(() => {
     const q = search.trim().toLowerCase()
     return (dbsQ.data?.items ?? []).filter((d) => {
       if (engineFilter !== 'all' && d.engine !== engineFilter) return false
+      if (domainFilterID !== 'all' && pgStr(d.domain_id) !== domainFilterID) return false
       if (q && !d.db_name.toLowerCase().includes(q) && !d.db_username.toLowerCase().includes(q)) return false
       return true
     })
-  }, [dbsQ.data?.items, engineFilter, search])
+  }, [dbsQ.data?.items, engineFilter, domainFilterID, search])
 
   const createMut = useMutation({
     mutationFn: async () =>
@@ -137,6 +152,21 @@ export function DatabasesView() {
                 className="w-48 rounded border border-outline-variant bg-surface-container-low py-1.5 pr-3 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
               />
             </div>
+            {(domainsQ.data?.items ?? []).length > 0 && (
+              <select
+                aria-label="Filter databases by domain"
+                value={domainFilterID}
+                onChange={(e) => setDomainFilterID(e.target.value)}
+                className="rounded border border-outline-variant bg-surface-container-low px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
+              >
+                <option value="all">All Domains</option>
+                {(domainsQ.data?.items ?? []).map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <select
               value={engineFilter}
               onChange={(e) => setEngineFilter(e.target.value as 'all' | 'postgresql' | 'mariadb')}

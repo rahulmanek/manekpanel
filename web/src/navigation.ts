@@ -22,13 +22,18 @@ export type NavTab =
 
 export type UserRole = 'owner' | 'admin' | 'tenant' | 'readonly'
 
+export type NavGroup = 'Overview & Mail' | 'Domains & Hosting' | 'Mail Controls' | 'Server & Security'
+
 export interface NavItem {
   id: NavTab
   label: string
-  group: 'Mail Control' | 'Mail Engine' | 'Infrastructure' | 'System & Security'
+  /** Optional label used in the horizontal switcher when grouped under a parent rail tab */
+  subLabel?: string
+  group: NavGroup
   keywords: string[]
   roles: UserRole[]
   railHidden?: boolean
+  railParent?: NavTab
 }
 
 const ADMIN_ROLES: UserRole[] = ['owner', 'admin']
@@ -37,35 +42,35 @@ const WRITE_TENANT_ROLES: UserRole[] = ['owner', 'admin', 'tenant']
 const ALL_ROLES: UserRole[] = ['owner', 'admin', 'tenant', 'readonly']
 
 export const NAV_ITEMS: NavItem[] = [
-  // Mail Control
-  { id: 'overview', label: 'Mail Overview', group: 'Mail Control', keywords: ['overview', 'dashboard', 'home', 'triage'], roles: ADMIN_ROLES },
-  { id: 'ledger', label: 'Track Delivery', group: 'Mail Control', keywords: ['sse', 'logs', 'delivery', 'history'], roles: ALL_ROLES },
-  { id: 'queue', label: 'Mail Queue', group: 'Mail Control', keywords: ['smtp', 'deferred', 'retry', 'stalwart'], roles: ADMIN_ROLES },
-  { id: 'quarantine', label: 'Quarantine', group: 'Mail Control', keywords: ['held', 'release', 'spam', 'inspect'], roles: ALL_ROLES },
+  // Overview & Mail
+  { id: 'overview', label: 'Overview', group: 'Overview & Mail', keywords: ['overview', 'dashboard', 'home', 'triage'], roles: ADMIN_ROLES },
+  { id: 'ledger', label: 'Mail Activity', subLabel: 'Track Delivery', group: 'Overview & Mail', keywords: ['sse', 'logs', 'delivery', 'history', 'track'], roles: ALL_ROLES },
+  { id: 'queue', label: 'Mail Queue', subLabel: 'Mail Queue', group: 'Overview & Mail', keywords: ['smtp', 'deferred', 'retry'], roles: ADMIN_ROLES, railHidden: true, railParent: 'ledger' },
+  { id: 'quarantine', label: 'Quarantine', subLabel: 'Quarantine', group: 'Overview & Mail', keywords: ['held', 'release', 'spam', 'inspect'], roles: ALL_ROLES, railHidden: true, railParent: 'ledger' },
 
-  // Mail Engine
-  { id: 'mailboxes', label: 'Mailboxes & Aliases', group: 'Mail Engine', keywords: ['email', 'accounts', 'forwarders', 'routing', 'quota'], roles: ALL_ROLES },
-  { id: 'rules', label: 'Filters & Rules', group: 'Mail Engine', keywords: ['policies', 'simulator', 'filters', 'cidr'], roles: ALL_ROLES },
-  { id: 'relays', label: 'Outbound Relays', group: 'Mail Engine', keywords: ['brevo', 'ses', 'postmark', 'smarthost'], roles: ADMIN_ROLES },
-  { id: 'spam', label: 'Spam Filtering', group: 'Mail Engine', keywords: ['scoring', 'threshold', 'trust', 'stalwart'], roles: ADMIN_ROLES },
-  { id: 'migration', label: 'cPanel Migration', group: 'Mail Engine', keywords: ['cpanel', 'maildir', 'imap', 'import', 'migration'], roles: WRITE_TENANT_ROLES },
-  { id: 'webmail', label: 'JMAP Webmail', group: 'Mail Engine', keywords: ['mail', 'inbox', 'compose', 'reply', 'mobileconfig'], roles: ALL_ROLES },
+  // Domains & Hosting
+  { id: 'domains', label: 'Domains Hub', group: 'Domains & Hosting', keywords: ['dkim', 'spf', 'dmarc', 'dns', 'trash', 'mta-sts', 'catchall'], roles: ALL_ROLES },
+  { id: 'mailboxes', label: 'Mailboxes', group: 'Domains & Hosting', keywords: ['email', 'accounts', 'forwarders', 'aliases', 'routing', 'quota'], roles: ALL_ROLES },
+  { id: 'websites', label: 'Websites & SSL', group: 'Domains & Hosting', keywords: ['nginx', 'php', 'proxy', 'autossl', 'letsencrypt'], roles: ALL_ROLES },
+  { id: 'databases', label: 'Databases', group: 'Domains & Hosting', keywords: ['postgresql', 'mariadb', 'mysql', 'sql'], roles: ALL_ROLES },
+  { id: 'files', label: 'Files & SFTP', group: 'Domains & Hosting', keywords: ['editor', 'zip', 'unzip', '2022', 'www'], roles: WRITE_TENANT_ROLES },
 
-  // Infrastructure
-  { id: 'domains', label: 'Domains & DNS', group: 'Infrastructure', keywords: ['dkim', 'spf', 'dmarc', 'cloudflare', 'trash', 'mta-sts'], roles: ALL_ROLES },
-  { id: 'websites', label: 'Websites & SSL', group: 'Infrastructure', keywords: ['nginx', 'php', 'proxy', 'autossl', 'letsencrypt'], roles: ALL_ROLES },
-  { id: 'databases', label: 'Databases', group: 'Infrastructure', keywords: ['postgresql', 'mariadb', 'mysql', 'sql'], roles: ALL_ROLES },
-  { id: 'files', label: 'Files & SFTP', group: 'Infrastructure', keywords: ['editor', 'zip', 'unzip', '2022', 'www'], roles: WRITE_TENANT_ROLES },
+  // Mail Controls
+  { id: 'rules', label: 'Policies & Relays', subLabel: 'Filters & Rules', group: 'Mail Controls', keywords: ['policies', 'simulator', 'filters', 'cidr', 'rules'], roles: ALL_ROLES },
+  { id: 'relays', label: 'Outbound Relays', subLabel: 'Outbound Relays', group: 'Mail Controls', keywords: ['brevo', 'ses', 'postmark', 'smarthost', 'smtp'], roles: ADMIN_ROLES, railHidden: true, railParent: 'rules' },
+  { id: 'spam', label: 'Spam Filtering', subLabel: 'Spam Filtering', group: 'Mail Controls', keywords: ['scoring', 'threshold', 'trust'], roles: ADMIN_ROLES, railHidden: true, railParent: 'rules' },
+  { id: 'migration', label: 'cPanel Migration', subLabel: 'Migration', group: 'Mail Controls', keywords: ['cpanel', 'maildir', 'imap', 'import', 'migration'], roles: WRITE_TENANT_ROLES, railHidden: true, railParent: 'rules' },
+  { id: 'webmail', label: 'Webmail', group: 'Mail Controls', keywords: ['mail', 'inbox', 'compose', 'reply', 'mobileconfig'], roles: ALL_ROLES },
 
-  // System & Security
-  { id: 'firewall', label: 'Firewall & Bans', group: 'System & Security', keywords: ['nftables', 'fail2ban', 'ports', 'ratelimit'], roles: ADMIN_ROLES },
-  { id: 'backups', label: 'Backups', group: 'System & Security', keywords: ['s3', 'snapshot', 'restore', 'verify', 'export', 'import', 'mpbak', 'r2', 'restic'], roles: OWNER_ONLY },
-  { id: 'system', label: 'Server Health', group: 'System & Security', keywords: ['cpu', 'memory', 'services', 'logs', 'audit', 'jobs'], roles: ADMIN_ROLES },
-  { id: 'settings', label: 'Server Settings', group: 'System & Security', keywords: ['hostname', 'brand', 'branding', 'logo', 'favicon', 'svg', 'whitelabel', 'dkim', 'spf', 'dmarc', 'bounce', 'dsn', 'mta', 'limits', 'retention', '2fa', 'totp', 'update', 'upgrade', 'version'], roles: ADMIN_ROLES },
-  { id: 'ops', label: 'Server Console', group: 'System & Security', keywords: ['terminal', 'pty', 'cron', 'nodes'], roles: OWNER_ONLY },
+  // Server & Security
+  { id: 'backups', label: 'Backups', group: 'Server & Security', keywords: ['s3', 'snapshot', 'restore', 'verify', 'export', 'import', 'mpbak', 'r2'], roles: OWNER_ONLY },
+  { id: 'system', label: 'Server & Security', subLabel: 'Server Health', group: 'Server & Security', keywords: ['cpu', 'memory', 'services', 'logs', 'audit', 'jobs', 'health'], roles: ADMIN_ROLES },
+  { id: 'firewall', label: 'Firewall & Bans', subLabel: 'Firewall & Bans', group: 'Server & Security', keywords: ['nftables', 'fail2ban', 'ports', 'ratelimit'], roles: ADMIN_ROLES, railHidden: true, railParent: 'system' },
+  { id: 'settings', label: 'Server Settings', subLabel: 'Settings & Updates', group: 'Server & Security', keywords: ['hostname', 'brand', 'branding', 'logo', 'favicon', 'svg', 'whitelabel', 'dkim', 'spf', 'dmarc', 'bounce', 'dsn', 'mta', 'limits', 'retention', '2fa', 'totp', 'update', 'upgrade', 'version'], roles: ADMIN_ROLES, railHidden: true, railParent: 'system' },
+  { id: 'ops', label: 'Server Console', subLabel: 'Console', group: 'Server & Security', keywords: ['terminal', 'pty', 'cron', 'nodes'], roles: OWNER_ONLY, railHidden: true, railParent: 'system' },
 
   // User profile page (accessible from the sidebar footer, Search, and #/profile)
-  { id: 'profile', label: 'Profile & Security', group: 'System & Security', keywords: ['profile', 'account', 'password', '2fa', 'totp', 'sessions', 'devices', 'preferences', 'timezone', 'notifications'], roles: ALL_ROLES, railHidden: true },
+  { id: 'profile', label: 'Profile & Security', group: 'Server & Security', keywords: ['profile', 'account', 'password', '2fa', 'totp', 'sessions', 'devices', 'preferences', 'timezone', 'notifications'], roles: ALL_ROLES, railHidden: true },
 ]
 
 export function getAllowedNavItems(role?: string): NavItem[] {
@@ -97,11 +102,11 @@ export function hasExplicitHashTab(): boolean {
   return NAV_ITEMS.some((item) => item.id === raw)
 }
 
-export const NAV_GROUPS: NavItem['group'][] = [
-  'Mail Control',
-  'Mail Engine',
-  'Infrastructure',
-  'System & Security',
+export const NAV_GROUPS: NavGroup[] = [
+  'Overview & Mail',
+  'Domains & Hosting',
+  'Mail Controls',
+  'Server & Security',
 ]
 
 export function parseTabFromHash(): NavTab {

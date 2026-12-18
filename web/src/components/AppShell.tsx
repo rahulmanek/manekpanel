@@ -66,6 +66,8 @@ interface UnifiedSearchHit {
   tab: NavTab
   subTab?: string
   targetSlug?: string
+  resourceID?: string
+  resourceType?: 'domain' | 'mailbox'
   score: number
 }
 
@@ -94,6 +96,7 @@ export function AppShell({
   userRole,
   onLogout,
   logoutPending = false,
+  onSelectResource,
   children,
 }: {
   activeTab: NavTab
@@ -106,6 +109,7 @@ export function AppShell({
   totpEnabled?: boolean
   onLogout: () => void
   logoutPending?: boolean
+  onSelectResource?: (res: { type: 'domain' | 'mailbox'; id: string; title: string }) => void
   children: React.ReactNode
 }) {
   const qc = useQueryClient()
@@ -211,12 +215,18 @@ export function AppShell({
 
     // Also include live cached items already in React Query memory (zero extra network requests).
     if (cmdOpen) {
-      const addCachedRows = (keyPrefix: string, targetTab: NavTab, targetSub: string | undefined, kindLabel: string, extract: (row: Record<string, unknown>) => { title?: string; sub?: string }) => {
+      const addCachedRows = (
+        keyPrefix: string,
+        targetTab: NavTab,
+        targetSub: string | undefined,
+        kindLabel: string,
+        extract: (row: Record<string, unknown>) => { title?: string; sub?: string; resourceType?: 'domain' | 'mailbox'; resourceID?: string },
+      ) => {
         if (!canAccessTab(targetTab, userRole)) return
         const queries = qc.getQueriesData<{ items?: Array<Record<string, unknown>> }>({ queryKey: [keyPrefix] })
         for (const [, data] of queries) {
           for (const row of data?.items ?? []) {
-            const { title, sub } = extract(row)
+            const { title, sub, resourceType, resourceID } = extract(row)
             if (!title) continue
             const pageTitle = pageTitleByTab.get(targetTab) ?? targetTab
             const sc = scoreText(title, `${title} ${sub ?? ''} ${kindLabel}`, 28)
@@ -229,6 +239,8 @@ export function AppShell({
                 subtitle: sub,
                 tab: targetTab,
                 subTab: targetSub,
+                resourceType,
+                resourceID,
                 score: sc,
               })
             }
@@ -236,8 +248,18 @@ export function AppShell({
         }
       }
 
-      addCachedRows('mail-domains', 'domains', 'active', 'Domain', (r) => ({ title: String(r.name ?? ''), sub: String(r.mail_routing ?? '') }))
-      addCachedRows('mail-mailboxes', 'mailboxes', 'accounts', 'Mailbox', (r) => ({ title: String(r.email ?? ''), sub: String(r.outbound_mode ?? '') }))
+      addCachedRows('mail-domains', 'domains', 'active', 'Domain', (r) => ({
+        title: String(r.name ?? ''),
+        sub: String(r.mail_routing ?? ''),
+        resourceType: 'domain',
+        resourceID: String(r.id ?? ''),
+      }))
+      addCachedRows('mail-mailboxes', 'mailboxes', 'accounts', 'Mailbox', (r) => ({
+        title: String(r.email ?? ''),
+        sub: String(r.outbound_mode ?? ''),
+        resourceType: 'mailbox',
+        resourceID: String(r.domain_id ?? ''),
+      }))
       addCachedRows('hosting-websites', 'websites', undefined, 'Website', (r) => ({ title: String(r.domain ?? ''), sub: String(r.runtime_type ?? '') }))
       addCachedRows('hosting-databases', 'databases', undefined, 'Database', (r) => ({ title: String(r.db_name ?? ''), sub: String(r.engine ?? '') }))
       addCachedRows('admin-relays', 'relays', 'profiles', 'SMTP Relay', (r) => ({ title: String(r.name ?? ''), sub: String(r.host ?? '') }))
@@ -250,6 +272,9 @@ export function AppShell({
   const selectSearchHit = (hit: UnifiedSearchHit) => {
     setCmdOpen(false)
     setMobileOpen(false)
+    if (hit.resourceType && hit.resourceID && onSelectResource) {
+      onSelectResource({ type: hit.resourceType, id: hit.resourceID, title: hit.title })
+    }
     dispatchDeepNavigate(
       { tab: hit.tab, subTab: hit.subTab, targetSlug: hit.targetSlug },
       onNavigate,
@@ -326,7 +351,8 @@ export function AppShell({
                     {group}
                   </div>
                   {items.map((item) => {
-                    const isActive = activeTab === item.id
+                    const activeItem = allowedItems.find((n) => n.id === activeTab)
+                    const isActive = activeTab === item.id || activeItem?.railParent === item.id
                     const Icon = NAV_ICONS[item.id]
                     return (
                       <button

@@ -33,7 +33,13 @@ function Sparkline({ values, stroke }: { values: number[]; stroke: string }) {
   )
 }
 
-export function FlightDeckView({ onNavigate }: { onNavigate: (tab: NavTab) => void }) {
+export function FlightDeckView({
+  onNavigate,
+  onInspectDomainDNS,
+}: {
+  onNavigate: (tab: NavTab) => void
+  onInspectDomainDNS?: (domainID: string) => void
+}) {
   const qc = useQueryClient()
   const [sseState, setSseState] = useState<'connecting' | 'connected' | 'reconnecting'>('connecting')
   const [cliMsg, setCliMsg] = useState('')
@@ -335,7 +341,11 @@ export function FlightDeckView({ onNavigate }: { onNavigate: (tab: NavTab) => vo
                       <Button variant="secondary" size="sm" onClick={() => syncDnsMut.mutate(dns.domain_id)} disabled={syncDnsMut.isPending}>
                         Verify DNS
                       </Button>
-                      <button type="button" onClick={() => onNavigate('domains')} className="font-mono text-[11px] text-on-surface-variant hover:text-on-surface">
+                      <button
+                        type="button"
+                        onClick={() => (onInspectDomainDNS ? onInspectDomainDNS(dns.domain_id) : onNavigate('domains'))}
+                        className="font-mono text-[11px] text-on-surface-variant hover:text-on-surface"
+                      >
                         DNS →
                       </button>
                     </div>
