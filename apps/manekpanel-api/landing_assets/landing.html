@@ -124,6 +124,7 @@
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
     body {
       min-height: 100vh;
       background: var(--ink-bg);
@@ -236,6 +237,7 @@
     .stage-frame {
       background: var(--ink-panel);
       border: 1px solid var(--ink-line);
+      border-top: 2px solid rgba(250, 201, 33, 0.45);
       border-radius: 14px;
       overflow: hidden;
       box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
@@ -259,7 +261,7 @@
       content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px;
       background: var(--gold);
     }
-    .stage-host { font-family: var(--mono); font-size: 11.5px; color: var(--ink-muted); }
+    .stage-index { font-family: var(--mono); font-size: 11.5px; color: var(--ink-muted); letter-spacing: 0.08em; }
 
     .stage-body {
       padding: 34px 28px;
@@ -361,23 +363,22 @@
     .l-cell h3 { font-size: 18px; font-weight: 750; letter-spacing: -0.02em; margin-bottom: 9px; color: var(--paper-text); }
     .l-cell p { font-size: 14px; color: var(--paper-muted); line-height: 1.65; }
 
-    /* Highlight Split Inside Paper Chapter */
-    .split-feature {
+    /* Statement Bar Inside Paper Chapter */
+    .promise-bar {
       margin-top: 32px;
-      display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
-    }
-    .sf-card {
-      padding: 32px 30px;
-      background: var(--ink-bg); color: var(--ink-text);
+      padding: 30px 32px;
+      background: var(--ink-bg);
+      color: var(--ink-text);
       border-radius: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px;
     }
-    .sf-card.light {
-      background: var(--paper-card); color: var(--paper-text);
-      border: 1px solid var(--paper-line);
+    .promise-copy { max-width: 720px; }
+    .promise-copy h3 {
+      font-size: clamp(1.25rem, 2.2vw, 1.6rem);
+      font-weight: 750; letter-spacing: -0.025em; margin-bottom: 6px;
     }
-    .sf-card h3 { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 10px; }
-    .sf-card p { font-size: 14.5px; line-height: 1.65; color: var(--ink-muted); }
-    .sf-card.light p { color: var(--paper-muted); }
+    .promise-copy h3 em { font-family: var(--serif); font-style: italic; font-weight: 400; color: var(--gold); }
+    .promise-copy p { font-size: 14px; color: var(--ink-muted); line-height: 1.6; }
 
     /* CHAPTER 3: MAIL CLIENT ACCESS & SETUP (#access) */
     .dark-band {
@@ -491,7 +492,7 @@
     .toast.show { opacity: 1; transform: translateY(0); }
 
     @media (max-width: 980px) {
-      .hero-top, .stage-body, .paper-intro, .access-layout, .split-feature { grid-template-columns: 1fr; }
+      .hero-top, .stage-body, .paper-intro, .access-layout { grid-template-columns: 1fr; }
       .ledger-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 720px) {
@@ -556,7 +557,7 @@
               <button type="button" class="stage-tab" data-stage="hosting">Sites &amp; DNS</button>
               <button type="button" class="stage-tab" data-stage="recovery">Instant Recovery</button>
             </div>
-            <span class="stage-host">{{.Hostname}}</span>
+            <span class="stage-index" id="stage-index">01 / 04</span>
           </div>
 
           <div class="stage-body" id="stage-body">
@@ -581,7 +582,7 @@
             <h2>Everything essential, engineered with <em>restraint.</em></h2>
           </div>
           <p>
-            Most control panels force you to stitch separate tools together or pay a massive memory tax. {{.BrandName}} brings mail, web hosting, DNS clarity, and recovery under one fast, predictable roof.
+            One cohesive workspace for email delivery, web hosting, DNS clarity, and instant recovery—built for speed without the clutter.
           </p>
         </div>
 
@@ -623,15 +624,12 @@
           </article>
         </div>
 
-        <div class="split-feature reveal">
-          <div class="sf-card">
-            <h3>Zero Silent Mail Drops</h3>
-            <p>Every incoming and outgoing transaction records an explicit verdict, separating your custom policy rejections cleanly from spam scoring so diagnostics never mislead you.</p>
+        <div class="promise-bar reveal">
+          <div class="promise-copy">
+            <h3>Zero silent mail drops. <em>Instant</em> inbox access.</h3>
+            <p>Every email records an explicit verdict separate from spam scoring, and administrators can open any active mailbox directly—with calendars, contacts, and auto-discovery built in.</p>
           </div>
-          <div class="sf-card light">
-            <h3>Instant Webmail, No Juggling</h3>
-            <p>Open any active inbox with single-click administrative access or share your clean browser portal—with calendar, contacts, and client auto-discovery built right in.</p>
-          </div>
+          <a class="btn btn-dark-ghost" href="#access">Mail Client Setup &rarr;</a>
         </div>
       </div>
     </section>

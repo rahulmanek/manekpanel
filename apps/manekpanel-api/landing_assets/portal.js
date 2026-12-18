@@ -78,6 +78,7 @@
    * ========================================================================= */
   var stages = {
     delivery: {
+      index: '01 / 04',
       kicker: 'Mail Delivery & Policies',
       title: 'Complete visibility on every email—zero silent drops.',
       desc: 'Track every accepted, relayed, quarantined, or policy-rejected email in real time with ordered rules and transparent diagnostics.',
@@ -87,7 +88,7 @@
         'Instant quarantine review & one-click release'
       ],
       visualTitle: 'Live Delivery Ledger',
-      visualPill: 'ACTIVE',
+      visualPill: 'Real-time stream',
       cards: [
         { t: 'billing@ -> partner.example', s: 'Authenticated · Rule #1 matched', b: 'DELIVERED', tone: 'ok' },
         { t: 'support@ -> customer.org', s: 'Policy hold · Attachment review', b: 'QUARANTINE', tone: 'gold' },
@@ -95,6 +96,7 @@
       ]
     },
     routing: {
+      index: '02 / 04',
       kicker: 'Flexible Per-Mailbox Routing',
       title: 'Assign different delivery routes per inbox—on the same domain.',
       desc: 'Send transactional alerts through a dedicated relay while keeping day-to-day mailboxes on direct server delivery, without conflicts.',
@@ -104,14 +106,15 @@
         'Real-time delivery webhook verification'
       ],
       visualTitle: 'Per-Inbox Route Map',
-      visualPill: 'SYNCED',
+      visualPill: 'Per-address',
       cards: [
         { t: 'accounts@yourdomain', s: 'Outbound -> Direct Server Delivery', b: 'DIRECT', tone: 'ok' },
-        { t: 'alerts@yourdomain', s: 'Outbound -> Transactional SMTP Relay', b: 'RELAY + HOOK', tone: 'gold' },
+        { t: 'alerts@yourdomain', s: 'Outbound -> Transactional SMTP Relay', b: 'RELAY', tone: 'gold' },
         { t: 'catchall@yourdomain', s: 'Automatic fallback delivery', b: 'ROUTED', tone: 'sky' }
       ]
     },
     hosting: {
+      index: '03 / 04',
       kicker: 'Unified Sites & DNS',
       title: 'Websites, SSL certificates, databases & DNS—kept in sync.',
       desc: 'Launch sites with clean SSL auto-renewal, isolated SFTP access, and automatic live DNS verification whenever settings change.',
@@ -121,7 +124,7 @@
         'Smart DNS checks distinguishing core vs optional records'
       ],
       visualTitle: 'Infrastructure Health',
-      visualPill: 'VERIFIED',
+      visualPill: 'DNS & TLS',
       cards: [
         { t: 'Websites & SSL', s: 'HTTPS active · Auto-renew enabled', b: 'ONLINE', tone: 'ok' },
         { t: 'DNS Verification', s: 'MX, SPF, DKIM & DMARC checked live', b: 'ALIGNED', tone: 'gold' },
@@ -129,6 +132,7 @@
       ]
     },
     recovery: {
+      index: '04 / 04',
       kicker: 'Instant Snapshot & Export Recovery',
       title: 'Protect entire servers or move single domains cleanly anytime.',
       desc: 'Automated snapshots run quietly in the background, with one-click granular restore and encrypted portable recovery archives.',
@@ -138,16 +142,17 @@
         'Encrypted single-file portable export & upload'
       ],
       visualTitle: 'Disaster Recovery Readiness',
-      visualPill: 'VERIFIED',
+      visualPill: 'AES-256 Archive',
       cards: [
-        { t: 'Automated Daily Snapshot', s: 'Websites, Mail & Databases verified', b: 'HEALTHY', tone: 'ok' },
-        { t: '1-Click Domain Restore', s: 'Selective recovery without wiping peers', b: 'READY', tone: 'gold' },
-        { t: 'Portable Encrypted Archive', s: 'Download or migrate anywhere anytime', b: 'AES-256', tone: 'sky' }
+        { t: 'Automated Daily Snapshot', s: 'Websites, Mail & Databases verified', b: 'READY', tone: 'ok' },
+        { t: '1-Click Domain Restore', s: 'Selective recovery without wiping peers', b: 'GRANULAR', tone: 'gold' },
+        { t: 'Portable Encrypted Archive', s: 'Download or migrate anywhere anytime', b: 'PORTABLE', tone: 'sky' }
       ]
     }
   };
 
   var stageBody = document.getElementById('stage-body');
+  var stageIndex = document.getElementById('stage-index');
   var stageKicker = document.getElementById('stage-kicker');
   var stageTitle = document.getElementById('stage-title');
   var stageDesc = document.getElementById('stage-desc');
@@ -156,6 +161,7 @@
 
   function renderStage(key) {
     var s = stages[key] || stages.delivery;
+    if (stageIndex) stageIndex.textContent = s.index;
     if (stageKicker) stageKicker.textContent = s.kicker;
     if (stageTitle) stageTitle.textContent = s.title;
     if (stageDesc) stageDesc.textContent = s.desc;
