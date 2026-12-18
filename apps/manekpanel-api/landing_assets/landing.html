@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{{.BrandName}} — Modern Email &amp; Server Control Panel by Rahul Manek (iDevelop Pro)</title>
-  <meta name="description" content="{{.Subheadline}} Engineered by Rahul Manek at iDevelop Pro for effortless mail delivery, automated DNS verification, web hosting, seamless transfers, and instant disaster recovery." />
+  <title>{{.BrandName}} — Mail &amp; Server Control Panel by Rahul Manek (iDevelop Pro)</title>
+  <meta name="description" content="{{.Subheadline}} Engineered by Rahul Manek at iDevelop Pro for effortless mail delivery, automated DNS checks, web hosting, smooth transfers, and instant recovery." />
   <meta name="keywords" content="{{.BrandName}}, Rahul Manek, iDevelop Pro, idevelop.pro, email control panel, web hosting panel, webmail, DKIM SPF DMARC automation, server backup recovery" />
   <meta name="author" content="Rahul Manek — iDevelop Pro" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <link rel="canonical" href="{{.BaseURL}}/" />
   <link rel="author" href="https://idevelop.pro" />
   <link rel="icon" type="image/svg+xml" href="{{.FaviconURL}}" />
-  <meta name="theme-color" content="#06070A" />
+  <meta name="theme-color" content="#0B0C0F" />
 
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="{{.BrandName}} · iDevelop Pro" />
@@ -96,614 +96,602 @@
 
   <style>
     :root {
-      --bg: #06070A;
-      --bg-card: #0C0E14;
-      --bg-elevated: #121620;
-      --border: rgba(255, 255, 255, 0.085);
-      --border-gold: rgba(250, 201, 33, 0.34);
-      --text: #F5F7FB;
-      --muted: #939DB2;
+      /* Dark Canvas */
+      --ink-bg: #0B0C0F;
+      --ink-panel: #13151B;
+      --ink-line: rgba(255, 255, 255, 0.10);
+      --ink-text: #F7F6F2;
+      --ink-muted: #9BA1AE;
+
+      /* Warm Alabaster Paper Chapter */
+      --paper-bg: #F4F2EC;
+      --paper-card: #FFFFFF;
+      --paper-line: #DED9CE;
+      --paper-text: #121317;
+      --paper-muted: #585D6A;
+
+      /* Accent */
       --gold: #FAC921;
-      --gold-soft: rgba(250, 201, 33, 0.12);
-      --emerald: #22C55E;
-      --emerald-soft: rgba(34, 197, 94, 0.12);
-      --sky: #38BDF8;
+      --gold-ink: #111215;
+      --gold-deep: #B88700;
+      --emerald: #16A34A;
+      --emerald-ink: #4ADE80;
+
       --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --serif: Georgia, "Times New Roman", Times, serif;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; color-scheme: dark; }
+    html { scroll-behavior: smooth; }
     body {
       min-height: 100vh;
-      background: var(--bg);
-      color: var(--text);
+      background: var(--ink-bg);
+      color: var(--ink-text);
       font-family: var(--sans);
-      line-height: 1.6;
+      line-height: 1.58;
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
-      display: flex; flex-direction: column;
     }
 
-    /* Ambient top lighting (subtle, architectural) */
-    .ambient-bg {
-      position: fixed; inset: 0; pointer-events: none; z-index: 0;
-      background:
-        radial-gradient(66% 42% at 50% -6%, rgba(250, 201, 33, 0.11) 0%, rgba(250, 201, 33, 0.025) 45%, transparent 72%),
-        radial-gradient(45% 32% at 86% 18%, rgba(56, 189, 248, 0.045) 0%, transparent 70%);
-    }
+    .wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 28px; }
 
-    .wrap { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 2; }
-
-    /* Sticky glass header */
+    /* Minimal Top Header — zero dot pills or template clutter */
     header.topbar {
       position: sticky; top: 0; z-index: 50;
-      backdrop-filter: blur(18px) saturate(140%);
-      -webkit-backdrop-filter: blur(18px) saturate(140%);
-      background: rgba(6, 7, 10, 0.78);
-      border-bottom: 1px solid var(--border);
+      background: rgba(11, 12, 15, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--ink-line);
     }
-    .nav { display: flex; align-items: center; justify-content: space-between; height: 68px; gap: 18px; }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 68px; gap: 20px;
+    }
     .brand {
-      display: inline-flex; align-items: center; gap: 11px;
-      text-decoration: none; color: var(--text); font-weight: 800; font-size: 16px;
+      display: inline-flex; align-items: center; gap: 10px;
+      text-decoration: none; color: var(--ink-text);
+      font-weight: 800; font-size: 15.5px; letter-spacing: -0.02em;
     }
-    .brand img { height: 27px; width: auto; max-width: 160px; object-fit: contain; }
-    .nav-links { display: flex; align-items: center; gap: 28px; }
+    .brand img { height: 26px; width: auto; max-width: 156px; object-fit: contain; }
+    .nav-links { display: flex; align-items: center; gap: 30px; }
     .nav-links a {
-      color: var(--muted); text-decoration: none; font-size: 13.5px; font-weight: 500;
-      transition: color 0.16s ease;
+      position: relative;
+      color: var(--ink-muted); text-decoration: none; font-size: 13.5px; font-weight: 500;
+      padding: 4px 0; transition: color 0.16s ease;
     }
-    .nav-links a:hover { color: var(--text); }
-    .nav-right { display: flex; align-items: center; gap: 12px; }
-    .host-pill {
-      display: inline-flex; align-items: center; gap: 7px;
-      padding: 6px 12px; border-radius: 999px;
-      background: var(--bg-card); border: 1px solid var(--border);
-      font-family: var(--mono); font-size: 12px; color: var(--muted);
+    .nav-links a::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+      background: var(--gold); transform: scaleX(0); transform-origin: right;
+      transition: transform 0.22s ease;
     }
-    .dot {
-      width: 7px; height: 7px; border-radius: 50%;
-      background: var(--emerald); box-shadow: 0 0 10px var(--emerald);
-      animation: breathe 2.6s ease-in-out infinite;
-    }
-    @keyframes breathe {
-      0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(1.25); opacity: 0.65; }
+    .nav-links a:hover { color: var(--ink-text); }
+    .nav-links a:hover::after { transform: scaleX(1); transform-origin: left; }
+    .nav-right { display: flex; align-items: center; gap: 16px; }
+    .host-tag {
+      font-family: var(--mono); font-size: 12px; color: var(--ink-muted);
+      letter-spacing: -0.01em;
     }
 
-    /* Buttons */
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      padding: 11px 20px; border-radius: 10px;
+      padding: 11px 21px; border-radius: 999px;
       font-size: 13.5px; font-weight: 600; text-decoration: none; cursor: pointer;
-      border: 1px solid transparent; position: relative; overflow: hidden;
-      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+      border: 1px solid transparent;
+      transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.2s ease;
       white-space: nowrap;
     }
     .btn-primary {
-      background: linear-gradient(135deg, #FAC921 0%, #F5B014 100%);
-      color: #08090C;
-      box-shadow: 0 6px 26px rgba(250, 201, 33, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      background: var(--gold); color: var(--gold-ink);
+      box-shadow: 0 4px 18px rgba(250, 201, 33, 0.2);
     }
-    .btn-primary::after {
-      content: ""; position: absolute; top: -40%; left: -75%; width: 42%; height: 180%;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent);
-      transform: skewX(-22deg); transition: left 0.55s ease;
+    .btn-primary:hover { background: #ffd43b; transform: translateY(-1px); box-shadow: 0 8px 24px rgba(250, 201, 33, 0.3); }
+    .btn-dark-ghost {
+      background: transparent; color: var(--ink-text);
+      border-color: rgba(255, 255, 255, 0.22);
     }
-    .btn-primary:hover::after { left: 135%; }
-    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 12px 32px rgba(250, 201, 33, 0.36); }
-    .btn-secondary {
-      background: rgba(255, 255, 255, 0.03);
-      border-color: var(--border);
-      color: var(--text);
-    }
-    .btn-secondary:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.22); transform: translateY(-1px); }
+    .btn-dark-ghost:hover { border-color: var(--ink-text); background: rgba(255, 255, 255, 0.05); }
 
-    main { flex: 1; }
-
-    /* HERO */
-    .hero { padding: 78px 0 64px; text-align: center; }
-    .hero-eyebrow {
-      display: inline-flex; align-items: center; gap: 9px;
-      padding: 6px 14px; border-radius: 999px;
-      background: rgba(18, 22, 32, 0.85);
-      border: 1px solid rgba(250, 201, 33, 0.26);
-      font-family: var(--mono); font-size: 11px; font-weight: 700;
-      letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold);
-      margin-bottom: 24px;
-      animation: fadeUp 0.55s ease both;
+    /* CHAPTER 1: DARK EDITORIAL HERO + BESPOKE WORKSPACE STAGE */
+    .hero-band {
+      background:
+        radial-gradient(58% 45% at 78% 12%, rgba(250, 201, 33, 0.09) 0%, transparent 65%),
+        var(--ink-bg);
+      padding: 72px 0 84px;
     }
-    .hero h1 {
-      font-size: clamp(2.8rem, 6.2vw, 4.9rem);
-      font-weight: 850; line-height: 1.02; letter-spacing: -0.04em;
-      max-width: 900px; margin: 0 auto 20px;
-      background: linear-gradient(180deg, #FFFFFF 0%, #D8DFEB 85%);
-      -webkit-background-clip: text; background-clip: text; color: transparent;
-      animation: fadeUp 0.65s 0.08s ease both;
+    .hero-top {
+      display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 40px; align-items: end;
+      padding-bottom: 48px;
+      border-bottom: 1px solid var(--ink-line);
+      margin-bottom: 48px;
+    }
+    .hero-tag {
+      display: inline-block;
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em;
+      text-transform: uppercase; color: var(--gold);
+      margin-bottom: 18px;
+    }
+    .hero-top h1 {
+      font-size: clamp(2.8rem, 6vw, 4.9rem);
+      font-weight: 800; line-height: 0.99; letter-spacing: -0.04em;
+      color: var(--ink-text);
+    }
+    .hero-aside {
+      display: flex; flex-direction: column; justify-content: flex-end; gap: 22px;
     }
     .hero-sub {
-      font-size: clamp(1.04rem, 1.5vw, 1.22rem);
-      color: var(--muted); max-width: 660px; margin: 0 auto 30px;
-      line-height: 1.65;
-      animation: fadeUp 0.65s 0.16s ease both;
+      font-size: 16.5px; color: var(--ink-muted); line-height: 1.65;
     }
-    .hero-actions {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
-      gap: 12px; margin-bottom: 20px;
-      animation: fadeUp 0.65s 0.22s ease both;
+    .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .hero-maker {
+      font-size: 13px; color: var(--ink-muted);
     }
-    .hero-author {
-      font-size: 13px; color: var(--muted); margin-bottom: 52px;
-      animation: fadeUp 0.65s 0.28s ease both;
+    .hero-maker a {
+      color: var(--ink-text); text-decoration: none;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.25);
     }
-    .hero-author a { color: var(--text); text-decoration: none; border-bottom: 1px solid rgba(255,255,255,0.22); transition: color 0.15s, border-color 0.15s; }
-    .hero-author a:hover { color: var(--gold); border-color: var(--gold); }
+    .hero-maker a:hover { color: var(--gold); border-color: var(--gold); }
 
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(16px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    /* APPLE / LINEAR STYLE INTERACTIVE PRODUCT STAGE */
-    .stage-wrap {
-      max-width: 1020px; margin: 0 auto;
-      text-align: left;
-      animation: fadeUp 0.75s 0.34s ease both;
-    }
-    .stage-shell {
-      border-radius: 18px;
-      background: linear-gradient(180deg, rgba(20, 24, 34, 0.94) 0%, rgba(11, 13, 19, 0.98) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.11);
-      box-shadow:
-        0 34px 90px rgba(0, 0, 0, 0.65),
-        0 0 60px rgba(250, 201, 33, 0.06),
-        inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    /* Interactive Stage — Clean architectural frame (NO macOS 3-dots cliché) */
+    .stage-frame {
+      background: var(--ink-panel);
+      border: 1px solid var(--ink-line);
+      border-radius: 14px;
       overflow: hidden;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
     }
-    .stage-chrome {
+    .stage-bar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 14px; padding: 13px 18px;
-      background: rgba(6, 7, 10, 0.72);
-      border-bottom: 1px solid var(--border);
+      gap: 12px; padding: 0 22px;
+      border-bottom: 1px solid var(--ink-line);
+      background: rgba(255, 255, 255, 0.015);
     }
-    .win-dots { display: inline-flex; gap: 7px; align-items: center; }
-    .win-dots i { display: block; width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.14); }
-    .stage-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .stage-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
     .stage-tab {
-      font-family: var(--sans); font-size: 12.5px; font-weight: 600;
-      padding: 6px 13px; border-radius: 8px; border: 1px solid transparent;
-      background: transparent; color: var(--muted); cursor: pointer;
-      transition: all 0.16s ease;
+      position: relative; padding: 15px 14px;
+      background: none; border: 0; color: var(--ink-muted);
+      font-family: var(--sans); font-size: 13.5px; font-weight: 600; cursor: pointer;
+      transition: color 0.16s ease;
     }
-    .stage-tab:hover { color: var(--text); background: rgba(255,255,255,0.04); }
-    .stage-tab.active {
-      background: var(--gold-soft); border-color: rgba(250, 201, 33, 0.36); color: var(--gold);
+    .stage-tab:hover { color: var(--ink-text); }
+    .stage-tab.active { color: var(--gold); }
+    .stage-tab.active::after {
+      content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px;
+      background: var(--gold);
     }
-    .stage-node { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    .stage-host { font-family: var(--mono); font-size: 11.5px; color: var(--ink-muted); }
 
     .stage-body {
-      padding: 26px 26px 28px;
-      min-height: 292px;
-      display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 26px; align-items: center;
-      transition: opacity 0.2s ease;
+      padding: 34px 28px;
+      display: grid; grid-template-columns: 1fr 1.05fr; gap: 34px; align-items: center;
+      transition: opacity 0.2s ease, transform 0.2s ease;
     }
-    .stage-body.is-switching { opacity: 0.35; }
+    .stage-body.is-switching { opacity: 0.35; transform: translateY(4px); }
     .stage-kicker {
-      font-family: var(--mono); font-size: 11px; font-weight: 700;
-      letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold);
-      margin-bottom: 8px;
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em;
+      text-transform: uppercase; color: var(--gold); margin-bottom: 10px;
     }
     .stage-copy h2 {
-      font-size: clamp(1.35rem, 2.3vw, 1.85rem);
-      font-weight: 800; letter-spacing: -0.025em; line-height: 1.15;
-      margin-bottom: 10px;
+      font-size: clamp(1.5rem, 2.5vw, 2rem);
+      font-weight: 750; letter-spacing: -0.025em; line-height: 1.15;
+      margin-bottom: 12px;
     }
-    .stage-copy p { font-size: 14px; color: var(--muted); line-height: 1.65; margin-bottom: 18px; }
-    .stage-points { display: grid; gap: 8px; list-style: none; }
+    .stage-copy p { font-size: 14.5px; color: var(--ink-muted); line-height: 1.65; margin-bottom: 20px; }
+    .stage-points { list-style: none; display: grid; gap: 9px; }
     .stage-points li {
-      display: flex; align-items: center; gap: 9px;
-      font-size: 13px; color: #D7DFEC;
+      padding-left: 16px; position: relative; font-size: 13.5px; color: #D7DBE3;
     }
     .stage-points li::before {
-      content: ""; width: 6px; height: 6px; border-radius: 50%;
-      background: var(--gold); flex-shrink: 0;
+      content: "—"; position: absolute; left: 0; color: var(--gold);
     }
 
     .stage-visual {
-      background: rgba(6, 7, 10, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 16px;
+      background: var(--ink-bg);
+      border: 1px solid var(--ink-line);
+      border-radius: 10px;
+      padding: 18px;
       display: grid; gap: 10px;
     }
     .sv-head {
       display: flex; align-items: center; justify-content: space-between;
-      font-family: var(--mono); font-size: 11px; color: var(--muted);
-      padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-family: var(--mono); font-size: 11px; color: var(--ink-muted);
+      padding-bottom: 10px; border-bottom: 1px solid var(--ink-line);
     }
-    .sv-pill {
-      padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
-      background: var(--emerald-soft); color: var(--emerald);
-    }
+    .sv-pill { font-weight: 700; color: var(--gold); letter-spacing: 0.06em; }
     .sv-card {
-      padding: 11px 13px; border-radius: 9px;
-      background: var(--bg-card); border: 1px solid rgba(255,255,255,0.06);
+      padding: 12px 14px; border-radius: 8px;
+      background: var(--ink-panel); border: 1px solid rgba(255, 255, 255, 0.06);
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      transition: transform 0.2s ease, border-color 0.2s ease;
+      transition: border-color 0.16s ease, transform 0.16s ease;
     }
-    .sv-card:hover { transform: translateX(3px); border-color: rgba(250, 201, 33, 0.25); }
-    .sv-title { font-size: 13px; font-weight: 600; color: var(--text); }
-    .sv-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .sv-card:hover { border-color: rgba(250, 201, 33, 0.35); transform: translateX(3px); }
+    .sv-title { font-size: 13px; font-weight: 600; color: var(--ink-text); }
+    .sv-sub { font-family: var(--mono); font-size: 11px; color: var(--ink-muted); margin-top: 2px; }
     .sv-badge {
       font-family: var(--mono); font-size: 10.5px; font-weight: 700;
-      padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+      padding: 3px 9px; border-radius: 4px; white-space: nowrap;
+      border: 1px solid var(--ink-line); color: var(--ink-text);
     }
-    .sv-badge.ok { background: var(--emerald-soft); color: var(--emerald); }
-    .sv-badge.gold { background: var(--gold-soft); color: var(--gold); }
-    .sv-badge.sky { background: rgba(56, 189, 248, 0.14); color: var(--sky); }
+    .sv-badge.ok { color: var(--emerald-ink); border-color: rgba(74, 222, 128, 0.3); }
+    .sv-badge.gold { color: var(--gold); border-color: rgba(250, 201, 33, 0.35); }
+    .sv-badge.sky { color: #93C5FD; border-color: rgba(147, 197, 253, 0.3); }
 
-    /* Highlight Pillars Strip */
-    .pillars-strip {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px; margin-top: 26px;
+    /* CHAPTER 2: WARM ALABASTER EDITORIAL BAND (#features) — Huge Contrast Break! */
+    .paper-band {
+      background: var(--paper-bg);
+      color: var(--paper-text);
+      padding: 96px 0;
     }
-    .pillar-box {
-      padding: 18px; border-radius: 12px; text-align: left;
-      background: rgba(12, 14, 20, 0.78); border: 1px solid var(--border);
-      transition: border-color 0.18s ease, transform 0.18s ease;
+    .paper-intro {
+      display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 40px; align-items: end;
+      margin-bottom: 52px;
     }
-    .pillar-box:hover { border-color: var(--border-gold); transform: translateY(-2px); }
-    .pillar-val { font-size: 20px; font-weight: 800; color: var(--gold); letter-spacing: -0.02em; margin-bottom: 4px; }
-    .pillar-lbl { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+    .paper-kicker {
+      font-family: var(--mono); font-size: 11px; font-weight: 700;
+      letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold-deep);
+      margin-bottom: 10px;
+    }
+    .paper-intro h2 {
+      font-size: clamp(2rem, 3.8vw, 3rem);
+      font-weight: 800; letter-spacing: -0.035em; line-height: 1.06;
+    }
+    .paper-intro h2 em {
+      font-family: var(--serif); font-style: italic; font-weight: 400;
+    }
+    .paper-intro p { font-size: 16px; color: var(--paper-muted); line-height: 1.65; }
 
-    /* Sections with scroll reveal */
-    section.band { padding: 84px 0; border-top: 1px solid var(--border); }
-    .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
-    .reveal.in { opacity: 1; transform: translateY(0); }
+    /* Architectural Hairline Grid (NO generic floating boxes with icon squares) */
+    .ledger-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      border-top: 1px solid var(--paper-line);
+      border-left: 1px solid var(--paper-line);
+      background: var(--paper-card);
+    }
+    .l-cell {
+      padding: 32px 28px;
+      border-right: 1px solid var(--paper-line);
+      border-bottom: 1px solid var(--paper-line);
+      transition: background 0.18s ease;
+    }
+    .l-cell:hover { background: #FAF8F3; }
+    .l-num {
+      font-family: var(--mono); font-size: 12px; font-weight: 700;
+      color: var(--gold-deep); margin-bottom: 18px;
+    }
+    .l-cell h3 { font-size: 18px; font-weight: 750; letter-spacing: -0.02em; margin-bottom: 9px; color: var(--paper-text); }
+    .l-cell p { font-size: 14px; color: var(--paper-muted); line-height: 1.65; }
 
-    .sec-head { max-width: 680px; margin-bottom: 40px; }
+    /* Highlight Split Inside Paper Chapter */
+    .split-feature {
+      margin-top: 32px;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
+    }
+    .sf-card {
+      padding: 32px 30px;
+      background: var(--ink-bg); color: var(--ink-text);
+      border-radius: 12px;
+    }
+    .sf-card.light {
+      background: var(--paper-card); color: var(--paper-text);
+      border: 1px solid var(--paper-line);
+    }
+    .sf-card h3 { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 10px; }
+    .sf-card p { font-size: 14.5px; line-height: 1.65; color: var(--ink-muted); }
+    .sf-card.light p { color: var(--paper-muted); }
+
+    /* CHAPTER 3: MAIL CLIENT ACCESS & SETUP (#access) */
+    .dark-band {
+      background: var(--ink-bg);
+      color: var(--ink-text);
+      padding: 88px 0;
+      border-top: 1px solid var(--ink-line);
+    }
+    .access-layout {
+      display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 44px; align-items: start;
+    }
     .sec-tag {
       display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 700;
       letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold);
-      margin-bottom: 9px;
+      margin-bottom: 10px;
     }
-    .sec-head h2 {
-      font-size: clamp(1.85rem, 3.6vw, 2.75rem);
-      font-weight: 800; letter-spacing: -0.03em; line-height: 1.1;
-      margin-bottom: 12px;
+    .access-copy h2 {
+      font-size: clamp(1.8rem, 3.2vw, 2.5rem);
+      font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; margin-bottom: 14px;
     }
-    .sec-head p { font-size: 15.5px; color: var(--muted); line-height: 1.65; }
+    .access-copy p { font-size: 15px; color: var(--ink-muted); line-height: 1.65; margin-bottom: 24px; }
 
-    /* Asymmetric Feature Showcase Bento */
-    .bento {
-      display: grid; grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: 16px;
-    }
-    .b-card {
-      grid-column: span 4;
-      padding: 26px 24px; border-radius: 15px;
-      background: linear-gradient(170deg, rgba(18, 22, 32, 0.72) 0%, rgba(12, 14, 20, 0.94) 100%);
-      border: 1px solid var(--border);
-      transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
-    }
-    .b-card.wide { grid-column: span 6; }
-    .b-card:hover {
-      border-color: var(--border-gold);
-      transform: translateY(-3px);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
-    }
-    .b-ico {
-      width: 40px; height: 40px; border-radius: 10px;
-      display: inline-flex; align-items: center; justify-content: center;
-      background: var(--gold-soft); color: var(--gold);
-      border: 1px solid rgba(250, 201, 33, 0.26);
-      margin-bottom: 16px;
-    }
-    .b-card h3 { font-size: 17.5px; font-weight: 750; letter-spacing: -0.02em; margin-bottom: 8px; }
-    .b-card p { font-size: 13.8px; color: var(--muted); line-height: 1.62; }
-
-    /* Mail Client Setup */
-    .setup-box {
-      background: var(--bg-card); border: 1px solid var(--border);
-      border-radius: 16px; padding: 26px;
-    }
-    .proto-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .proto-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
     .proto-tab {
-      font-family: var(--mono); font-size: 12px; font-weight: 600;
-      padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
-      background: rgba(6, 7, 10, 0.72); color: var(--muted); cursor: pointer;
+      font-family: var(--sans); font-size: 12.5px; font-weight: 600;
+      padding: 8px 15px; border-radius: 999px; border: 1px solid var(--ink-line);
+      background: transparent; color: var(--ink-muted); cursor: pointer;
       transition: all 0.15s ease;
     }
-    .proto-tab:hover { color: var(--text); }
-    .proto-tab.active { background: var(--gold-soft); color: var(--gold); border-color: var(--gold); }
-    .ep-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .proto-tab:hover { color: var(--ink-text); border-color: rgba(255,255,255,0.28); }
+    .proto-tab.active { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
+
+    .ep-grid { display: grid; gap: 10px; }
     .ep-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 13px 15px; border-radius: 10px;
-      background: rgba(6, 7, 10, 0.75); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 16px 18px; border-radius: 10px;
+      background: var(--ink-panel); border: 1px solid var(--ink-line);
     }
-    .ep-k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 3px; }
-    .ep-v { font-family: var(--mono); font-size: 12.8px; color: var(--text); font-weight: 600; word-break: break-all; }
+    .ep-k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); margin-bottom: 3px; }
+    .ep-v { font-family: var(--mono); font-size: 13px; color: var(--ink-text); font-weight: 600; word-break: break-all; }
     .copy-btn {
       font-family: var(--mono); font-size: 11px; font-weight: 600;
-      padding: 6px 11px; border-radius: 7px; border: 1px solid var(--border);
-      background: var(--bg-elevated); color: var(--text); cursor: pointer; flex-shrink: 0;
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--ink-line);
+      background: transparent; color: var(--ink-text); cursor: pointer; flex-shrink: 0;
+      transition: all 0.15s ease;
     }
     .copy-btn:hover { border-color: var(--gold); color: var(--gold); }
 
-    /* FAQ */
-    .faq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-    .faq-item {
-      border-radius: 13px; background: var(--bg-card); border: 1px solid var(--border);
-      overflow: hidden; transition: border-color 0.18s;
+    /* CHAPTER 4: FAQ & MAKER SIGNATURE (#faq, #about) */
+    .faq-band {
+      background: var(--paper-bg);
+      color: var(--paper-text);
+      padding: 84px 0;
     }
-    .faq-item.open { border-color: var(--border-gold); }
+    .faq-head { margin-bottom: 34px; }
+    .faq-head h2 { font-size: clamp(1.75rem, 3vw, 2.4rem); font-weight: 800; letter-spacing: -0.03em; }
+    .faq-list { border-top: 1px solid var(--paper-line); }
+    .faq-item { border-bottom: 1px solid var(--paper-line); }
     .faq-q {
-      width: 100%; text-align: left; padding: 17px 19px;
-      background: none; border: 0; color: var(--text);
-      font-size: 14.5px; font-weight: 600; cursor: pointer;
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      width: 100%; text-align: left; padding: 20px 4px;
+      background: none; border: 0; color: var(--paper-text);
+      font-size: 16px; font-weight: 650; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 18px;
     }
     .faq-plus {
-      font-family: var(--mono); color: var(--gold); font-size: 17px;
+      font-family: var(--mono); color: var(--gold-deep); font-size: 20px;
       transition: transform 0.2s; flex-shrink: 0;
     }
     .faq-item.open .faq-plus { transform: rotate(45deg); }
     .faq-a {
       max-height: 0; overflow: hidden; transition: max-height 0.25s ease;
-      padding: 0 19px; font-size: 13.5px; color: var(--muted); line-height: 1.62;
+      padding: 0 4px; font-size: 14.5px; color: var(--paper-muted); line-height: 1.65;
+      max-width: 780px;
     }
-    .faq-item.open .faq-a { max-height: 220px; padding-bottom: 17px; }
+    .faq-item.open .faq-a { max-height: 200px; padding-bottom: 20px; }
 
-    /* Creator / iDevelop Pro Branding Section */
-    .author-card {
-      padding: 36px 32px; border-radius: 16px;
-      background: linear-gradient(135deg, rgba(250, 201, 33, 0.09) 0%, rgba(18, 22, 32, 0.96) 55%);
-      border: 1px solid rgba(250, 201, 33, 0.24);
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px;
+    /* Maker Band */
+    .maker-band {
+      background: var(--ink-bg); color: var(--ink-text);
+      padding: 76px 0 48px;
     }
-    .author-copy { max-width: 720px; }
-    .author-copy h2 { font-size: clamp(1.45rem, 2.7vw, 2rem); font-weight: 800; letter-spacing: -0.025em; margin-bottom: 8px; }
-    .author-copy p { font-size: 14.8px; color: var(--muted); line-height: 1.65; }
+    .maker-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 28px;
+      padding-bottom: 52px; border-bottom: 1px solid var(--ink-line);
+    }
+    .maker-copy { max-width: 680px; }
+    .maker-copy h2 { font-size: clamp(1.65rem, 3vw, 2.3rem); font-weight: 800; letter-spacing: -0.03em; margin-bottom: 10px; }
+    .maker-copy h2 em { font-family: var(--serif); font-style: italic; font-weight: 400; color: var(--gold); }
+    .maker-copy p { font-size: 15px; color: var(--ink-muted); line-height: 1.65; }
 
-    /* Footer */
-    footer.site-footer { border-top: 1px solid var(--border); padding: 28px 0 36px; font-size: 12.8px; color: var(--muted); }
-    .foot-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
-    .foot-links { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
-    .foot-links a { color: var(--muted); text-decoration: none; }
+    .foot-bar {
+      padding-top: 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 16px; font-size: 12.8px; color: var(--ink-muted);
+    }
+    .foot-links { display: flex; flex-wrap: wrap; gap: 20px; }
+    .foot-links a { color: var(--ink-muted); text-decoration: none; }
     .foot-links a:hover { color: var(--gold); }
+
+    .reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+    .reveal.in { opacity: 1; transform: translateY(0); }
 
     .toast {
       position: fixed; bottom: 22px; right: 22px; z-index: 90;
-      padding: 9px 15px; border-radius: 8px;
-      background: #10141C; border: 1px solid var(--gold);
+      padding: 10px 16px; border-radius: 999px;
+      background: #14171F; border: 1px solid var(--gold);
       color: var(--gold); font-family: var(--mono); font-size: 12px; font-weight: 600;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
       opacity: 0; transform: translateY(8px); pointer-events: none;
       transition: all 0.18s ease;
     }
     .toast.show { opacity: 1; transform: translateY(0); }
 
     @media (max-width: 980px) {
-      .stage-body { grid-template-columns: 1fr; }
-      .pillars-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .b-card, .b-card.wide { grid-column: span 6; }
+      .hero-top, .stage-body, .paper-intro, .access-layout, .split-feature { grid-template-columns: 1fr; }
+      .ledger-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 720px) {
-      .nav-links, .host-pill { display: none; }
-      .hero { padding: 48px 0 44px; }
-      .pillars-strip, .ep-grid, .faq-grid { grid-template-columns: 1fr; }
-      .b-card, .b-card.wide { grid-column: span 12; }
-      section.band { padding: 56px 0; }
+      .nav-links, .host-tag { display: none; }
+      .ledger-grid { grid-template-columns: 1fr; }
+      .hero-band { padding: 48px 0 56px; }
+      .paper-band, .dark-band, .faq-band { padding: 60px 0; }
     }
     @media (prefers-reduced-motion: reduce) {
       .reveal { opacity: 1; transform: none; transition: none; }
-      .hero-eyebrow, .hero h1, .hero-sub, .hero-actions, .hero-author, .stage-wrap { animation: none; }
     }
   </style>
 </head>
 <body>
-  <div class="ambient-bg" aria-hidden="true"></div>
-
   <header class="topbar">
     <div class="wrap nav">
       <a class="brand" href="/">
         <img src="{{.LogoDarkURL}}" alt="{{.BrandName}}" />
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#features">Platform</a>
+        <a href="#features">Capabilities</a>
         <a href="#access">Mail Setup</a>
-        <a href="#faq">FAQ</a>
+        <a href="#faq">Questions</a>
         <a href="#about">iDevelop Pro</a>
       </nav>
       <div class="nav-right">
-        <span class="host-pill" title="Active server hostname">
-          <span class="dot" aria-hidden="true"></span>
-          <span>{{.Hostname}}</span>
-        </span>
+        <span class="host-tag">{{.Hostname}}</span>
         <a class="btn btn-primary" href="{{.WebmailURL}}">{{.CTALabel}}</a>
       </div>
     </div>
   </header>
 
   <main>
-    <section class="hero">
+    <!-- DARK HERO + CLEAN PRODUCT STAGE -->
+    <section class="hero-band">
       <div class="wrap">
-        <div class="hero-eyebrow">
-          <span class="dot" aria-hidden="true"></span>
-          <span>{{.Badge}}</span>
-        </div>
-
-        <h1>{{.Headline}}</h1>
-
-        <p class="hero-sub">
-          {{.Subheadline}} Engineered for clean speed, flexible mail routing, websites, seamless transfers, and instant recovery—in one unified workspace.
-        </p>
-
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="{{.WebmailURL}}">{{.CTALabel}} &rarr;</a>
-          <a class="btn btn-secondary" href="#features">Explore the Platform</a>
-        </div>
-
-        <p class="hero-author">
-          Designed &amp; built by <strong>Rahul Manek</strong> at <a href="https://idevelop.pro" target="_blank" rel="noopener">iDevelop Pro</a>
-        </p>
-
-        <!-- Interactive ManekPanel Product Preview -->
-        <div class="stage-wrap">
-          <div class="stage-shell">
-            <div class="stage-chrome">
-              <div class="win-dots" aria-hidden="true"><i></i><i></i><i></i></div>
-              <div class="stage-tabs" role="tablist" aria-label="Product showcase views">
-                <button type="button" class="stage-tab active" data-stage="delivery">Mail Control</button>
-                <button type="button" class="stage-tab" data-stage="routing">Smart Routing</button>
-                <button type="button" class="stage-tab" data-stage="hosting">Sites &amp; DNS</button>
-                <button type="button" class="stage-tab" data-stage="recovery">Instant Recovery</button>
-              </div>
-              <span class="stage-node">{{.Hostname}}</span>
-            </div>
-
-            <div class="stage-body" id="stage-body">
-              <div class="stage-copy">
-                <div class="stage-kicker" id="stage-kicker">Mail Delivery &amp; Policies</div>
-                <h2 id="stage-title">Complete visibility on every email—zero silent drops.</h2>
-                <p id="stage-desc">Track every accepted, relayed, quarantined, or policy-rejected email in real time with ordered rules and transparent diagnostics.</p>
-                <ul class="stage-points" id="stage-points"></ul>
-              </div>
-              <div class="stage-visual" id="stage-visual"></div>
-            </div>
+        <div class="hero-top">
+          <div>
+            <span class="hero-tag">{{.Badge}}</span>
+            <h1>{{.Headline}}</h1>
           </div>
 
-          <div class="pillars-strip">
-            <div class="pillar-box">
-              <div class="pillar-val">Zero Drops</div>
-              <div class="pillar-lbl">Every mail event records clear accept, hold, bounce, or relay status.</div>
+          <div class="hero-aside">
+            <p class="hero-sub">
+              {{.Subheadline}} Built to keep mail delivery predictable, websites fast, DNS accurate, and server recovery effortless.
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="{{.WebmailURL}}">{{.CTALabel}} &rarr;</a>
+              <a class="btn btn-dark-ghost" href="#features">See What's Inside</a>
             </div>
-            <div class="pillar-box">
-              <div class="pillar-val">Per-Inbox Route</div>
-              <div class="pillar-lbl">Mix direct sending and transactional relays independently on one domain.</div>
+            <p class="hero-maker">
+              Designed &amp; built by <strong>Rahul Manek</strong> at <a href="https://idevelop.pro" target="_blank" rel="noopener">iDevelop Pro</a>
+            </p>
+          </div>
+        </div>
+
+        <div class="stage-frame">
+          <div class="stage-bar">
+            <div class="stage-tabs" role="tablist" aria-label="Platform preview">
+              <button type="button" class="stage-tab active" data-stage="delivery">Mail Control</button>
+              <button type="button" class="stage-tab" data-stage="routing">Smart Routing</button>
+              <button type="button" class="stage-tab" data-stage="hosting">Sites &amp; DNS</button>
+              <button type="button" class="stage-tab" data-stage="recovery">Instant Recovery</button>
             </div>
-            <div class="pillar-box">
-              <div class="pillar-val">Zero-Lag Safe</div>
-              <div class="pillar-lbl">Backups and server tasks stay capped so live websites stay fast.</div>
+            <span class="stage-host">{{.Hostname}}</span>
+          </div>
+
+          <div class="stage-body" id="stage-body">
+            <div class="stage-copy">
+              <div class="stage-kicker" id="stage-kicker">Mail Delivery &amp; Policies</div>
+              <h2 id="stage-title">Complete visibility on every email—zero silent drops.</h2>
+              <p id="stage-desc">Track every accepted, relayed, quarantined, or policy-rejected email in real time with ordered rules and transparent diagnostics.</p>
+              <ul class="stage-points" id="stage-points"></ul>
             </div>
-            <div class="pillar-box">
-              <div class="pillar-val">1-Click Move</div>
-              <div class="pillar-lbl">Migrate mailboxes, passwords, contacts &amp; websites cleanly anywhere.</div>
-            </div>
+            <div class="stage-visual" id="stage-visual"></div>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="band" id="features">
+    <!-- WARM PAPER CHAPTER: CAPABILITIES IN ARCHITECTURAL HAIRLINE GRID -->
+    <section class="paper-band" id="features">
       <div class="wrap">
-        <div class="sec-head reveal">
-          <span class="sec-tag">Built Different</span>
-          <h2>Everything a modern mail and hosting server needs—nothing bloated.</h2>
-          <p>Thoughtful defaults, clean interfaces, and reliable automation designed to stay fast under real production workloads.</p>
+        <div class="paper-intro reveal">
+          <div>
+            <div class="paper-kicker">Platform Craft</div>
+            <h2>Everything essential, engineered with <em>restraint.</em></h2>
+          </div>
+          <p>
+            Most control panels force you to stitch separate tools together or pay a massive memory tax. {{.BrandName}} brings mail, web hosting, DNS clarity, and recovery under one fast, predictable roof.
+          </p>
         </div>
 
-        <div class="bento">
-          <article class="b-card wide reveal">
-            <div class="b-ico" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/></svg>
-            </div>
-            <h3>Per-Mailbox Outbound Routing &amp; Modern Webmail</h3>
-            <p>Send directly from your server or assign different transactional relays per individual mailbox on the exact same domain. Users enjoy responsive webmail, contacts, calendars, and one-click admin inbox inspection.</p>
+        <div class="ledger-grid reveal">
+          <article class="l-cell">
+            <div class="l-num">01 / MAILBOXES</div>
+            <h3>Per-Mailbox Outbound Control</h3>
+            <p>Send directly from your server or route specific inboxes through transactional relays—independently on the same domain.</p>
           </article>
 
-          <article class="b-card wide reveal">
-            <div class="b-ico" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-            </div>
-            <h3>Visual Filter Policies &amp; Live Delivery Ledger</h3>
-            <p>Build ordered inbound and outbound rules with neutral bounce messages, quarantine review, and real-time delivery tracking—separating your custom policies cleanly from spam scoring.</p>
+          <article class="l-cell">
+            <div class="l-num">02 / POLICY</div>
+            <h3>Clear Filters &amp; Delivery Ledger</h3>
+            <p>Build ordered inbound and outbound rules with neutral bounce messages, quarantine review, and real-time message tracking.</p>
           </article>
 
-          <article class="b-card reveal">
-            <div class="b-ico" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            </div>
-            <h3>Automated DNS &amp; Delivery Health</h3>
-            <p>One-click DNS templates, automated live checks when domains or routes change, and clear separation between critical mail records and optional helpers.</p>
+          <article class="l-cell">
+            <div class="l-num">03 / DNS HEALTH</div>
+            <h3>Automatic DNS Verification</h3>
+            <p>Live verification triggers automatically on domain creation and routing edits so missing MX, SPF, or DKIM records surface immediately.</p>
           </article>
 
-          <article class="b-card reveal">
-            <div class="b-ico" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            </div>
+          <article class="l-cell">
+            <div class="l-num">04 / HOSTING</div>
             <h3>Websites, Multi-PHP &amp; SSL</h3>
-            <p>Deploy static sites, app proxies, or selectable PHP versions with auto-renewing SSL certificates, databases, browser file management, and jailed SFTP access.</p>
+            <p>Deploy static sites, application proxies, or selectable PHP versions with auto-renewing HTTPS certificates and isolated SFTP.</p>
           </article>
 
-          <article class="b-card reveal">
-            <div class="b-ico" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            </div>
-            <h3>Live-Safe Backups &amp; Portable Archives</h3>
-            <p>Scheduled snapshots run safely in the background without lagging live websites. Restore an entire server or a single domain in one click, or export an encrypted portable backup anytime.</p>
+          <article class="l-cell">
+            <div class="l-num">05 / TRANSFERS</div>
+            <h3>Smooth Account Onboarding</h3>
+            <p>Bring over existing domains, mailboxes, contacts, and HTML signatures with zero password resets for your end users.</p>
           </article>
+
+          <article class="l-cell">
+            <div class="l-num">06 / RECOVERY</div>
+            <h3>Live-Safe Backups &amp; Archives</h3>
+            <p>Throttled snapshots protect active websites without lag—restore a single domain or export an encrypted portable archive anytime.</p>
+          </article>
+        </div>
+
+        <div class="split-feature reveal">
+          <div class="sf-card">
+            <h3>Zero Silent Mail Drops</h3>
+            <p>Every incoming and outgoing transaction records an explicit verdict, separating your custom policy rejections cleanly from spam scoring so diagnostics never mislead you.</p>
+          </div>
+          <div class="sf-card light">
+            <h3>Instant Webmail, No Juggling</h3>
+            <p>Open any active inbox with single-click administrative access or share your clean browser portal—with calendar, contacts, and client auto-discovery built right in.</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="band" id="access">
+    <!-- DARK CHAPTER: PRACTICAL MAIL SETUP -->
+    <section class="dark-band" id="access">
       <div class="wrap">
-        <div class="sec-head reveal">
-          <span class="sec-tag">Mail Client Access</span>
-          <h2>Connect Outlook, Apple Mail, Thunderbird, or your browser.</h2>
-          <p>Choose a protocol below to copy the server details for <strong>{{.Hostname}}</strong>.</p>
-        </div>
-
-        <div class="setup-box reveal">
-          <div class="proto-tabs" role="tablist">
-            <button type="button" class="proto-tab active" data-proto="imap">IMAP / SMTP</button>
-            <button type="button" class="proto-tab" data-proto="jmap">Webmail &amp; JMAP</button>
-            <button type="button" class="proto-tab" data-proto="dav">Calendars &amp; Contacts</button>
-            <button type="button" class="proto-tab" data-proto="auto">Auto-Discovery</button>
+        <div class="access-layout reveal">
+          <div class="access-copy">
+            <span class="sec-tag">Mail Client Access</span>
+            <h2>Ready for Outlook, Apple Mail &amp; Thunderbird.</h2>
+            <p>Pick your preferred protocol to copy server settings for <strong>{{.Hostname}}</strong>.</p>
+            <div class="proto-tabs" role="tablist">
+              <button type="button" class="proto-tab active" data-proto="imap">IMAP / SMTP</button>
+              <button type="button" class="proto-tab" data-proto="jmap">Webmail &amp; JMAP</button>
+              <button type="button" class="proto-tab" data-proto="dav">Calendars &amp; Contacts</button>
+              <button type="button" class="proto-tab" data-proto="auto">Auto-Discovery</button>
+            </div>
           </div>
           <div class="ep-grid" id="proto-grid"></div>
         </div>
       </div>
     </section>
 
-    <section class="band" id="faq">
+    <!-- WARM PAPER CHAPTER: CLEAN EDITORIAL FAQ -->
+    <section class="faq-band" id="faq">
       <div class="wrap">
-        <div class="sec-head reveal">
-          <span class="sec-tag">Questions</span>
-          <h2>Clear answers on routing, migrations, DNS, and recovery.</h2>
+        <div class="faq-head reveal">
+          <div class="paper-kicker">Common Questions</div>
+          <h2>Straightforward answers, no guesswork.</h2>
         </div>
 
-        <div class="faq-grid reveal" id="faq-grid">
+        <div class="faq-list reveal" id="faq-grid">
           <div class="faq-item open">
             <button type="button" class="faq-q">
-              <span>Can different mailboxes on the same domain use different relays?</span>
+              <span>Can different email accounts on one domain send through different relays?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a">Yes. Route one inbox directly from your server and another through an external SMTP relay independently, with aligned DNS records generated automatically.</div>
+            <div class="faq-a">Yes. Route one mailbox directly from the server and another via a transactional SMTP relay independently, with aligned DNS records generated automatically.</div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-q">
-              <span>Do migrated email users have to reset their passwords?</span>
+              <span>Do migrated users need to reset their email passwords?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a">No. Existing mailbox passwords, mail folders, contacts, and HTML signatures transfer smoothly so users keep signing in without interruption.</div>
+            <div class="faq-a">No. Existing mailbox passwords, mail folders, contacts, and HTML signatures carry over cleanly so people keep signing in right away.</div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-q">
-              <span>Do backups slow down active websites or mail delivery?</span>
+              <span>Do backups slow down live websites or email delivery?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a">No. Backups are resource-throttled cleanly in the background so live websites, databases, and email stay fast throughout snapshots and exports.</div>
+            <div class="faq-a">No. Backups are carefully resource-throttled so live sites, databases, and mail stay responsive while snapshots and exports run.</div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-q">
-              <span>What can I restore from backups or portable archives?</span>
+              <span>What can be restored from a backup or portable archive?</span>
               <span class="faq-plus">+</span>
             </button>
             <div class="faq-a">Restore an entire server, only mail, only databases, or a single website domain in one click—even onto a fresh server.</div>
@@ -712,36 +700,35 @@
       </div>
     </section>
 
-    <section class="band" id="about" style="border-bottom:0;">
+    <!-- MAKER SIGNATURE & FOOTER -->
+    <section class="maker-band" id="about">
       <div class="wrap">
-        <div class="author-card reveal">
-          <div class="author-copy">
-            <span class="sec-tag" style="margin-bottom:6px;">Maker &amp; Studio</span>
-            <h2>Crafted by Rahul Manek · iDevelop Pro</h2>
+        <div class="maker-row reveal">
+          <div class="maker-copy">
+            <span class="sec-tag" style="margin-bottom:8px;">Creator &amp; Studio</span>
+            <h2>Crafted by <em>Rahul Manek</em> at iDevelop Pro</h2>
             <p>
-              <strong>{{.BrandName}}</strong> is built and maintained by <strong>Rahul Manek</strong> under <strong>iDevelop Pro</strong> (<code>idevelop.pro</code>)—dedicated to fast, practical server automation and developer tools without unnecessary bloat.
+              <strong>{{.BrandName}}</strong> is built and maintained by <strong>Rahul Manek</strong> under <strong>iDevelop Pro</strong> (<code>idevelop.pro</code>)—independent software focused on speed, clean interfaces, and dependable server operations.
             </p>
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:10px;">
-            <a class="btn btn-secondary" href="https://idevelop.pro" target="_blank" rel="noopener">idevelop.pro &rarr;</a>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;">
+            <a class="btn btn-dark-ghost" href="https://idevelop.pro" target="_blank" rel="noopener">Visit idevelop.pro &rarr;</a>
             <a class="btn btn-primary" href="{{.WebmailURL}}">{{.CTALabel}}</a>
           </div>
         </div>
+
+        <footer class="foot-bar">
+          <span>{{.BrandName}} &middot; <a href="https://idevelop.pro" target="_blank" rel="noopener" style="color:var(--ink-text);text-decoration:none;">Rahul Manek &middot; iDevelop Pro</a> &middot; <code>{{.Hostname}}</code></span>
+          <span class="foot-links">
+            <a href="{{.WebmailURL}}">{{.CTALabel}}</a>
+            <a href="/.well-known/autoconfig/mail/config-v1.1.xml">Autoconfig</a>
+            <a href="/.well-known/mta-sts.txt">MTA-STS</a>
+            <a href="https://idevelop.pro" target="_blank" rel="noopener">idevelop.pro</a>
+          </span>
+        </footer>
       </div>
     </section>
   </main>
-
-  <footer class="site-footer">
-    <div class="wrap foot-inner">
-      <span>{{.BrandName}} &middot; Built by <a href="https://idevelop.pro" target="_blank" rel="noopener" style="color:var(--text);text-decoration:none;">Rahul Manek (iDevelop Pro)</a> &middot; Node <code>{{.Hostname}}</code></span>
-      <span class="foot-links">
-        <a href="{{.WebmailURL}}">{{.CTALabel}}</a>
-        <a href="/.well-known/autoconfig/mail/config-v1.1.xml">Autoconfig</a>
-        <a href="/.well-known/mta-sts.txt">MTA-STS</a>
-        <a href="https://idevelop.pro" target="_blank" rel="noopener">idevelop.pro</a>
-      </span>
-    </div>
-  </footer>
 
   <div class="toast" id="portal-toast" role="status" aria-live="polite"></div>
 

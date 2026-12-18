@@ -305,9 +305,9 @@ func TestPublicLandingInteractivePortalAndAssets(t *testing.T) {
 			t.Fatalf("GET / missing expected interactive/SEO marker %q", want)
 		}
 	}
-	for _, secretTerm := range []string{"/manekpanel", "Stalwart", "Restic", "hardlink", "cgroup", "$6$"} {
+	for _, secretTerm := range []string{"/manekpanel", "Stalwart", "Restic", "hardlink", "cgroup", "$6$", "host-pill", "breathe"} {
 		if strings.Contains(body, secretTerm) {
-			t.Fatalf("GET / must not disclose internal implementation/private term %q", secretTerm)
+			t.Fatalf("GET / must not disclose internal implementation/cliche term %q", secretTerm)
 		}
 	}
 	if !strings.Contains(rec.Header().Get("X-Robots-Tag"), "index, follow") {
