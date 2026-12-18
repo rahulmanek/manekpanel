@@ -291,10 +291,13 @@ func TestPublicLandingInteractivePortalAndAssets(t *testing.T) {
 		`property="og:title"`,
 		`application/ld+json`,
 		`FAQPage`,
-		`id="hero-canvas"`,
-		`id="reactor"`,
-		`id="arsenal"`,
+		`Rahul Manek`,
+		`iDevelop Pro`,
+		`https://idevelop.pro`,
+		`id="features"`,
+		`id="access"`,
 		`id="faq"`,
+		`id="about"`,
 		`/assets/portal.js?v=`,
 	} {
 		if !strings.Contains(body, want) {
@@ -318,7 +321,7 @@ func TestPublicLandingInteractivePortalAndAssets(t *testing.T) {
 		t.Fatalf("GET /assets/portal.js unexpected Content-Type %q", ct)
 	}
 	jsBody := jsRec.Body.String()
-	if !strings.Contains(jsBody, "hero-canvas") || !strings.Contains(jsBody, "sim-nodes") {
+	if !strings.Contains(jsBody, "proto-grid") || !strings.Contains(jsBody, "faq-grid") {
 		t.Fatalf("GET /assets/portal.js missing interactive modules")
 	}
 	if strings.Contains(jsBody, "/manekpanel") {

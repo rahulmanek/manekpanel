@@ -3,35 +3,55 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{{.BrandName}} — JMAP Mail Server, DNS Automation &amp; Linux Hosting Panel</title>
-  <meta name="description" content="{{.Subheadline}} Self-hosted JMAP webmail, Stalwart SMTP/IMAP, automated 2048-bit DKIM/SPF/DMARC DNS sync, Nginx &amp; multi-PHP hosting, cPanel migration, and Restic + .mpbak backups powered by Go." />
-  <meta name="keywords" content="{{.BrandName}}, JMAP mail server, self-hosted email server, Linux hosting control panel, Stalwart webmail, DKIM SPF DMARC automation, cPanel Maildir migration, Nginx PHP-FPM panel, Restic backup restore, portable server backup" />
+  <title>{{.BrandName}} by iDevelop Pro (Rahul Manek) — Mail Server &amp; Linux Hosting Panel</title>
+  <meta name="description" content="{{.Subheadline}} Built in Go and Stalwart JMAP by Rahul Manek at iDevelop Pro for fast webmail, automated DNS and DKIM, Nginx multi-PHP hosting, cPanel migration, and Restic + .mpbak backups." />
+  <meta name="keywords" content="{{.BrandName}}, Rahul Manek, iDevelop Pro, idevelop.pro, JMAP mail server, Linux hosting control panel, Stalwart webmail, DKIM SPF DMARC, cPanel Maildir migration, Nginx PHP-FPM panel, Restic .mpbak backup" />
+  <meta name="author" content="Rahul Manek — iDevelop Pro" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <link rel="canonical" href="{{.BaseURL}}/" />
+  <link rel="author" href="https://idevelop.pro" />
   <link rel="icon" type="image/svg+xml" href="{{.FaviconURL}}" />
-  <meta name="theme-color" content="#050608" />
+  <meta name="theme-color" content="#08090C" />
 
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="{{.BrandName}}" />
+  <meta property="og:site_name" content="{{.BrandName}} · iDevelop Pro" />
   <meta property="og:title" content="{{.BrandName}} — {{.Headline}}" />
-  <meta property="og:description" content="{{.Subheadline}} Self-hosted mail, hosting, migrations, and instant disaster recovery on Linux VPS." />
+  <meta property="og:description" content="{{.Subheadline}} Created by Rahul Manek (iDevelop Pro)." />
   <meta property="og:url" content="{{.BaseURL}}/" />
 
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="{{.BrandName}} — {{.Headline}}" />
-  <meta name="twitter:description" content="{{.Subheadline}}" />
+  <meta name="twitter:description" content="{{.Subheadline}} Created by Rahul Manek at iDevelop Pro." />
 
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@graph": [
       {
+        "@type": "Person",
+        "@id": "https://idevelop.pro/#rahul-manek",
+        "name": "Rahul Manek",
+        "url": "https://idevelop.pro",
+        "jobTitle": "Systems & Full-Stack Software Developer",
+        "worksFor": { "@id": "https://idevelop.pro/#organization" }
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://idevelop.pro/#organization",
+        "name": "iDevelop Pro",
+        "url": "https://idevelop.pro",
+        "founder": { "@id": "https://idevelop.pro/#rahul-manek" }
+      },
+      {
         "@type": "SoftwareApplication",
         "name": "{{.BrandName}}",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Linux (Ubuntu, Debian)",
         "url": "{{.BaseURL}}/",
-        "description": "Self-hosted JMAP email server, DNS & DKIM automation, Nginx multi-PHP web hosting, 1-click cPanel mail migration, and cgroup-safe Restic + .mpbak backup panel written in Go."
+        "author": { "@id": "https://idevelop.pro/#rahul-manek" },
+        "creator": { "@id": "https://idevelop.pro/#rahul-manek" },
+        "publisher": { "@id": "https://idevelop.pro/#organization" },
+        "description": "Self-hosted JMAP email server, DNS & DKIM automation, Nginx multi-PHP web hosting, direct cPanel SSH mail migration, and cgroup-capped Restic + .mpbak backup panel built in Go by Rahul Manek (iDevelop Pro)."
       },
       {
         "@type": "FAQPage",
@@ -41,7 +61,7 @@
             "name": "Can different mailboxes on the same domain send through different SMTP relays?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Each domain or individual mailbox can route outbound email via direct port 25, Brevo, SES, Postmark, or any custom SMTP relay with explicit SPF/DKIM DNS guidance."
+              "text": "Yes. Each domain or individual mailbox can route outbound email via direct port 25, Brevo, Amazon SES, Postmark, or any custom SMTP relay with clear SPF and DKIM DNS records."
             }
           },
           {
@@ -49,15 +69,23 @@
             "name": "How does cPanel mail migration avoid password resets?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Mail accounts migrate directly over SSH preserving existing Linux $6$ SHA-512 password hashes, Maildir folders, Roundcube contacts, and HTML signatures."
+              "text": "Mail accounts migrate over SSH preserving existing Linux $6$ SHA-512 password hashes, Maildir folders, Roundcube contacts, and HTML signatures."
             }
           },
           {
             "@type": "Question",
-            "name": "How much RAM does the server stack require compared to Docker mail setups?",
+            "name": "Who built ManekPanel?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Because the API, host agent, and SFTP run as compiled Go binaries alongside Stalwart and Nginx, idle usage sits near 380 MB and runs comfortably even on a 1.5 GB VPS."
+              "text": "ManekPanel is designed and built by Rahul Manek under iDevelop Pro (https://idevelop.pro) as a lightweight Go, React, Stalwart Mail, and Nginx server control panel."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How much RAM does the stack use compared to Docker mail setups?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Because the API, host agent, and SFTP daemon run as compiled Go binaries alongside Stalwart and Nginx, idle usage sits around 380 MB and runs comfortably on modest Linux VPS servers."
             }
           },
           {
@@ -65,7 +93,7 @@
             "name": "What makes backups and .mpbak exports safe on busy live servers?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Restic runs inside strict Linux cgroup CPU and memory caps, freezes mail in under 5 seconds via hardlinks, and exports encrypted AES-256-GCM .mpbak files for one-file disaster recovery."
+              "text": "Restic runs inside Linux cgroup CPU and memory caps, takes instant hardlink mail snapshots in under 5 seconds, and exports encrypted AES-256-GCM .mpbak files for portable recovery."
             }
           }
         ]
@@ -76,24 +104,18 @@
 
   <style>
     :root {
-      --bg: #050608;
-      --bg-elevated: #0A0D13;
-      --surface: #0E121B;
-      --surface-2: #141A26;
-      --border: rgba(255, 255, 255, 0.085);
-      --border-bright: rgba(250, 201, 33, 0.36);
-      --text: #F5F7FA;
-      --muted: #8E98AD;
+      --bg: #08090C;
+      --surface: #0F1218;
+      --surface-2: #151922;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-hover: rgba(250, 201, 33, 0.34);
+      --text: #F4F6FA;
+      --muted: #949EB2;
       --gold: #FAC921;
-      --gold-hot: #FFE066;
-      --gold-dim: rgba(250, 201, 33, 0.14);
-      --cyan: #38BDF8;
-      --cyan-dim: rgba(56, 189, 248, 0.14);
+      --gold-dim: rgba(250, 201, 33, 0.12);
       --emerald: #22C55E;
-      --emerald-dim: rgba(34, 197, 94, 0.14);
-      --rose: #FB7185;
-      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -101,583 +123,296 @@
     body {
       min-height: 100vh;
       background: var(--bg);
+      background-image:
+        radial-gradient(62% 38% at 50% -4%, rgba(250, 201, 33, 0.11) 0%, rgba(250, 201, 33, 0.02) 46%, transparent 72%),
+        linear-gradient(to right, rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+      background-size: 100% 100%, 56px 56px, 56px 56px;
       color: var(--text);
-      font-family: var(--font-sans);
+      font-family: var(--sans);
+      line-height: 1.6;
       -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
-      line-height: 1.55;
+      display: flex; flex-direction: column;
     }
 
-    /* Top scroll progress bar */
-    .scroll-bar {
-      position: fixed;
-      top: 0; left: 0;
-      width: 0%; height: 2px;
-      background: linear-gradient(90deg, var(--cyan), var(--gold), var(--gold-hot));
-      box-shadow: 0 0 12px var(--gold);
-      z-index: 100;
-      transition: width 0.08s linear;
-    }
+    .wrap { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 
-    .wrap { width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 2; }
-
-    /* Sticky HUD header */
-    header.hud-nav {
-      position: sticky; top: 0; z-index: 50;
-      backdrop-filter: blur(18px) saturate(140%);
-      -webkit-backdrop-filter: blur(18px) saturate(140%);
-      background: rgba(5, 6, 8, 0.78);
+    /* Top navigation */
+    header.topbar {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: rgba(8, 9, 12, 0.84);
       border-bottom: 1px solid var(--border);
     }
-    .nav-inner {
+    .nav {
       display: flex; align-items: center; justify-content: space-between;
-      height: 70px; gap: 18px;
+      height: 66px; gap: 18px;
     }
     .brand {
-      display: inline-flex; align-items: center; gap: 12px;
+      display: inline-flex; align-items: center; gap: 11px;
       text-decoration: none; color: var(--text);
-      font-weight: 800; font-size: 16px; letter-spacing: -0.02em;
+      font-weight: 800; font-size: 15.5px; letter-spacing: -0.02em;
     }
-    .brand img { height: 28px; width: auto; max-width: 168px; object-fit: contain; }
-    .brand-tag {
-      font-family: var(--font-mono); font-size: 10px; font-weight: 700;
-      text-transform: uppercase; letter-spacing: 0.14em;
-      color: var(--gold); background: var(--gold-dim);
-      border: 1px solid rgba(250, 201, 33, 0.3);
-      padding: 2px 7px; border-radius: 4px;
-    }
+    .brand img { height: 26px; width: auto; max-width: 156px; object-fit: contain; }
     .nav-links { display: flex; align-items: center; gap: 26px; }
     .nav-links a {
-      color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600;
-      letter-spacing: 0.01em; transition: color 0.15s;
+      color: var(--muted); text-decoration: none;
+      font-size: 13.5px; font-weight: 500; transition: color 0.15s;
     }
-    .nav-links a:hover { color: var(--gold); }
+    .nav-links a:hover { color: var(--text); }
     .nav-right { display: flex; align-items: center; gap: 12px; }
-    .node-pill {
-      display: inline-flex; align-items: center; gap: 8px;
+    .host-pill {
+      display: inline-flex; align-items: center; gap: 7px;
       padding: 6px 12px; border-radius: 999px;
-      background: rgba(14, 18, 27, 0.9);
-      border: 1px solid var(--border);
-      font-family: var(--font-mono); font-size: 11.5px; color: var(--muted);
+      background: var(--surface); border: 1px solid var(--border);
+      font-family: var(--mono); font-size: 12px; color: var(--muted);
     }
-    .pulse-dot {
+    .dot {
       width: 7px; height: 7px; border-radius: 50%;
-      background: var(--emerald);
-      box-shadow: 0 0 10px var(--emerald);
-      animation: pulseRing 2s ease-in-out infinite;
-    }
-    @keyframes pulseRing {
-      0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(1.35); opacity: 0.6; }
+      background: var(--emerald); box-shadow: 0 0 8px var(--emerald);
     }
 
-    /* Buttons with tactical corner bevel */
     .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 9px;
-      padding: 11px 20px; border-radius: 10px;
-      font-size: 13.5px; font-weight: 700; text-decoration: none; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 18px; border-radius: 9px;
+      font-size: 13.5px; font-weight: 600; text-decoration: none; cursor: pointer;
       border: 1px solid transparent;
-      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s, border-color 0.2s, background 0.2s;
-      position: relative; overflow: hidden; white-space: nowrap;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      white-space: nowrap;
     }
     .btn-primary {
-      background: linear-gradient(135deg, #FAC921 0%, #F59E0B 100%);
-      color: #07080B;
-      box-shadow: 0 0 28px rgba(250, 201, 33, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      background: var(--gold); color: #090A0D;
+      box-shadow: 0 6px 22px rgba(250, 201, 33, 0.22);
     }
-    .btn-primary::after {
-      content: ""; position: absolute; top: -50%; left: -75%;
-      width: 45%; height: 200%;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent);
-      transform: skewX(-22deg);
-      transition: left 0.6s ease;
+    .btn-primary:hover {
+      background: #ffd43b; transform: translateY(-1px);
+      box-shadow: 0 10px 28px rgba(250, 201, 33, 0.34);
     }
-    .btn-primary:hover::after { left: 135%; }
-    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 34px rgba(250, 201, 33, 0.42); }
-    .btn-ghost {
-      background: rgba(255, 255, 255, 0.03);
-      border-color: var(--border);
-      color: var(--text);
+    .btn-secondary {
+      background: var(--surface); color: var(--text); border-color: var(--border);
     }
-    .btn-ghost:hover { border-color: var(--gold); color: var(--gold); transform: translateY(-2px); }
+    .btn-secondary:hover { border-color: rgba(255, 255, 255, 0.24); background: var(--surface-2); }
 
-    /* HERO SECTION with Full 3D Canvas Arena */
+    main { flex: 1; }
+
+    /* Hero */
     .hero {
-      position: relative;
-      min-height: calc(100vh - 70px);
-      display: flex; align-items: center;
-      padding: 54px 0 68px;
-      overflow: hidden;
+      padding: 76px 0 64px;
       border-bottom: 1px solid var(--border);
-    }
-    #hero-canvas {
-      position: absolute; inset: 0;
-      width: 100%; height: 100%;
-      display: block; z-index: 0;
-      pointer-events: none;
-    }
-    .hero-vignette {
-      position: absolute; inset: 0; z-index: 1; pointer-events: none;
-      background:
-        radial-gradient(62% 58% at 72% 46%, rgba(250, 201, 33, 0.06) 0%, transparent 72%),
-        radial-gradient(50% 44% at 15% 20%, rgba(56, 189, 248, 0.06) 0%, transparent 70%),
-        linear-gradient(180deg, rgba(5,6,8,0.12) 0%, rgba(5,6,8,0.45) 75%, #050608 100%);
     }
     .hero-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.85fr);
-      gap: 42px;
+      grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.85fr);
+      gap: 44px;
       align-items: center;
     }
-
-    .hud-kicker {
-      display: inline-flex; align-items: center; gap: 10px;
-      padding: 6px 14px; border-radius: 999px;
-      background: rgba(14, 18, 27, 0.85);
-      border: 1px solid rgba(250, 201, 33, 0.34);
-      font-family: var(--font-mono); font-size: 11px; font-weight: 700;
-      letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold);
-      margin-bottom: 22px;
-      box-shadow: 0 0 24px rgba(250, 201, 33, 0.12);
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 5px 12px; border-radius: 999px;
+      background: var(--gold-dim); border: 1px solid rgba(250, 201, 33, 0.28);
+      font-family: var(--mono); font-size: 11px; font-weight: 700;
+      letter-spacing: 0.09em; text-transform: uppercase; color: var(--gold);
+      margin-bottom: 20px;
     }
     .hero h1 {
-      font-size: clamp(2.85rem, 6.2vw, 5.45rem);
-      font-weight: 900;
-      line-height: 0.96;
-      letter-spacing: -0.045em;
-      margin-bottom: 22px;
-    }
-    .hero h1 .line-bright {
-      display: block;
-      background: linear-gradient(180deg, #FFFFFF 0%, #CBD5E1 100%);
-      -webkit-background-clip: text; background-clip: text; color: transparent;
-    }
-    .hero h1 .line-gold {
-      display: block;
-      background: linear-gradient(95deg, #FAC921 0%, #FFE57F 48%, #38BDF8 100%);
-      background-size: 180% auto;
-      -webkit-background-clip: text; background-clip: text; color: transparent;
-      animation: goldSweep 7s ease-in-out infinite;
-    }
-    @keyframes goldSweep {
-      0%, 100% { background-position: 0% 50%; }
-      50% { background-position: 100% 50%; }
-    }
-    .hero-sub {
-      font-size: clamp(1rem, 1.4vw, 1.18rem);
-      color: var(--muted);
-      max-width: 600px;
-      margin-bottom: 30px;
-      line-height: 1.68;
-    }
-    .hero-sub strong { color: var(--text); font-weight: 600; }
-
-    .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-bottom: 34px; }
-
-    /* Mode selector pills inside hero */
-    .mode-switch {
-      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      font-size: clamp(2.5rem, 5.2vw, 4.15rem);
+      font-weight: 800; line-height: 1.04; letter-spacing: -0.035em;
+      color: var(--text);
       margin-bottom: 18px;
     }
-    .mode-label {
-      font-family: var(--font-mono); font-size: 11px; text-transform: uppercase;
-      letter-spacing: 0.12em; color: var(--muted); margin-right: 4px;
+    .hero-sub {
+      font-size: clamp(1rem, 1.35vw, 1.15rem);
+      color: var(--muted); max-width: 590px; margin-bottom: 28px;
+      line-height: 1.65;
     }
-    .mode-btn {
-      font-family: var(--font-mono); font-size: 11.5px; font-weight: 700;
-      padding: 6px 12px; border-radius: 7px; cursor: pointer;
-      background: rgba(14, 18, 27, 0.85);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      transition: all 0.16s ease;
+    .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 26px; }
+    .hero-credit {
+      font-size: 13px; color: var(--muted);
     }
-    .mode-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.22); }
-    .mode-btn.active {
-      background: var(--gold-dim);
-      border-color: var(--gold);
-      color: var(--gold);
-      box-shadow: 0 0 18px rgba(250, 201, 33, 0.18);
-    }
+    .hero-credit a { color: var(--text); text-decoration: none; border-bottom: 1px solid rgba(255,255,255,0.22); }
+    .hero-credit a:hover { color: var(--gold); border-color: var(--gold); }
 
-    /* 3D Holographic Hero Telemetry Stage (right column) */
-    .holo-stage {
-      perspective: 1100px;
+    /* Practical Node Card */
+    .node-card {
+      background: linear-gradient(180deg, rgba(21, 25, 34, 0.92) 0%, rgba(15, 18, 24, 0.96) 100%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
     }
-    .holo-deck {
-      position: relative;
-      background: linear-gradient(155deg, rgba(20, 26, 38, 0.88) 0%, rgba(10, 13, 19, 0.94) 100%);
-      border: 1px solid rgba(250, 201, 33, 0.25);
-      border-radius: 18px;
-      padding: 22px;
-      box-shadow:
-        0 28px 80px rgba(0, 0, 0, 0.65),
-        inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      transform: rotateX(var(--rx, 3deg)) rotateY(var(--ry, -5deg));
-      transition: transform 0.16s ease-out, border-color 0.25s;
-      overflow: hidden;
-    }
-    .holo-deck::before {
-      content: ""; position: absolute; inset: 0; pointer-events: none;
-      background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 30%), rgba(250, 201, 33, 0.14), transparent 55%);
-    }
-    .holo-head {
+    .node-card-head {
       display: flex; align-items: center; justify-content: space-between;
-      padding-bottom: 14px; margin-bottom: 16px;
+      padding-bottom: 12px; margin-bottom: 14px;
       border-bottom: 1px solid var(--border);
-      font-family: var(--font-mono); font-size: 11.5px;
+      font-size: 12.5px; font-weight: 600;
     }
-    .holo-title { color: var(--gold); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-    .holo-badge {
-      padding: 3px 9px; border-radius: 999px;
-      background: var(--emerald-dim); color: var(--emerald);
-      border: 1px solid rgba(34, 197, 94, 0.3); font-size: 10.5px; font-weight: 700;
+    .node-card-head span.lbl { color: var(--muted); font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .node-status {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: var(--mono); font-size: 11px; color: var(--emerald);
     }
-    .holo-rows { display: grid; gap: 10px; }
-    .holo-row {
+    .node-rows { display: grid; gap: 9px; }
+    .node-row {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 10px 12px; border-radius: 10px;
-      background: rgba(5, 6, 8, 0.62); border: 1px solid rgba(255, 255, 255, 0.055);
-      font-family: var(--font-mono); font-size: 12px;
+      padding: 9px 12px; border-radius: 8px;
+      background: rgba(8, 9, 12, 0.65); border: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 12.5px;
     }
-    .holo-row span.k { color: var(--muted); }
-    .holo-row span.v { color: var(--text); font-weight: 700; text-align: right; }
-    .holo-row span.v.gold { color: var(--gold); }
-    .holo-row span.v.cyan { color: var(--cyan); }
-    .holo-row span.v.ok { color: var(--emerald); }
+    .node-row .k { color: var(--muted); }
+    .node-row .v { font-family: var(--mono); font-size: 12px; color: var(--text); font-weight: 600; text-align: right; }
+    .node-row .v.gold { color: var(--gold); }
+    .copy-mini {
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 6px; padding: 3px 8px; font-family: var(--mono); font-size: 11px; cursor: pointer;
+    }
+    .copy-mini:hover { color: var(--gold); border-color: var(--border-hover); }
 
-    .holo-meter {
-      margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
-    }
-    .meter-labels {
-      display: flex; justify-content: space-between; font-family: var(--font-mono);
-      font-size: 11px; color: var(--muted); margin-bottom: 8px;
-    }
-    .meter-track {
-      height: 7px; border-radius: 999px; background: rgba(255,255,255,0.06); overflow: hidden;
-    }
-    .meter-fill {
-      height: 100%; width: 22%; border-radius: 999px;
-      background: linear-gradient(90deg, var(--emerald), var(--gold));
-      box-shadow: 0 0 12px rgba(250, 201, 33, 0.5);
-      transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .holo-hint {
-      margin-top: 12px; font-family: var(--font-mono); font-size: 10.5px;
-      color: var(--muted); display: flex; justify-content: space-between;
-    }
-
-    /* Live Metrics Strip */
-    .kpi-strip {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px; margin-top: 38px;
-    }
-    .kpi-box {
-      padding: 16px 18px; border-radius: 13px;
-      background: rgba(14, 18, 27, 0.72);
-      border: 1px solid var(--border);
-      backdrop-filter: blur(8px);
-    }
-    .kpi-val {
-      font-size: clamp(1.5rem, 2.5vw, 2.15rem);
-      font-weight: 900; letter-spacing: -0.03em; color: var(--text);
-      line-height: 1.1; margin-bottom: 4px;
-    }
-    .kpi-val em { font-style: normal; color: var(--gold); }
-    .kpi-cap { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
-
-    /* Shared Section Headers */
-    section.band { padding: 88px 0; position: relative; }
-    section.band.alt { background: radial-gradient(75% 60% at 50% 0%, rgba(20, 26, 38, 0.55) 0%, transparent 100%); }
-    .sec-head { max-width: 780px; margin-bottom: 42px; }
+    /* Sections */
+    section.band { padding: 72px 0; border-bottom: 1px solid var(--border); }
+    .sec-head { max-width: 680px; margin-bottom: 36px; }
     .sec-tag {
-      display: inline-block; font-family: var(--font-mono); font-size: 11px; font-weight: 700;
-      letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold);
-      margin-bottom: 10px;
+      display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 700;
+      letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold);
+      margin-bottom: 8px;
     }
     .sec-head h2 {
-      font-size: clamp(2rem, 4.2vw, 3.35rem);
-      font-weight: 900; letter-spacing: -0.035em; line-height: 1.05;
-      margin-bottom: 14px;
+      font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+      font-weight: 800; letter-spacing: -0.03em; line-height: 1.12;
+      margin-bottom: 10px;
     }
-    .sec-head p { font-size: 16px; color: var(--muted); line-height: 1.65; }
+    .sec-head p { font-size: 15px; color: var(--muted); line-height: 1.65; }
 
-    /* SECTION 1: INTERACTIVE COMMAND DECK SIMULATOR (#reactor) */
-    .sim-shell {
-      border-radius: 20px;
-      background: linear-gradient(180deg, rgba(16, 20, 30, 0.96) 0%, rgba(9, 12, 18, 0.98) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55);
-      overflow: hidden;
-    }
-    .sim-topbar {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 12px; padding: 14px 20px;
-      background: rgba(5, 6, 8, 0.72);
-      border-bottom: 1px solid var(--border);
-    }
-    .sim-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-    .sim-tab {
-      font-family: var(--font-mono); font-size: 12px; font-weight: 700;
-      padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
-      background: transparent; color: var(--muted); cursor: pointer;
-      transition: all 0.15s;
-    }
-    .sim-tab:hover { color: var(--text); border-color: rgba(255,255,255,0.22); }
-    .sim-tab.active {
-      background: var(--gold); color: #050608; border-color: var(--gold);
-      box-shadow: 0 0 20px rgba(250, 201, 33, 0.28);
-    }
-    .sim-controls { display: flex; align-items: center; gap: 10px; }
-    .sim-body {
-      padding: 28px 24px 24px;
-      display: grid; grid-template-columns: 1fr; gap: 24px;
-    }
-
-    /* 5-Node Interactive Pipeline Track */
-    .pipe-track {
-      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 12px; position: relative;
-    }
-    .pipe-node {
-      position: relative;
-      padding: 16px 14px; border-radius: 14px;
-      background: rgba(5, 6, 8, 0.78);
-      border: 1px solid var(--border);
-      transition: border-color 0.22s, transform 0.22s, box-shadow 0.22s;
-    }
-    .pipe-node.is-active {
-      border-color: var(--gold);
-      transform: translateY(-4px);
-      box-shadow: 0 12px 32px rgba(250, 201, 33, 0.18);
-    }
-    .pipe-node.is-done { border-color: rgba(34, 197, 94, 0.45); }
-    .pipe-node.is-blocked {
-      border-color: var(--rose);
-      box-shadow: 0 12px 32px rgba(251, 113, 133, 0.2);
-    }
-    .pipe-step {
-      font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
-      color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em;
-      margin-bottom: 6px;
-      display: flex; justify-content: space-between;
-    }
-    .pipe-node.is-active .pipe-step { color: var(--gold); }
-    .pipe-node.is-done .pipe-step { color: var(--emerald); }
-    .pipe-node.is-blocked .pipe-step { color: var(--rose); }
-    .pipe-title { font-size: 14px; font-weight: 800; margin-bottom: 4px; color: var(--text); }
-    .pipe-desc { font-size: 12px; color: var(--muted); line-height: 1.45; }
-
-    /* Live Terminal Readout */
-    .sim-console {
-      background: #040507;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 16px 18px;
-      font-family: var(--font-mono); font-size: 12.2px; line-height: 1.7;
-      min-height: 148px;
-      overflow-x: auto;
-    }
-    .log-line { display: flex; gap: 10px; opacity: 0; transform: translateX(-6px); animation: logIn 0.25s ease forwards; }
-    @keyframes logIn { to { opacity: 1; transform: translateX(0); } }
-    .log-ts { color: #566176; flex-shrink: 0; }
-    .log-tag { font-weight: 700; flex-shrink: 0; }
-    .log-tag.ok { color: var(--emerald); }
-    .log-tag.info { color: var(--cyan); }
-    .log-tag.warn { color: var(--gold); }
-    .log-tag.err { color: var(--rose); }
-    .log-msg { color: #D8DFEB; }
-
-    /* SECTION 2: 3D HOLOGRAPHIC BENTO ARSENAL (#arsenal) */
-    .bento-grid {
+    /* Capabilities Grid */
+    .feat-grid {
       display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 18px;
+      gap: 16px;
     }
-    .card-3d {
-      perspective: 1000px;
+    .feat-card {
+      padding: 24px 22px; border-radius: 13px;
+      background: var(--surface); border: 1px solid var(--border);
+      transition: border-color 0.18s ease, transform 0.18s ease;
     }
-    .card-surface {
-      position: relative; height: 100%;
-      padding: 26px 24px;
-      border-radius: 16px;
-      background: linear-gradient(160deg, rgba(20, 26, 38, 0.72) 0%, rgba(10, 13, 19, 0.92) 100%);
-      border: 1px solid var(--border);
-      transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-      transition: transform 0.14s ease-out, border-color 0.2s;
-      overflow: hidden;
-      display: flex; flex-direction: column;
-    }
-    .card-surface::before {
-      content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
-      background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(250, 201, 33, 0.16), transparent 60%);
-      transition: opacity 0.2s;
-    }
-    .card-3d:hover .card-surface::before { opacity: 1; }
-    .card-3d:hover .card-surface { border-color: rgba(250, 201, 33, 0.38); }
-    .card-top {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 16px;
-    }
-    .card-ico {
-      width: 42px; height: 42px; border-radius: 11px;
+    .feat-card:hover { border-color: var(--border-hover); transform: translateY(-2px); }
+    .feat-ico {
+      width: 38px; height: 38px; border-radius: 9px;
       display: inline-flex; align-items: center; justify-content: center;
       background: var(--gold-dim); color: var(--gold);
-      border: 1px solid rgba(250, 201, 33, 0.28);
+      border: 1px solid rgba(250, 201, 33, 0.24);
+      margin-bottom: 14px;
     }
-    .card-ico.cyan { background: var(--cyan-dim); color: var(--cyan); border-color: rgba(56, 189, 248, 0.28); }
-    .card-ico.ok { background: var(--emerald-dim); color: var(--emerald); border-color: rgba(34, 197, 94, 0.28); }
-    .card-chip {
-      font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
-      color: var(--muted); border: 1px solid var(--border);
-      padding: 4px 8px; border-radius: 6px; text-transform: uppercase;
-    }
-    .card-surface h3 { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 9px; }
-    .card-surface p { font-size: 13.8px; color: var(--muted); line-height: 1.62; margin-bottom: 16px; flex: 1; }
-    .card-specs {
-      display: flex; flex-wrap: wrap; gap: 6px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.06);
-    }
-    .spec-pill {
-      font-family: var(--font-mono); font-size: 11px; color: #CBD5E1;
-      background: rgba(255,255,255,0.04); padding: 3px 8px; border-radius: 5px;
-    }
+    .feat-card h3 { font-size: 16.5px; font-weight: 700; margin-bottom: 8px; letter-spacing: -0.015em; }
+    .feat-card p { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
 
-    /* SECTION 3: ARCHITECTURE & BENCHMARK (#pipeline) */
-    .bench-split {
-      display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 24px; align-items: stretch;
-    }
-    .panel-box {
-      padding: 26px; border-radius: 18px;
+    /* Mail Client Setup Tabs */
+    .setup-box {
       background: var(--surface); border: 1px solid var(--border);
-    }
-    .bar-list { display: grid; gap: 18px; margin-top: 20px; }
-    .bar-row-head { display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 700; margin-bottom: 7px; }
-    .bar-row-head span.num { font-family: var(--font-mono); color: var(--gold); }
-    .bar-bg { height: 11px; border-radius: 999px; background: rgba(255,255,255,0.05); overflow: hidden; }
-    .bar-fg { height: 100%; border-radius: 999px; transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
-    .bar-fg.best { background: linear-gradient(90deg, var(--emerald), var(--gold)); width: 16%; }
-    .bar-fg.mid { background: #64748B; width: 48%; }
-    .bar-fg.heavy { background: #EF4444; width: 92%; }
-
-    .trust-list { display: grid; gap: 12px; margin-top: 16px; }
-    .trust-item {
-      padding: 14px 16px; border-radius: 12px;
-      background: rgba(5, 6, 8, 0.55); border: 1px solid rgba(255,255,255,0.06);
-    }
-    .trust-item strong { display: block; font-size: 14px; color: var(--text); margin-bottom: 3px; }
-    .trust-item span { font-size: 12.8px; color: var(--muted); }
-
-    /* SECTION 4: CLIENT ACCESS & ENDPOINTS (#access) */
-    .access-wrap {
-      padding: 26px; border-radius: 18px;
-      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 24px;
     }
     .proto-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
     .proto-tab {
-      font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+      font-family: var(--mono); font-size: 12px; font-weight: 600;
       padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
-      background: rgba(5, 6, 8, 0.6); color: var(--muted); cursor: pointer;
+      background: rgba(8, 9, 12, 0.65); color: var(--muted); cursor: pointer;
+      transition: all 0.15s;
     }
+    .proto-tab:hover { color: var(--text); }
     .proto-tab.active { background: var(--gold-dim); color: var(--gold); border-color: var(--gold); }
     .ep-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .ep-row {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 14px 16px; border-radius: 12px;
-      background: rgba(5, 6, 8, 0.68); border: 1px solid var(--border);
+      padding: 13px 15px; border-radius: 10px;
+      background: rgba(8, 9, 12, 0.72); border: 1px solid var(--border);
     }
-    .ep-k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 3px; }
-    .ep-v { font-family: var(--font-mono); font-size: 13px; color: var(--text); font-weight: 700; word-break: break-all; }
+    .ep-k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 3px; }
+    .ep-v { font-family: var(--mono); font-size: 12.8px; color: var(--text); font-weight: 600; word-break: break-all; }
     .copy-btn {
-      font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+      font-family: var(--mono); font-size: 11px; font-weight: 600;
       padding: 6px 11px; border-radius: 7px; border: 1px solid var(--border);
       background: var(--surface-2); color: var(--text); cursor: pointer; flex-shrink: 0;
     }
     .copy-btn:hover { border-color: var(--gold); color: var(--gold); }
 
-    /* SECTION 5: SEO FAQ ACCORDION (#faq) */
+    /* FAQ */
     .faq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .faq-item {
-      border-radius: 14px; background: var(--surface); border: 1px solid var(--border);
-      overflow: hidden; transition: border-color 0.2s;
+      border-radius: 12px; background: var(--surface); border: 1px solid var(--border);
+      overflow: hidden; transition: border-color 0.16s;
     }
-    .faq-item.open { border-color: rgba(250, 201, 33, 0.4); }
+    .faq-item.open { border-color: var(--border-hover); }
     .faq-q {
-      width: 100%; text-align: left; padding: 18px 20px;
+      width: 100%; text-align: left; padding: 16px 18px;
       background: none; border: 0; color: var(--text);
-      font-size: 15px; font-weight: 700; cursor: pointer;
-      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      font-size: 14.5px; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
     }
     .faq-plus {
-      font-family: var(--font-mono); color: var(--gold); font-size: 18px;
-      transition: transform 0.2s; flex-shrink: 0;
+      font-family: var(--mono); color: var(--gold); font-size: 17px;
+      transition: transform 0.18s; flex-shrink: 0;
     }
     .faq-item.open .faq-plus { transform: rotate(45deg); }
     .faq-a {
-      max-height: 0; overflow: hidden;
-      transition: max-height 0.28s ease;
-      padding: 0 20px; font-size: 13.8px; color: var(--muted); line-height: 1.65;
+      max-height: 0; overflow: hidden; transition: max-height 0.24s ease;
+      padding: 0 18px; font-size: 13.5px; color: var(--muted); line-height: 1.6;
     }
-    .faq-item.open .faq-a { max-height: 220px; padding-bottom: 18px; }
+    .faq-item.open .faq-a { max-height: 220px; padding-bottom: 16px; }
 
-    /* FOOTER CTA */
-    .cta-banner {
-      padding: 42px 34px; border-radius: 20px;
-      background: linear-gradient(135deg, rgba(250, 201, 33, 0.12) 0%, rgba(56, 189, 248, 0.08) 55%, rgba(14, 18, 27, 0.96) 100%);
-      border: 1px solid rgba(250, 201, 33, 0.28);
+    /* Creator / iDevelop Pro Branding Section */
+    .author-card {
+      padding: 32px 28px; border-radius: 14px;
+      background: linear-gradient(135deg, rgba(250, 201, 33, 0.08) 0%, rgba(15, 18, 24, 0.96) 55%);
+      border: 1px solid rgba(250, 201, 33, 0.24);
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px;
     }
-    footer.site-footer {
-      border-top: 1px solid var(--border);
-      padding: 28px 0 36px;
-      font-size: 13px; color: var(--muted);
-    }
-    .foot-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
-    .foot-inner a { color: var(--muted); text-decoration: none; }
-    .foot-inner a:hover { color: var(--gold); }
+    .author-copy { max-width: 720px; }
+    .author-copy h2 { font-size: clamp(1.35rem, 2.5vw, 1.8rem); font-weight: 800; letter-spacing: -0.025em; margin-bottom: 8px; }
+    .author-copy p { font-size: 14.5px; color: var(--muted); line-height: 1.65; }
 
-    /* Toast for clipboard copy */
+    /* Footer */
+    footer.site-footer { padding: 26px 0 34px; font-size: 12.8px; color: var(--muted); }
+    .foot-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .foot-links { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+    .foot-links a { color: var(--muted); text-decoration: none; }
+    .foot-links a:hover { color: var(--gold); }
+
     .toast {
-      position: fixed; bottom: 24px; right: 24px; z-index: 120;
-      padding: 10px 16px; border-radius: 10px;
-      background: #10141E; border: 1px solid var(--gold);
-      color: var(--gold); font-family: var(--font-mono); font-size: 12px; font-weight: 700;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
-      opacity: 0; transform: translateY(10px); pointer-events: none;
-      transition: all 0.2s ease;
+      position: fixed; bottom: 22px; right: 22px; z-index: 80;
+      padding: 9px 15px; border-radius: 8px;
+      background: #10141C; border: 1px solid var(--gold);
+      color: var(--gold); font-family: var(--mono); font-size: 12px; font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      opacity: 0; transform: translateY(8px); pointer-events: none;
+      transition: all 0.18s ease;
     }
     .toast.show { opacity: 1; transform: translateY(0); }
 
-    /* Responsive adjustments */
-    @media (max-width: 1040px) {
+    @media (max-width: 980px) {
       .hero-grid { grid-template-columns: 1fr; }
-      .bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .bench-split { grid-template-columns: 1fr; }
-      .pipe-track { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .feat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 720px) {
-      .nav-links, .node-pill { display: none; }
-      .kpi-strip, .bento-grid, .ep-grid, .faq-grid, .pipe-track { grid-template-columns: 1fr; }
-      .hero { padding: 38px 0 48px; }
+      .nav-links, .host-pill { display: none; }
+      .feat-grid, .ep-grid, .faq-grid { grid-template-columns: 1fr; }
+      .hero { padding: 48px 0 44px; }
+      section.band { padding: 52px 0; }
     }
   </style>
 </head>
 <body>
-  <div class="scroll-bar" id="scroll-bar" aria-hidden="true"></div>
-
-  <header class="hud-nav">
-    <div class="wrap nav-inner">
+  <header class="topbar">
+    <div class="wrap nav">
       <a class="brand" href="/">
         <img src="{{.LogoDarkURL}}" alt="{{.BrandName}}" />
-        <span class="brand-tag">GO + JMAP</span>
       </a>
-      <nav class="nav-links" aria-label="Section navigation">
-        <a href="#reactor">Live Simulator</a>
-        <a href="#arsenal">Control Stack</a>
-        <a href="#pipeline">Architecture</a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#features">Capabilities</a>
         <a href="#access">Mail Setup</a>
         <a href="#faq">FAQ</a>
+        <a href="#about">iDevelop Pro</a>
       </nav>
       <div class="nav-right">
-        <span class="node-pill" title="Active server host">
-          <span class="pulse-dot"></span>
+        <span class="host-pill" title="Active server hostname">
+          <span class="dot" aria-hidden="true"></span>
           <span>{{.Hostname}}</span>
         </span>
         <a class="btn btn-primary" href="{{.WebmailURL}}">{{.CTALabel}}</a>
@@ -686,325 +421,126 @@
   </header>
 
   <main>
-    <!-- HERO WITH LIVE 3D CANVAS + INTERACTIVE MODE DECK -->
     <section class="hero">
-      <canvas id="hero-canvas" aria-hidden="true"></canvas>
-      <div class="hero-vignette" aria-hidden="true"></div>
-
       <div class="wrap">
         <div class="hero-grid">
           <div>
-            <div class="hud-kicker">
-              <span class="pulse-dot"></span>
-              <span>{{.Badge}}</span>
-            </div>
-
-            <h1>
-              <span class="line-bright">{{.Headline}}</span>
-              <span class="line-gold">Zero bloat. Full control.</span>
-            </h1>
-
-            <p class="hero-sub">
-              <strong>{{.Subheadline}}</strong> Built from scratch in compiled Go and Stalwart JMAP—no fragile shell wrappers, no silent email drops, and smooth performance even on modest 1.5 GB Linux VPS nodes.
-            </p>
-
-            <div class="mode-switch" role="group" aria-label="3D Engine Preview Mode">
-              <span class="mode-label">3D HUD Mode:</span>
-              <button type="button" class="mode-btn active" data-mode="orbit">JMAP Mesh</button>
-              <button type="button" class="mode-btn" data-mode="relay">Multi-Relay</button>
-              <button type="button" class="mode-btn" data-mode="shield">Firewall + Rules</button>
-              <button type="button" class="mode-btn" data-mode="capsule">.mpbak Capsule</button>
-            </div>
+            <div class="eyebrow">{{.Badge}}</div>
+            <h1>{{.Headline}}</h1>
+            <p class="hero-sub">{{.Subheadline}}</p>
 
             <div class="hero-actions">
               <a class="btn btn-primary" href="{{.WebmailURL}}">{{.CTALabel}} &rarr;</a>
-              <a class="btn btn-ghost" href="#reactor">Launch Live Engine Demo</a>
-              <a class="btn btn-ghost" href="#access">IMAP / CalDAV Ports</a>
+              <a class="btn btn-secondary" href="#access">Mail Client Settings</a>
             </div>
+
+            <p class="hero-credit">
+              Developed by <strong>Rahul Manek</strong> at <a href="https://idevelop.pro" target="_blank" rel="noopener">iDevelop Pro</a> &middot; Native Go, Stalwart JMAP, Nginx &amp; PostgreSQL.
+            </p>
           </div>
 
-          <div class="holo-stage">
-            <div class="holo-deck" data-tilt="true" id="hero-deck">
-              <div class="holo-head">
-                <span class="holo-title" id="deck-title">JMAP CORE TELEMETRY</span>
-                <span class="holo-badge" id="deck-badge">LIVE NODE</span>
-              </div>
-              <div class="holo-rows">
-                <div class="holo-row">
-                  <span class="k">Host Identity</span>
+          <aside class="node-card" aria-label="Server access summary">
+            <div class="node-card-head">
+              <span class="lbl">Mail &amp; Hosting Node</span>
+              <span class="node-status"><span class="dot" aria-hidden="true"></span> Online</span>
+            </div>
+            <div class="node-rows">
+              <div class="node-row">
+                <span class="k">Server Hostname</span>
+                <span style="display:inline-flex;align-items:center;gap:8px;">
                   <span class="v gold">{{.Hostname}}</span>
-                </div>
-                <div class="holo-row">
-                  <span class="k">Active Engine</span>
-                  <span class="v cyan" id="deck-engine">Go API + Stalwart JMAP/SMTP</span>
-                </div>
-                <div class="holo-row">
-                  <span class="k">Delivery Ledger</span>
-                  <span class="v ok" id="deck-ledger">0 Silent Drops · Every hop logged</span>
-                </div>
-                <div class="holo-row">
-                  <span class="k">Backup Capsule</span>
-                  <span class="v" id="deck-backup">Restic Cgroup + AES-256 .mpbak</span>
-                </div>
+                  <button type="button" class="copy-mini" id="copy-host-btn" data-copy="{{.Hostname}}">Copy</button>
+                </span>
               </div>
-              <div class="holo-meter">
-                <div class="meter-labels">
-                  <span>Stack RAM Footprint vs Legacy Docker</span>
-                  <span id="deck-ram-label">~380 MB Idle</span>
-                </div>
-                <div class="meter-track">
-                  <div class="meter-fill" id="deck-ram-bar"></div>
-                </div>
+              <div class="node-row">
+                <span class="k">Webmail</span>
+                <span class="v"><a href="{{.WebmailURL}}" style="color:var(--text);text-decoration:none;">{{.WebmailURL}}</a> (JMAP)</span>
               </div>
-              <div class="holo-hint">
-                <span>Move pointer to orbit 3D core</span>
-                <span>Click mode tabs to inspect</span>
+              <div class="node-row">
+                <span class="k">IMAP / SMTP Ports</span>
+                <span class="v">993 (TLS) &middot; 465 / 587</span>
+              </div>
+              <div class="node-row">
+                <span class="k">Contacts &amp; Calendar</span>
+                <span class="v">/dav/ (CalDAV &amp; CardDAV)</span>
               </div>
             </div>
-          </div>
-        </div>
-
-        <div class="kpi-strip">
-          <div class="kpi-box">
-            <div class="kpi-val"><em data-count="0">0</em> Silent Drops</div>
-            <div class="kpi-cap">Every accept, rule block, quarantine hold, and bounce logs exact reasons.</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-val">~<em data-count="380">380</em> MB</div>
-            <div class="kpi-cap">Compiled Go services replace heavy runtime containers on real VPS boxes.</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-val">&lt; <em data-count="5">5</em> sec</div>
-            <div class="kpi-cap">Mail freeze window during live backups using instant same-mount hardlinks.</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-val"><em data-count="1">1</em>-Click SSH</div>
-            <div class="kpi-cap">Pull cPanel Maildir, $6$ hashes, Roundcube contacts &amp; HTML signatures.</div>
-          </div>
+          </aside>
         </div>
       </div>
     </section>
 
-    <!-- SECTION 1: PLAYABLE COMMAND DECK SIMULATOR -->
-    <section class="band alt" id="reactor">
+    <section class="band" id="features">
       <div class="wrap">
         <div class="sec-head">
-          <span class="sec-tag">// Interactive Engine Simulator</span>
-          <h2>Watch every packet, rule, migration, and backup in motion.</h2>
-          <p>Click a pipeline below and trigger a trace run. This is the exact decision flow happening inside {{.BrandName}} in real time—transparent, logged, and free of guesswork.</p>
+          <span class="sec-tag">Platform Capabilities</span>
+          <h2>Mail delivery, web hosting, migrations, and backups in one clean stack.</h2>
+          <p>Compiled Go services handle orchestration alongside Stalwart Mail and Nginx—lightweight on server memory without multi-container overhead.</p>
         </div>
 
-        <div class="sim-shell">
-          <div class="sim-topbar">
-            <div class="sim-tabs" role="tablist">
-              <button type="button" class="sim-tab active" data-sim="filter">Inbound Filter Rule</button>
-              <button type="button" class="sim-tab" data-sim="relay">Hybrid Multi-Relay</button>
-              <button type="button" class="sim-tab" data-sim="cpanel">cPanel Migration</button>
-              <button type="button" class="sim-tab" data-sim="backup">Restic + .mpbak Capsule</button>
+        <div class="feat-grid">
+          <article class="feat-card">
+            <div class="feat-ico" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/></svg>
             </div>
-            <div class="sim-controls">
-              <button type="button" class="btn btn-ghost" id="sim-outcome-btn">Outcome: Deliver</button>
-              <button type="button" class="btn btn-primary" id="sim-run-btn">&#9654; Run Trace</button>
-            </div>
-          </div>
-
-          <div class="sim-body">
-            <div class="pipe-track" id="sim-nodes"></div>
-            <div class="sim-console" id="sim-console" aria-live="polite"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- SECTION 2: 3D HOLOGRAPHIC BENTO ARSENAL -->
-    <section class="band" id="arsenal">
-      <div class="wrap">
-        <div class="sec-head">
-          <span class="sec-tag">// Complete Mail &amp; Hosting Arsenal</span>
-          <h2>One unified Linux server control panel—not six glued scripts.</h2>
-          <p>Move your mouse across any module card to inspect the six core engines powering mail delivery, web hosting, migrations, and disaster recovery.</p>
-        </div>
-
-        <div class="bento-grid">
-          <article class="card-3d" data-tilt="true">
-            <div class="card-surface">
-              <div class="card-top">
-                <div class="card-ico" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/></svg>
-                </div>
-                <span class="card-chip">Mail Core</span>
-              </div>
-              <h3>JMAP Webmail &amp; Multi-Relay SMTP</h3>
-              <p>Instant Stalwart JMAP inbox, IMAP/SMTP on ports 993/465/587, CalDAV &amp; CardDAV sync, and per-mailbox outbound routing across direct port 25, Brevo, SES, or custom SMTP relays.</p>
-              <div class="card-specs">
-                <span class="spec-pill">JMAP WebSocket</span>
-                <span class="spec-pill">1-Click Webmail SSO</span>
-                <span class="spec-pill">RSA-2048 DKIM</span>
-              </div>
-            </div>
+            <h3>JMAP Webmail &amp; Per-Mailbox Relays</h3>
+            <p>Fast browser webmail backed by Stalwart JMAP, standard IMAP/SMTP, CalDAV/CardDAV sync, and flexible per-inbox routing via Direct port 25, Brevo, Amazon SES, or custom relays.</p>
           </article>
 
-          <article class="card-3d" data-tilt="true">
-            <div class="card-surface">
-              <div class="card-top">
-                <div class="card-ico cyan" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-                </div>
-                <span class="card-chip">Policy Engine</span>
-              </div>
-              <h3>Ordered Mail Filters &amp; Live Ledger</h3>
-              <p>Write inbound and outbound domain, header, and subject policies with custom rejection notices. Real-time SSE delivery ledger clearly separates policy blocks from built-in spam scores.</p>
-              <div class="card-specs">
-                <span class="spec-pill">Global Policies</span>
-                <span class="spec-pill">Quarantine Release</span>
-                <span class="spec-pill">Rule Simulator</span>
-              </div>
+          <article class="feat-card">
+            <div class="feat-ico" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
             </div>
+            <h3>Policy Filters &amp; Delivery Ledger</h3>
+            <p>Create ordered inbound and outbound filter rules with clear bounce notices, quarantine holds, and a real-time delivery log that tracks every accepted or blocked message.</p>
           </article>
 
-          <article class="card-3d" data-tilt="true">
-            <div class="card-surface">
-              <div class="card-top">
-                <div class="card-ico ok" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                </div>
-                <span class="card-chip">Web Hosting</span>
-              </div>
-              <h3>Nginx Vhosts, Multi-PHP &amp; AutoSSL</h3>
-              <p>Spin up isolated websites with selectable PHP-FPM versions (8.1 to 8.4), Let's Encrypt SAN certificates with auto-renewal timers, MariaDB/PostgreSQL databases, and jailed SFTP + File Manager.</p>
-              <div class="card-specs">
-                <span class="spec-pill">PHP 8.1–8.4</span>
-                <span class="spec-pill">SAN SSL Auto-Renew</span>
-                <span class="spec-pill">Chroot SFTP</span>
-              </div>
+          <article class="feat-card">
+            <div class="feat-ico" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </div>
+            <h3>Nginx Hosting, Multi-PHP &amp; AutoSSL</h3>
+            <p>Host static sites, reverse-proxied apps, or selectable PHP-FPM versions (8.1 to 8.4) with automated Let's Encrypt SSL renewal, MariaDB/PostgreSQL, and jailed SFTP.</p>
           </article>
 
-          <article class="card-3d" data-tilt="true">
-            <div class="card-surface">
-              <div class="card-top">
-                <div class="card-ico" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-                </div>
-                <span class="card-chip">Migration</span>
-              </div>
-              <h3>Zero-Reset cPanel Mail Importer</h3>
-              <p>Connect source cPanel servers over SSH, inspect domains live, stream Maildir folders, keep existing $6$ password hashes intact, and migrate Roundcube contacts plus HTML signatures cleanly.</p>
-              <div class="card-specs">
-                <span class="spec-pill">Delta Re-Sync</span>
-                <span class="spec-pill">$6$ Hash Preserve</span>
-                <span class="spec-pill">DNS Cutover Kit</span>
-              </div>
+          <article class="feat-card">
+            <div class="feat-ico" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
             </div>
+            <h3>Direct cPanel SSH Mail Migration</h3>
+            <p>Connect source cPanel servers over SSH to migrate Maildir folders, existing <code>$6$</code> password hashes, Roundcube contacts, and HTML signatures with delta re-sync support.</p>
           </article>
 
-          <article class="card-3d" data-tilt="true">
-            <div class="card-surface">
-              <div class="card-top">
-                <div class="card-ico cyan" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                </div>
-                <span class="card-chip">Disaster Recovery</span>
-              </div>
-              <h3>Cgroup Backups &amp; .mpbak Capsules</h3>
-              <p>Deduplicated Restic backups capped to 40% CPU so live sites never lag. Restore full servers or a single domain in one click, or export an AES-256-GCM .mpbak capsule to move anywhere fast.</p>
-              <div class="card-specs">
-                <span class="spec-pill">S3 / Backblaze / Local</span>
-                <span class="spec-pill">Granular Restore</span>
-                <span class="spec-pill">.mpbak Portable File</span>
-              </div>
+          <article class="feat-card">
+            <div class="feat-ico" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             </div>
+            <h3>Cgroup Backups &amp; .mpbak Exports</h3>
+            <p>Deduplicated Restic snapshots throttled via Linux cgroups so live sites stay fast, alongside one-click domain restore and portable AES-256-GCM <code>.mpbak</code> archives.</p>
           </article>
 
-          <article class="card-3d" data-tilt="true">
-            <div class="card-surface">
-              <div class="card-top">
-                <div class="card-ico ok" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                </div>
-                <span class="card-chip">Security Boundary</span>
-              </div>
-              <h3>Privilege-Split Go Architecture</h3>
-              <p>The API server never runs as root and never executes arbitrary shell strings. System actions cross a typed RPC socket to the host agent backed by nftables, Fail2Ban, and owner/tenant RBAC.</p>
-              <div class="card-specs">
-                <span class="spec-pill">Zero Root Web API</span>
-                <span class="spec-pill">nftables + TOTP 2FA</span>
-                <span class="spec-pill">Immutable Updates</span>
-              </div>
+          <article class="feat-card">
+            <div class="feat-ico" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             </div>
+            <h3>Privilege-Split Security Boundary</h3>
+            <p>The web API never runs as root and never executes raw shell strings. Privileged operations pass over a typed local RPC socket backed by nftables, Fail2Ban, and TOTP 2FA.</p>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- SECTION 3: MEMORY BENCHMARK & SECURITY BOUNDARY -->
-    <section class="band alt" id="pipeline">
-      <div class="wrap">
-        <div class="bench-split">
-          <div class="panel-box">
-            <span class="sec-tag">// Resource Benchmark</span>
-            <h3 style="font-size:26px;font-weight:900;letter-spacing:-0.03em;margin-bottom:8px;">Runs fast where container stacks choke.</h3>
-            <p style="font-size:14.2px;color:var(--muted);">Multi-container mail suites eat half your VPS just staying idle. Native Go binaries plus Stalwart leave real RAM for your websites, databases, and mail queues.</p>
-
-            <div class="bar-list">
-              <div>
-                <div class="bar-row-head">
-                  <span>{{.BrandName}} (Go + Stalwart + Nginx)</span>
-                  <span class="num">~380 MB Idle RAM</span>
-                </div>
-                <div class="bar-bg"><div class="bar-fg best"></div></div>
-              </div>
-              <div>
-                <div class="bar-row-head">
-                  <span>Traditional PHP / Python Web Panel</span>
-                  <span class="num">1.4 – 2.2 GB RAM</span>
-                </div>
-                <div class="bar-bg"><div class="bar-fg mid"></div></div>
-              </div>
-              <div>
-                <div class="bar-row-head">
-                  <span>Dockerized Multi-Container Mail Stack</span>
-                  <span class="num">4.0 – 6.0 GB RAM</span>
-                </div>
-                <div class="bar-bg"><div class="bar-fg heavy"></div></div>
-              </div>
-            </div>
-          </div>
-
-          <div class="panel-box">
-            <span class="sec-tag">// Built For Daily Operations</span>
-            <h3 style="font-size:26px;font-weight:900;letter-spacing:-0.03em;margin-bottom:8px;">Predictable under pressure.</h3>
-            <div class="trust-list">
-              <div class="trust-item">
-                <strong>DNS Truthfulness &amp; Core Separation</strong>
-                <span>Critical MX, SPF, DKIM, and DMARC checks alert cleanly without cluttering your dashboard with optional SRV notices.</span>
-              </div>
-              <div class="trust-item">
-                <strong>Clean Static Binary Updates</strong>
-                <span>One-click verified binary upgrades check active migrations first and verify service health automatically after swap.</span>
-              </div>
-              <div class="trust-item">
-                <strong>Cloudflare Orange vs Grey Cloud Clarity</strong>
-                <span>Web traffic routes cleanly behind CDN proxies while mail endpoints stay DNS-only for clean MX delivery and PTR alignment.</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- SECTION 4: CLIENT PORTAL & ONE-CLICK MAIL SETUP -->
     <section class="band" id="access">
       <div class="wrap">
         <div class="sec-head">
-          <span class="sec-tag">// Client Access &amp; Setup Endpoints</span>
-          <h2>Connect Outlook, Thunderbird, Apple Mail, or your browser.</h2>
-          <p>Select your protocol below and copy any server hostname or encrypted TLS port in one click.</p>
+          <span class="sec-tag">Mail Client Setup</span>
+          <h2>Connect Outlook, Apple Mail, Thunderbird, or your browser.</h2>
+          <p>Choose your client protocol below to copy the server address and ports for {{.Hostname}}.</p>
         </div>
 
-        <div class="access-wrap">
+        <div class="setup-box">
           <div class="proto-tabs" role="tablist">
-            <button type="button" class="proto-tab active" data-proto="imap">IMAP / SMTP Clients</button>
+            <button type="button" class="proto-tab active" data-proto="imap">IMAP / SMTP</button>
             <button type="button" class="proto-tab" data-proto="jmap">Webmail &amp; JMAP</button>
             <button type="button" class="proto-tab" data-proto="dav">CalDAV / CardDAV</button>
             <button type="button" class="proto-tab" data-proto="auto">Auto-Discovery</button>
@@ -1014,75 +550,79 @@
       </div>
     </section>
 
-    <!-- SECTION 5: SEO-RICH FAQ ACCORDION -->
-    <section class="band alt" id="faq">
+    <section class="band" id="faq">
       <div class="wrap">
         <div class="sec-head">
-          <span class="sec-tag">// Technical FAQ</span>
-          <h2>Clear answers on mail routing, migrations, DNS, and recovery.</h2>
-          <p>Everything administrators and domain owners ask before moving live workloads onto a self-hosted Linux node.</p>
+          <span class="sec-tag">Common Questions</span>
+          <h2>Straight answers on routing, DNS, migrations, and backups.</h2>
         </div>
 
         <div class="faq-grid" id="faq-grid">
           <div class="faq-item open">
             <button type="button" class="faq-q">
-              <span>Can different mailboxes on the same domain send via different SMTP relays?</span>
+              <span>Can different mailboxes on one domain use different SMTP relays?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a">Yes. Assign Brevo, Amazon SES, Postmark, or direct server port 25 at either the domain level or mailbox level. Each sender uses explicit SPF/DKIM alignment rules so bounces and headers match the active relay.</div>
+            <div class="faq-a">Yes. You can keep one mailbox on Direct port 25 while routing another through Brevo, Amazon SES, or a custom smarthost. SPF and DKIM guidance stays aligned per domain.</div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-q">
-              <span>Do migrated cPanel users need to reset their email passwords?</span>
+              <span>Do migrated cPanel accounts need password resets?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a">No. Mailboxes transfer over SSH with existing Linux <code>$6$</code> SHA-512 password hashes intact, alongside Maildir folders, Roundcube address book contacts, and HTML signatures.</div>
+            <div class="faq-a">No. Linux <code>$6$</code> SHA-512 password hashes, Maildir folders, Roundcube contacts, and HTML signatures carry over intact so users sign in with the same password.</div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-q">
-              <span>What happens if a DNS SRV record isn't published yet?</span>
+              <span>What happens if optional SRV DNS records are not added?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a">Mail still flows normally as long as core <code>MX</code>, <code>SPF</code>, <code>DKIM</code>, and <code>DMARC</code> records exist. SRV, Autoconfig, and MTA-STS are optional convenience records grouped separately from critical alerts.</div>
+            <div class="faq-a">Email works normally once core MX, SPF, DKIM, and DMARC records are published. SRV, Autoconfig, and MTA-STS records are optional convenience helpers.</div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-q">
-              <span>How do backups run without freezing live sites or mail?</span>
+              <span>How do backups avoid slowing down live websites or email?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a">Databases dump online without lockups, Stalwart pauses for under 5 seconds while taking instant same-mount hardlinks, and Restic uploads deduplicated chunks inside Linux cgroup CPU and memory caps.</div>
+            <div class="faq-a">Databases dump safely, mail pauses for under 5 seconds via hardlinks, and Restic uploads deduplicated chunks inside Linux cgroup CPU and memory limits.</div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-q">
-              <span>What is an encrypted <code>.mpbak</code> backup capsule?</span>
+              <span>What is a .mpbak backup file?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a">It is a single portable archive combining databases, website files, Maildir storage, SSL configs, and routing rules—optionally encrypted with AES-256-GCM so you can download or restore onto another server anytime.</div>
+            <div class="faq-a">A single portable archive containing your sites, databases, Maildir data, and routing rules—optionally encrypted with AES-256-GCM—for fast full or per-domain migration.</div>
           </div>
 
           <div class="faq-item">
             <button type="button" class="faq-q">
-              <span>Why build a hosting and JMAP panel in Go without Docker bloat?</span>
+              <span>Why build this stack natively in Go instead of Docker containers?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a">Compiled Go binaries boot in milliseconds, enforce strict API-vs-root privilege boundaries, keep idle RAM near 380 MB instead of gigabytes, and cut out multi-container networking headaches.</div>
+            <div class="faq-a">Compiled Go binaries enforce clean privilege separation with ~380 MB idle footprint, leaving far more server memory for websites, PHP-FPM, and databases.</div>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="band" style="padding-top:30px;">
+    <section class="band" id="about" style="border-bottom:0;">
       <div class="wrap">
-        <div class="cta-banner">
-          <div>
-            <span class="sec-tag" style="margin-bottom:6px;">// Ready To Access Your Inbox</span>
-            <h2 style="font-size:clamp(1.6rem,3vw,2.35rem);font-weight:900;letter-spacing:-0.03em;">Launch fast JMAP webmail on {{.Hostname}}.</h2>
+        <div class="author-card">
+          <div class="author-copy">
+            <span class="sec-tag" style="margin-bottom:6px;">Creator &amp; Studio</span>
+            <h2>Built by Rahul Manek · iDevelop Pro</h2>
+            <p>
+              <strong>{{.BrandName}}</strong> is engineered and maintained by <strong>Rahul Manek</strong> under <strong>iDevelop Pro</strong> (<code>idevelop.pro</code>)—a suite of practical infrastructure, mail, and developer automation tools built for reliability and low overhead on real Linux servers.
+            </p>
           </div>
-          <a class="btn btn-primary" href="{{.WebmailURL}}">{{.CTALabel}} &rarr;</a>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <a class="btn btn-secondary" href="https://idevelop.pro" target="_blank" rel="noopener">Visit idevelop.pro &rarr;</a>
+            <a class="btn btn-primary" href="{{.WebmailURL}}">{{.CTALabel}}</a>
+          </div>
         </div>
       </div>
     </section>
@@ -1090,8 +630,13 @@
 
   <footer class="site-footer">
     <div class="wrap foot-inner">
-      <span>{{.BrandName}} &middot; Node <code>{{.Hostname}}</code></span>
-      <span>Built in Go &middot; Powered by Stalwart JMAP/SMTP &middot; <a href="{{.WebmailURL}}">{{.CTALabel}}</a> &middot; <a href="/.well-known/autoconfig/mail/config-v1.1.xml">Autoconfig</a> &middot; <a href="/.well-known/mta-sts.txt">MTA-STS</a></span>
+      <span>{{.BrandName}} &middot; Built by <a href="https://idevelop.pro" target="_blank" rel="noopener" style="color:var(--text);text-decoration:none;">Rahul Manek (iDevelop Pro)</a> &middot; Node <code>{{.Hostname}}</code></span>
+      <span class="foot-links">
+        <a href="{{.WebmailURL}}">{{.CTALabel}}</a>
+        <a href="/.well-known/autoconfig/mail/config-v1.1.xml">Autoconfig</a>
+        <a href="/.well-known/mta-sts.txt">MTA-STS</a>
+        <a href="https://idevelop.pro" target="_blank" rel="noopener">idevelop.pro</a>
+      </span>
     </div>
   </footer>
 
