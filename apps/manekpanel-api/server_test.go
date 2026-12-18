@@ -307,7 +307,7 @@ func TestPublicLandingInteractivePortalAndAssets(t *testing.T) {
 		}
 	}
 	sanitizedBody := strings.ReplaceAll(body, "https://github.com/rahulmanek/manekpanel", "")
-	for _, secretTerm := range []string{"/manekpanel", "Stalwart", "Restic", "hardlink", "cgroup", "$6$", "host-pill", "host-tag", "breathe"} {
+	for _, secretTerm := range []string{"/manekpanel", "Stalwart", "Restic", "hardlink", "cgroup", "$6$", "host-pill", "host-tag", "breathe", "—", "&mdash;", "Crafted", "effortless"} {
 		if strings.Contains(sanitizedBody, secretTerm) {
 			t.Fatalf("GET / must not disclose internal implementation/cliche term %q", secretTerm)
 		}

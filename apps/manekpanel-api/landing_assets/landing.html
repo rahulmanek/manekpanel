@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{{.BrandName}} — Mail &amp; Server Control Panel by Rahul Manek (iDevelop Pro)</title>
-  <meta name="description" content="{{.Subheadline}} Engineered by Rahul Manek at iDevelop Pro for effortless mail delivery, automated DNS checks, web hosting, smooth transfers, and instant recovery." />
+  <title>{{.BrandName}} - Mail &amp; Server Control Panel by Rahul Manek (iDevelop Pro)</title>
+  <meta name="description" content="{{.Subheadline}} Built by Rahul Manek at iDevelop Pro for fast webmail, domain and per-mailbox relay routing, live DNS checks, website hosting, migrations, and clean backups." />
   <meta name="keywords" content="{{.BrandName}}, Rahul Manek, iDevelop Pro, idevelop.pro, email control panel, web hosting panel, webmail, DKIM SPF DMARC automation, server backup recovery" />
-  <meta name="author" content="Rahul Manek — iDevelop Pro" />
+  <meta name="author" content="Rahul Manek, iDevelop Pro" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <link rel="canonical" href="{{.BaseURL}}/" />
   <link rel="author" href="https://idevelop.pro" />
@@ -14,14 +14,14 @@
   <meta name="theme-color" content="#0B0C0F" />
 
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="{{.BrandName}} · iDevelop Pro" />
-  <meta property="og:title" content="{{.BrandName}} — {{.Headline}}" />
+  <meta property="og:site_name" content="{{.BrandName}} | iDevelop Pro" />
+  <meta property="og:title" content="{{.BrandName}} - {{.Headline}}" />
   <meta property="og:description" content="{{.Subheadline}} Built by Rahul Manek at iDevelop Pro." />
   <meta property="og:url" content="{{.BaseURL}}/" />
 
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="{{.BrandName}} — {{.Headline}}" />
-  <meta name="twitter:description" content="{{.Subheadline}} Crafted by Rahul Manek (iDevelop Pro)." />
+  <meta name="twitter:title" content="{{.BrandName}} - {{.Headline}}" />
+  <meta name="twitter:description" content="{{.Subheadline}} Built by Rahul Manek (iDevelop Pro)." />
 
   <script type="application/ld+json">
   {
@@ -52,7 +52,7 @@
         "author": { "@id": "https://idevelop.pro/#rahul-manek" },
         "creator": { "@id": "https://idevelop.pro/#rahul-manek" },
         "publisher": { "@id": "https://idevelop.pro/#organization" },
-        "description": "All-in-one email and server control panel featuring fast webmail, flexible per-mailbox outbound routing, automated DNS checks, website hosting, smooth migrations, and portable recovery archives. Created by Rahul Manek at iDevelop Pro."
+        "description": "Email and Linux server control panel featuring fast webmail, per-mailbox outbound routing, live DNS checks, website hosting, migrations, and portable backups. Created by Rahul Manek at iDevelop Pro."
       },
       {
         "@type": "FAQPage",
@@ -62,7 +62,7 @@
             "name": "Can different email accounts on the same domain send through different relays?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Each domain or individual mailbox can route outbound email independently—either directly from the server or through a configured SMTP relay—with matching DNS guidance."
+              "text": "Yes. Each domain or individual mailbox can send either directly from the server or through a configured SMTP relay, with matching DNS guidance."
             }
           },
           {
@@ -70,7 +70,7 @@
             "name": "Do users need to reset passwords when moving accounts to this server?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. Existing mailbox credentials, folders, contacts, and HTML signatures transfer smoothly so users sign in right away without disruption."
+              "text": "No. Existing mailbox passwords, folders, contacts, and HTML signatures carry over cleanly so users sign in right away."
             }
           },
           {
@@ -78,7 +78,7 @@
             "name": "Who created ManekPanel?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "ManekPanel is designed and built by Rahul Manek at iDevelop Pro (https://idevelop.pro) to deliver fast, predictable mail and hosting management without heavy overhead."
+              "text": "ManekPanel is developed by Rahul Manek at iDevelop Pro (https://idevelop.pro) for fast mail and server hosting management without heavy overhead."
             }
           },
           {
@@ -86,7 +86,7 @@
             "name": "Can backups and restores be done without slowing down live sites?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Backups are resource-throttled for live workloads, support one-click full or single-domain recovery, and can export encrypted portable archives for moving between servers."
+              "text": "Yes. Backups are resource-throttled for live servers, support 1-click full or single-domain recovery, and export encrypted portable archives for moving between servers."
             }
           }
         ]
@@ -138,7 +138,7 @@
 
     .wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 28px; }
 
-    /* Minimal Top Header — zero dot pills or template clutter */
+    /* Minimal Top Header: zero dot pills or template clutter */
     header.topbar {
       position: sticky; top: 0; z-index: 50;
       background: rgba(11, 12, 15, 0.88);
@@ -230,7 +230,7 @@
     }
     .hero-maker a:hover { color: var(--gold); border-color: var(--gold); }
 
-    /* Interactive Stage — Clean architectural frame (NO macOS 3-dots cliché) */
+    /* Interactive Stage: Clean architectural frame (NO macOS 3-dots cliché) */
     .stage-frame {
       background: var(--ink-panel);
       border: 1px solid var(--ink-line);
@@ -281,7 +281,8 @@
       padding-left: 16px; position: relative; font-size: 13.5px; color: #D7DBE3;
     }
     .stage-points li::before {
-      content: "—"; position: absolute; left: 0; color: var(--gold);
+      content: ""; position: absolute; left: 0; top: 0.68em;
+      width: 7px; height: 1.5px; background: var(--gold);
     }
 
     .stage-visual {
@@ -315,7 +316,7 @@
     .sv-badge.gold { color: var(--gold); border-color: rgba(250, 201, 33, 0.35); }
     .sv-badge.sky { color: #93C5FD; border-color: rgba(147, 197, 253, 0.3); }
 
-    /* CHAPTER 2: WARM ALABASTER EDITORIAL BAND (#features) — Huge Contrast Break! */
+    /* CHAPTER 2: WARM ALABASTER EDITORIAL BAND (#features) - Huge Contrast Break */
     .paper-band {
       background: var(--paper-bg);
       color: var(--paper-text);
@@ -533,14 +534,14 @@
 
           <div class="hero-aside">
             <p class="hero-sub">
-              {{.Subheadline}} Built to keep mail delivery predictable, websites fast, DNS accurate, and server recovery effortless.
+              {{.Subheadline}} Manage domains, outbound mail routing, live DNS checks, websites, and server backups from one fast panel.
             </p>
             <div class="hero-actions">
               <a class="btn btn-primary" href="{{.WebmailURL}}">{{.CTALabel}} &rarr;</a>
-              <a class="btn btn-dark-ghost" href="#features">See What's Inside</a>
+              <a class="btn btn-dark-ghost" href="#features">Explore Features</a>
             </div>
             <p class="hero-maker">
-              Designed &amp; built by <strong>Rahul Manek</strong> at <a href="https://idevelop.pro" target="_blank" rel="noopener">iDevelop Pro</a>
+              Built by <strong>Rahul Manek</strong> &middot; <a href="https://idevelop.pro" target="_blank" rel="noopener">iDevelop Pro</a>
             </p>
           </div>
         </div>
@@ -549,18 +550,18 @@
           <div class="stage-bar">
             <div class="stage-tabs" role="tablist" aria-label="Platform preview">
               <button type="button" class="stage-tab active" data-stage="delivery">Mail Control</button>
-              <button type="button" class="stage-tab" data-stage="routing">Smart Routing</button>
+              <button type="button" class="stage-tab" data-stage="routing">Mail Routing</button>
               <button type="button" class="stage-tab" data-stage="hosting">Sites &amp; DNS</button>
-              <button type="button" class="stage-tab" data-stage="recovery">Instant Recovery</button>
+              <button type="button" class="stage-tab" data-stage="recovery">Backups</button>
             </div>
             <span class="stage-index" id="stage-index">01 / 04</span>
           </div>
 
           <div class="stage-body" id="stage-body">
             <div class="stage-copy">
-              <div class="stage-kicker" id="stage-kicker">Mail Delivery &amp; Policies</div>
-              <h2 id="stage-title">Complete visibility on every email—zero silent drops.</h2>
-              <p id="stage-desc">Track every accepted, relayed, quarantined, or policy-rejected email in real time with ordered rules and transparent diagnostics.</p>
+              <div class="stage-kicker" id="stage-kicker">Mail Delivery &amp; Rules</div>
+              <h2 id="stage-title">See the exact fate of every email, zero silent drops.</h2>
+              <p id="stage-desc">Track delivered, relayed, quarantined, or blocked messages live with ordered inbound/outbound rules and clear bounce reasons.</p>
               <ul class="stage-points" id="stage-points"></ul>
             </div>
             <div class="stage-visual" id="stage-visual"></div>
@@ -574,56 +575,56 @@
       <div class="wrap">
         <div class="paper-intro reveal">
           <div>
-            <div class="paper-kicker">Platform Craft</div>
-            <h2>Everything essential, engineered with <em>restraint.</em></h2>
+            <div class="paper-kicker">What It Handles</div>
+            <h2>Practical tools for mail and hosting, in <em>one panel.</em></h2>
           </div>
           <p>
-            One cohesive workspace for email delivery, web hosting, DNS clarity, and instant recovery—built for speed without the clutter.
+            Mailboxes, outbound relays, DNS checks, websites, databases, and backups organized cleanly so day-to-day server work stays simple.
           </p>
         </div>
 
         <div class="ledger-grid reveal">
           <article class="l-cell">
             <div class="l-num">01 / MAILBOXES</div>
-            <h3>Per-Mailbox Outbound Control</h3>
-            <p>Send directly from your server or route specific inboxes through transactional relays—independently on the same domain.</p>
+            <h3>Per-Mailbox Outbound Routing</h3>
+            <p>Send from your server IP or pick an SMTP relay per mailbox, even across different addresses on the same domain.</p>
           </article>
 
           <article class="l-cell">
             <div class="l-num">02 / POLICY</div>
-            <h3>Clear Filters &amp; Delivery Ledger</h3>
-            <p>Build ordered inbound and outbound rules with neutral bounce messages, quarantine review, and real-time message tracking.</p>
+            <h3>Ordered Filters &amp; Delivery Log</h3>
+            <p>Write priority-based inbound and outbound rules, hold risky mail in quarantine, and trace every transaction live.</p>
           </article>
 
           <article class="l-cell">
             <div class="l-num">03 / DNS HEALTH</div>
-            <h3>Automatic DNS Verification</h3>
-            <p>Live verification triggers automatically on domain creation and routing edits so missing MX, SPF, or DKIM records surface immediately.</p>
+            <h3>Automatic DNS Checks</h3>
+            <p>Missing MX, SPF, or DKIM records are checked automatically after domain setup or routing changes and flagged on your dashboard.</p>
           </article>
 
           <article class="l-cell">
             <div class="l-num">04 / HOSTING</div>
             <h3>Websites, Multi-PHP &amp; SSL</h3>
-            <p>Deploy static sites, application proxies, or selectable PHP versions with auto-renewing HTTPS certificates and isolated SFTP.</p>
+            <p>Host static sites, app proxies, or multiple PHP versions per domain with auto-renewing HTTPS, databases, and isolated SFTP.</p>
           </article>
 
           <article class="l-cell">
             <div class="l-num">05 / TRANSFERS</div>
-            <h3>Smooth Account Onboarding</h3>
-            <p>Bring over existing domains, mailboxes, contacts, and HTML signatures with zero password resets for your end users.</p>
+            <h3>Clean Account Transfers</h3>
+            <p>Move existing domains, mail folders, contacts, and HTML signatures over cleanly so users keep their same passwords.</p>
           </article>
 
           <article class="l-cell">
-            <div class="l-num">06 / RECOVERY</div>
-            <h3>Live-Safe Backups &amp; Archives</h3>
-            <p>Throttled snapshots protect active websites without lag—restore a single domain or export an encrypted portable archive anytime.</p>
+            <div class="l-num">06 / BACKUPS</div>
+            <h3>Live-Safe Backups &amp; Exports</h3>
+            <p>Throttled snapshots run without lagging live sites. Restore a single domain cleanly or download an encrypted portable archive.</p>
           </article>
         </div>
 
         <div class="promise-bar reveal">
           <div class="promise-copy">
-            <h3>Zero silent mail drops. <em>Instant</em> inbox access.</h3>
-            <p>Every email records an explicit verdict separate from spam scoring, and administrators can open any active mailbox directly—with calendars, contacts, and auto-discovery built in.</p>
+            <h3>Zero silent mail drops. <em>Direct</em> inbox access.</h3>
+            <p>Policy blocks stay separate from spam scoring, and admins can open any active mailbox in one click with calendars, contacts, and auto-discovery ready.</p>
           </div>
           <a class="btn btn-dark-ghost" href="#access">Mail Client Setup &rarr;</a>
         </div>
@@ -637,7 +638,7 @@
           <div class="access-copy">
             <span class="sec-tag">Mail Client Access</span>
             <h2>Ready for Outlook, Apple Mail &amp; Thunderbird.</h2>
-            <p>Pick your preferred protocol to copy server settings for <strong>{{.Hostname}}</strong>.</p>
+            <p>Pick a protocol below to copy server settings for <strong>{{.Hostname}}</strong>.</p>
             <div class="proto-tabs" role="tablist">
               <button type="button" class="proto-tab active" data-proto="imap">IMAP / SMTP</button>
               <button type="button" class="proto-tab" data-proto="jmap">Webmail &amp; JMAP</button>
@@ -655,7 +656,7 @@
       <div class="wrap">
         <div class="faq-head reveal">
           <div class="paper-kicker">Common Questions</div>
-          <h2>Straightforward answers, no guesswork.</h2>
+          <h2>Quick answers on how things work.</h2>
         </div>
 
         <div class="faq-list reveal" id="faq-grid">
@@ -664,7 +665,7 @@
               <span>Can different email accounts on one domain send through different relays?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a">Yes. Route one mailbox directly from the server and another via a transactional SMTP relay independently, with aligned DNS records generated automatically.</div>
+            <div class="faq-a">Yes. Route one mailbox directly from the server and another via an SMTP relay on the same domain, with matching DNS records generated automatically.</div>
           </div>
 
           <div class="faq-item">
@@ -680,7 +681,7 @@
               <span>Do backups slow down live websites or email delivery?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a">No. Backups are carefully resource-throttled so live sites, databases, and mail stay responsive while snapshots and exports run.</div>
+            <div class="faq-a">No. Backups are resource-throttled so live sites, databases, and mail stay responsive while snapshots and exports run.</div>
           </div>
 
           <div class="faq-item">
@@ -688,7 +689,7 @@
               <span>What can be restored from a backup or portable archive?</span>
               <span class="faq-plus">+</span>
             </button>
-            <div class="faq-a">Restore an entire server, only mail, only databases, or a single website domain in one click—even onto a fresh server.</div>
+            <div class="faq-a">Restore an entire server, only mail, only databases, or a single website domain in one click, even onto a fresh server.</div>
           </div>
         </div>
       </div>
@@ -699,10 +700,10 @@
       <div class="wrap">
         <div class="maker-row reveal">
           <div class="maker-copy">
-            <span class="sec-tag" style="margin-bottom:8px;">Creator &amp; Studio</span>
-            <h2>Crafted by <em>Rahul Manek</em> at iDevelop Pro</h2>
+            <span class="sec-tag" style="margin-bottom:8px;">Developer</span>
+            <h2>Built by <em>Rahul Manek</em> at iDevelop Pro</h2>
             <p>
-              <strong>{{.BrandName}}</strong> is built and maintained by <strong>Rahul Manek</strong> under <strong>iDevelop Pro</strong> (<code>idevelop.pro</code>)—independent software focused on speed, clean interfaces, and dependable server operations.
+              <strong>{{.BrandName}}</strong> is developed and maintained by <strong>Rahul Manek</strong> at <strong>iDevelop Pro</strong> (<code>idevelop.pro</code>) for fast mail delivery and practical Linux server management.
             </p>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:12px;">

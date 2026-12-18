@@ -79,16 +79,16 @@
   var stages = {
     delivery: {
       index: '01 / 04',
-      kicker: 'Mail Delivery & Policies',
-      title: 'Complete visibility on every email—zero silent drops.',
-      desc: 'Track every accepted, relayed, quarantined, or policy-rejected email in real time with ordered rules and transparent diagnostics.',
+      kicker: 'Mail Delivery & Rules',
+      title: 'See the exact fate of every email, zero silent drops.',
+      desc: 'Track delivered, relayed, quarantined, or blocked messages live with ordered inbound/outbound rules and clear bounce reasons.',
       points: [
-        'Ordered inbound & outbound policy engine',
-        'Custom neutral bounce notices without leaking rules',
-        'Instant quarantine review & one-click release'
+        'Ordered inbound and outbound mail filters',
+        'Custom bounce notices without leaking your rules',
+        'Quarantine review and 1-click release'
       ],
       visualTitle: 'Live Delivery Ledger',
-      visualPill: 'Real-time stream',
+      visualPill: 'Real-time log',
       cards: [
         { t: 'billing@ -> partner.example', s: 'Authenticated · Rule #1 matched', b: 'DELIVERED', tone: 'ok' },
         { t: 'support@ -> customer.org', s: 'Policy hold · Attachment review', b: 'QUARANTINE', tone: 'gold' },
@@ -97,56 +97,56 @@
     },
     routing: {
       index: '02 / 04',
-      kicker: 'Flexible Per-Mailbox Routing',
-      title: 'Assign different delivery routes per inbox—on the same domain.',
-      desc: 'Send transactional alerts through a dedicated relay while keeping day-to-day mailboxes on direct server delivery, without conflicts.',
+      kicker: 'Per-Mailbox Routing',
+      title: 'Send through different relays per inbox on the same domain.',
+      desc: 'Route alerts through a transactional SMTP relay while keeping regular inboxes on direct server delivery, without DNS conflicts.',
       points: [
-        'Per-mailbox Direct or SMTP Relay override',
-        'Unified SPF & 2048-bit DKIM DNS guidance',
-        'Real-time delivery webhook verification'
+        'Per-mailbox direct server IP or SMTP relay setting',
+        'Matching SPF and 2048-bit DKIM DNS records',
+        'Live webhook status from supported relay providers'
       ],
       visualTitle: 'Per-Inbox Route Map',
       visualPill: 'Per-address',
       cards: [
         { t: 'accounts@yourdomain', s: 'Outbound -> Direct Server Delivery', b: 'DIRECT', tone: 'ok' },
-        { t: 'alerts@yourdomain', s: 'Outbound -> Transactional SMTP Relay', b: 'RELAY', tone: 'gold' },
-        { t: 'catchall@yourdomain', s: 'Automatic fallback delivery', b: 'ROUTED', tone: 'sky' }
+        { t: 'alerts@yourdomain', s: 'Outbound -> SMTP Relay Profile', b: 'RELAY', tone: 'gold' },
+        { t: 'catchall@yourdomain', s: 'Domain fallback delivery', b: 'ROUTED', tone: 'sky' }
       ]
     },
     hosting: {
       index: '03 / 04',
-      kicker: 'Unified Sites & DNS',
-      title: 'Websites, SSL certificates, databases & DNS—kept in sync.',
-      desc: 'Launch sites with clean SSL auto-renewal, isolated SFTP access, and automatic live DNS verification whenever settings change.',
+      kicker: 'Websites & DNS',
+      title: 'Sites, SSL certificates, databases, and DNS kept aligned.',
+      desc: 'Host static sites, reverse proxies, or PHP apps with auto-renewing HTTPS, isolated SFTP access, and background DNS checks.',
       points: [
-        'Static, app proxy, and multi-version PHP hosting',
-        'Automated SSL issuance & renewal timers',
-        'Smart DNS checks distinguishing core vs optional records'
+        'Static sites, reverse proxy, and selectable PHP versions',
+        'Automatic SSL issuance and renewal timers',
+        'Required vs optional DNS checks flagged on overview'
       ],
-      visualTitle: 'Infrastructure Health',
+      visualTitle: 'Sites & DNS Health',
       visualPill: 'DNS & TLS',
       cards: [
         { t: 'Websites & SSL', s: 'HTTPS active · Auto-renew enabled', b: 'ONLINE', tone: 'ok' },
         { t: 'DNS Verification', s: 'MX, SPF, DKIM & DMARC checked live', b: 'ALIGNED', tone: 'gold' },
-        { t: 'Databases & SFTP', s: 'Isolated credentials & browser files', b: 'ISOLATED', tone: 'sky' }
+        { t: 'Databases & SFTP', s: 'Isolated credentials & web file access', b: 'ISOLATED', tone: 'sky' }
       ]
     },
     recovery: {
       index: '04 / 04',
-      kicker: 'Instant Snapshot & Export Recovery',
-      title: 'Protect entire servers or move single domains cleanly anytime.',
-      desc: 'Automated snapshots run quietly in the background, with one-click granular restore and encrypted portable recovery archives.',
+      kicker: 'Backups & Restores',
+      title: 'Back up busy servers safely and restore only what you need.',
+      desc: 'Scheduled backups run throttled so live websites stay fast, with 1-click full or per-domain restore and encrypted portable archives.',
       points: [
-        'Resource-throttled snapshots safe for busy live sites',
-        'Restore full server, mail only, websites, or one domain',
-        'Encrypted single-file portable export & upload'
+        'Throttled snapshots safe for live sites',
+        'Restore full server, mail only, databases, or one domain',
+        'Export and upload single encrypted archives between servers'
       ],
-      visualTitle: 'Disaster Recovery Readiness',
-      visualPill: 'AES-256 Archive',
+      visualTitle: 'Backup & Restore Ready',
+      visualPill: 'Encrypted Archive',
       cards: [
-        { t: 'Automated Daily Snapshot', s: 'Websites, Mail & Databases verified', b: 'READY', tone: 'ok' },
-        { t: '1-Click Domain Restore', s: 'Selective recovery without wiping peers', b: 'GRANULAR', tone: 'gold' },
-        { t: 'Portable Encrypted Archive', s: 'Download or migrate anywhere anytime', b: 'PORTABLE', tone: 'sky' }
+        { t: 'Automated Daily Snapshot', s: 'Websites, Mail & Databases checked', b: 'READY', tone: 'ok' },
+        { t: '1-Click Domain Restore', s: 'Selective recovery without touching peers', b: 'SELECTIVE', tone: 'gold' },
+        { t: 'Portable Encrypted Archive', s: 'Download or upload to any new server', b: 'PORTABLE', tone: 'sky' }
       ]
     }
   };
