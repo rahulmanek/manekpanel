@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   AppWindow,
@@ -29,7 +29,6 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { api, unwrap } from '@/api/client'
 import { BrandMark } from '@/components/BrandMark'
 import { NAV_GROUPS, NavTab, canAccessTab, defaultTabForRole, getAllowedNavItems } from '@/navigation'
 import { dispatchDeepNavigate } from '@/search'
@@ -115,16 +114,8 @@ export function AppShell({
   const [cmdQuery, setCmdQuery] = useState('')
   const [selectedIdx, setSelectedIdx] = useState(0)
   const listRef = useRef<HTMLDivElement | null>(null)
-  const isAdmin = userRole === 'owner' || userRole === 'admin'
   const allowedItems = useMemo(() => getAllowedNavItems(userRole), [userRole])
   const pageTitleByTab = useMemo(() => new Map(allowedItems.map((i) => [i.id, i.label])), [allowedItems])
-
-  const overviewQ = useQuery({
-    queryKey: ['admin-overview'],
-    queryFn: async () => unwrap(await api.GET('/api/v1/admin/overview')),
-    enabled: isAdmin,
-    refetchInterval: 15_000,
-  })
 
   // Universal search trigger: Cmd/Ctrl+K or '/'
   useEffect(() => {
@@ -150,26 +141,6 @@ export function AppShell({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
-
-  const counts = overviewQ.data?.counts
-  const queueCount = overviewQ.data?.queue_count ?? 0
-  const bannedCount = overviewQ.data?.fail2ban_banned ?? 0
-
-  const badgeFor = (id: NavTab): { text: string; tone: 'warn' | 'danger' | 'muted' } | null => {
-    if (id === 'queue' && queueCount > 0) return { text: String(queueCount), tone: 'warn' }
-    if (id === 'quarantine' && (counts?.quarantine_pending ?? 0) > 0)
-      return { text: String(counts?.quarantine_pending), tone: 'warn' }
-    if (id === 'firewall' && bannedCount > 0) return { text: String(bannedCount), tone: 'danger' }
-    if (id === 'mailboxes' && (counts?.total_mailboxes ?? 0) > 0)
-      return { text: String(counts?.total_mailboxes), tone: 'muted' }
-    if (id === 'domains' && (counts?.active_domains ?? 0) > 0)
-      return { text: String(counts?.active_domains), tone: 'muted' }
-    if (id === 'websites' && (counts?.total_websites ?? 0) > 0)
-      return { text: String(counts?.total_websites), tone: 'muted' }
-    if (id === 'databases' && (counts?.total_databases ?? 0) > 0)
-      return { text: String(counts?.total_databases), tone: 'muted' }
-    return null
-  }
 
   const searchResults = useMemo<UnifiedSearchHit[]>(() => {
     const rawQ = cmdQuery.trim().toLowerCase()
@@ -356,7 +327,6 @@ export function AppShell({
                   </div>
                   {items.map((item) => {
                     const isActive = activeTab === item.id
-                    const badge = badgeFor(item.id)
                     const Icon = NAV_ICONS[item.id]
                     return (
                       <button
@@ -388,21 +358,9 @@ export function AppShell({
                           />
                           <span className="truncate">{item.label}</span>
                         </span>
-                        {item.id === 'webmail' ? (
+                        {item.id === 'webmail' && (
                           <ExternalLink className="h-3 w-3 shrink-0 text-on-surface-variant transition-colors group-hover:text-on-surface" />
-                        ) : badge ? (
-                          <span
-                            className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums leading-none ${
-                              badge.tone === 'danger'
-                                ? 'bg-error-container/85 text-on-error-container'
-                                : badge.tone === 'warn'
-                                  ? 'bg-warning-container/85 text-on-warning-container'
-                                  : 'text-on-surface-variant'
-                            }`}
-                          >
-                            {badge.text}
-                          </span>
-                        ) : null}
+                        )}
                       </button>
                     )
                   })}
