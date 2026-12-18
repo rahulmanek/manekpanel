@@ -1172,7 +1172,8 @@ func TestDynamicPlatformIdentityAndRuntimeContracts(t *testing.T) {
 	if !strings.Contains(rootRec.Header().Get("X-Robots-Tag"), "index, follow") {
 		t.Fatalf("expected X-Robots-Tag index, follow on /, got %q", rootRec.Header().Get("X-Robots-Tag"))
 	}
-	if strings.Contains(rootRec.Body.String(), "/manekpanel") {
+	sanitizedRoot := strings.ReplaceAll(rootRec.Body.String(), "https://github.com/rahulmanek/manekpanel", "")
+	if strings.Contains(sanitizedRoot, "/manekpanel") {
 		t.Fatalf("public landing page must NOT expose panel_base_path")
 	}
 	if !strings.Contains(st2Rec.Header().Get("X-Robots-Tag"), "noindex") {

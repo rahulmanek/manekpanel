@@ -294,6 +294,7 @@ func TestPublicLandingInteractivePortalAndAssets(t *testing.T) {
 		`Rahul Manek`,
 		`iDevelop Pro`,
 		`https://idevelop.pro`,
+		`https://github.com/rahulmanek/manekpanel`,
 		`id="features"`,
 		`id="access"`,
 		`id="faq"`,
@@ -305,8 +306,9 @@ func TestPublicLandingInteractivePortalAndAssets(t *testing.T) {
 			t.Fatalf("GET / missing expected interactive/SEO marker %q", want)
 		}
 	}
-	for _, secretTerm := range []string{"/manekpanel", "Stalwart", "Restic", "hardlink", "cgroup", "$6$", "host-pill", "breathe"} {
-		if strings.Contains(body, secretTerm) {
+	sanitizedBody := strings.ReplaceAll(body, "https://github.com/rahulmanek/manekpanel", "")
+	for _, secretTerm := range []string{"/manekpanel", "Stalwart", "Restic", "hardlink", "cgroup", "$6$", "host-pill", "host-tag", "breathe"} {
+		if strings.Contains(sanitizedBody, secretTerm) {
 			t.Fatalf("GET / must not disclose internal implementation/cliche term %q", secretTerm)
 		}
 	}

@@ -48,6 +48,7 @@
         "applicationCategory": "BusinessApplication",
         "operatingSystem": "Linux",
         "url": "{{.BaseURL}}/",
+        "codeRepository": "https://github.com/rahulmanek/manekpanel",
         "author": { "@id": "https://idevelop.pro/#rahul-manek" },
         "creator": { "@id": "https://idevelop.pro/#rahul-manek" },
         "publisher": { "@id": "https://idevelop.pro/#organization" },
@@ -168,11 +169,7 @@
     }
     .nav-links a:hover { color: var(--ink-text); }
     .nav-links a:hover::after { transform: scaleX(1); transform-origin: left; }
-    .nav-right { display: flex; align-items: center; gap: 16px; }
-    .host-tag {
-      font-family: var(--mono); font-size: 12px; color: var(--ink-muted);
-      letter-spacing: -0.01em;
-    }
+    .nav-right { display: flex; align-items: center; gap: 14px; }
 
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -496,7 +493,7 @@
       .ledger-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 720px) {
-      .nav-links, .host-tag { display: none; }
+      .nav-links { display: none; }
       .ledger-grid { grid-template-columns: 1fr; }
       .hero-band { padding: 48px 0 56px; }
       .paper-band, .dark-band, .faq-band { padding: 60px 0; }
@@ -519,8 +516,7 @@
         <a href="#about">iDevelop Pro</a>
       </nav>
       <div class="nav-right">
-        <span class="host-tag">{{.Hostname}}</span>
-        <a class="btn btn-primary" href="{{.WebmailURL}}">{{.CTALabel}}</a>
+        <a class="btn btn-dark-ghost" href="https://github.com/rahulmanek/manekpanel" target="_blank" rel="noopener">GitHub &rarr;</a>
       </div>
     </div>
   </header>
@@ -710,15 +706,16 @@
             </p>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:12px;">
+            <a class="btn btn-primary" href="https://github.com/rahulmanek/manekpanel" target="_blank" rel="noopener">GitHub Repository &rarr;</a>
             <a class="btn btn-dark-ghost" href="https://idevelop.pro" target="_blank" rel="noopener">Visit idevelop.pro &rarr;</a>
-            <a class="btn btn-primary" href="{{.WebmailURL}}">{{.CTALabel}}</a>
           </div>
         </div>
 
         <footer class="foot-bar">
-          <span>{{.BrandName}} &middot; <a href="https://idevelop.pro" target="_blank" rel="noopener" style="color:var(--ink-text);text-decoration:none;">Rahul Manek &middot; iDevelop Pro</a> &middot; <code>{{.Hostname}}</code></span>
+          <span>{{.BrandName}} &middot; <a href="https://idevelop.pro" target="_blank" rel="noopener" style="color:var(--ink-text);text-decoration:none;">Rahul Manek &middot; iDevelop Pro</a></span>
           <span class="foot-links">
-            <a href="{{.WebmailURL}}">{{.CTALabel}}</a>
+            <a href="https://github.com/rahulmanek/manekpanel" target="_blank" rel="noopener">GitHub</a>
+            <a href="{{.WebmailURL}}">Webmail</a>
             <a href="/.well-known/autoconfig/mail/config-v1.1.xml">Autoconfig</a>
             <a href="/.well-known/mta-sts.txt">MTA-STS</a>
             <a href="https://idevelop.pro" target="_blank" rel="noopener">idevelop.pro</a>
