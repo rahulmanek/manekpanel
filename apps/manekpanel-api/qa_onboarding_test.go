@@ -1062,6 +1062,9 @@ func TestDynamicPlatformIdentityAndRuntimeContracts(t *testing.T) {
 
 	doReq := func(method, path, body, sess string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		mu.Lock()
+		req.Host = fakeDB.settings.PanelHostname
+		mu.Unlock()
 		if body != "" {
 			req.Header.Set("Content-Type", "application/json")
 		}
@@ -1613,6 +1616,7 @@ func TestRegressionContractGuards(t *testing.T) {
 
 	doReq := func(method, path, body, sess string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Host = fakeDB.settings.PanelHostname
 		if body != "" {
 			req.Header.Set("Content-Type", "application/json")
 		}
@@ -1832,6 +1836,7 @@ func TestWebmailSSOAndImpersonationProxy(t *testing.T) {
 
 	doReq := func(method, path, body, sess string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Host = cfg.Hostname
 		if body != "" {
 			req.Header.Set("Content-Type", "application/json")
 		}
@@ -1878,6 +1883,7 @@ func TestWebmailSSOAndImpersonationProxy(t *testing.T) {
 
 	// 3. Exchange works same-origin even when panel_session cookie is present without X-CSRF-Token.
 	exReq := httptest.NewRequest(http.MethodPost, "/api/v1/mail/webmail-sso/exchange", strings.NewReader(`{"code":"`+ssoCode+`"}`))
+	exReq.Host = cfg.Hostname
 	exReq.Header.Set("Content-Type", "application/json")
 	exReq.Header.Set("Cookie", "panel_session="+tenantASess)
 	exRec := httptest.NewRecorder()
@@ -1986,6 +1992,7 @@ func TestBackupRestoreAndCapsuleRBACContracts(t *testing.T) {
 
 	doReq := func(method, path, body, sess string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Host = cfg.Hostname
 		if body != "" {
 			req.Header.Set("Content-Type", "application/json")
 		}

@@ -406,7 +406,11 @@ bantime = 3600
 				fmt.Printf("\n  %s[WARN]%s ACME SSL issuance skipped (%v). Run: manekpanel issue-ssl %s %s\n", ansiAmber, ansiReset, err, hostname, adminEmail)
 				return nil
 			}
-			sslConf, err := nginx.RenderPanelHost(hostname, true)
+			sslConf, err := nginx.RenderPanelHostWithOpts(nginx.PanelHostOpts{
+				Hostname:           hostname,
+				SSLEnabled:         true,
+				SSLRejectHandshake: nginx.SupportsSSLRejectHandshake(),
+			})
 			if err != nil {
 				return err
 			}

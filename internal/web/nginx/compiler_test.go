@@ -58,6 +58,9 @@ func TestRenderSiteVariants(t *testing.T) {
 		t.Fatalf("RenderPanelHost: %v", err)
 	}
 	for _, want := range []string{
+		"listen 80 default_server;",
+		"listen 443 ssl default_server;",
+		"return 444;",
 		"server_name panel.example.com;",
 		"/etc/manekpanel/certs/panel.example.com/fullchain.pem",
 		"/.well-known/acme-challenge/",
@@ -147,15 +150,18 @@ func TestRenderPanelHostWithOptsDynamicAndSecurity(t *testing.T) {
 	}
 
 	tlsConf, err := RenderPanelHostWithOpts(PanelHostOpts{
-		Hostname:         "panel.example.net",
-		SSLEnabled:       true,
-		PanelUpstream:    "127.0.0.1:9090",
-		StalwartUpstream: "http://127.0.0.1:8680",
+		Hostname:           "panel.example.net",
+		SSLEnabled:         true,
+		SSLRejectHandshake: true,
+		PanelUpstream:      "127.0.0.1:9090",
+		StalwartUpstream:   "http://127.0.0.1:8680",
 	})
 	if err != nil {
 		t.Fatalf("RenderPanelHostWithOpts tls: %v", err)
 	}
 	for _, want := range []string{
+		"listen 443 ssl default_server;",
+		"ssl_reject_handshake on;",
 		"listen 443 ssl;",
 		"http2 on;",
 		"Strict-Transport-Security",

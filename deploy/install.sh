@@ -2201,15 +2201,42 @@ configure_nginx_and_tls() {
 
   local listen_v6_80="# IPv6 disabled on host"
   local listen_v6_443="# IPv6 disabled on host"
+  local listen_v6_80_def="# IPv6 disabled on host"
+  local listen_v6_443_def="# IPv6 disabled on host"
   if [[ "${BIND_WILDCARD}" == "[::]" ]]; then
     listen_v6_80="listen [::]:80;"
     listen_v6_443="listen [::]:443 ssl;"
+    listen_v6_80_def="listen [::]:80 default_server;"
+    listen_v6_443_def="listen [::]:443 ssl default_server;"
+  fi
+
+  local ssl_reject_block
+  local ng_ver
+  ng_ver="$(nginx -v 2>&1 | sed -n 's/.*nginx\/\([0-9.]*\).*/\1/p' | head -n1)"
+  if [[ -n "${ng_ver}" ]] && dpkg --compare-versions "${ng_ver}" ge "1.19.4" 2>/dev/null; then
+    ssl_reject_block="server {
+    listen 443 ssl default_server;
+    ${listen_v6_443_def}
+    server_name _;
+    ssl_reject_handshake on;
+}"
+  else
+    ssl_reject_block="server {
+    listen 443 ssl default_server;
+    ${listen_v6_443_def}
+    server_name _;
+    ssl_certificate     /etc/manekpanel/certs/${PANEL_HOSTNAME}/fullchain.pem;
+    ssl_certificate_key /etc/manekpanel/certs/${PANEL_HOSTNAME}/privkey.pem;
+    server_tokens off;
+    return 444;
+}"
   fi
 
   # Start HTTP listener first so ACME HTTP-01 challenges work immediately
   render_template "${REPO_ROOT}/deploy/nginx/panel-http.conf.tmpl" /etc/nginx/sites-available/manekpanel.conf \
     "PANEL_HOSTNAME" "${PANEL_HOSTNAME}" \
-    "LISTEN_V6_80" "${listen_v6_80}"
+    "LISTEN_V6_80" "${listen_v6_80}" \
+    "LISTEN_V6_80_DEFAULT" "${listen_v6_80_def}"
   ln -sf /etc/nginx/sites-available/manekpanel.conf /etc/nginx/sites-enabled/manekpanel.conf
   nginx -t >>"${INSTALL_LOG}" 2>&1 || { ui_show_log_tail "Nginx HTTP bootstrap config failed"; die "nginx -t failed."; }
   systemctl enable --now nginx >>"${INSTALL_LOG}" 2>&1
@@ -2236,7 +2263,9 @@ configure_nginx_and_tls() {
   render_template "${REPO_ROOT}/deploy/nginx/panel.conf.tmpl" /etc/nginx/sites-available/manekpanel.conf \
     "PANEL_HOSTNAME" "${PANEL_HOSTNAME}" \
     "LISTEN_V6_80" "${listen_v6_80}" \
-    "LISTEN_V6_443" "${listen_v6_443}"
+    "LISTEN_V6_443" "${listen_v6_443}" \
+    "LISTEN_V6_80_DEFAULT" "${listen_v6_80_def}" \
+    "SSL_REJECT_BLOCK" "${ssl_reject_block}"
   nginx -t >>"${INSTALL_LOG}" 2>&1 || { ui_show_log_tail "Nginx TLS config failed"; die "nginx -t failed."; }
   systemctl reload nginx >>"${INSTALL_LOG}" 2>&1
 

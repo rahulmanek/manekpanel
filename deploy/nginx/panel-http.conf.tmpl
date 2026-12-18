@@ -1,5 +1,13 @@
 # HTTP bootstrap / --no-ssl Nginx template for ACME HTTP-01 challenge and initial control plane access.
-# Placeholders: {{PANEL_HOSTNAME}}, {{LISTEN_V6_80}}
+# Placeholders: {{PANEL_HOSTNAME}}, {{LISTEN_V6_80}}, {{LISTEN_V6_80_DEFAULT}}
+server {
+    listen 80 default_server;
+    {{LISTEN_V6_80_DEFAULT}}
+    server_name _;
+    server_tokens off;
+    return 444;
+}
+
 server {
     listen 80;
     {{LISTEN_V6_80}}

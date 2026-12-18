@@ -355,10 +355,34 @@ func TestRelayWebhookURLBuilderAndAuthBoundary(t *testing.T) {
 		{http.MethodPost, "/api/v1/admin/relays/" + id + "/webhook-secret"},
 	} {
 		req := httptest.NewRequest(ep.m, ep.p, nil)
+		req.Host = "post.example.com"
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusUnauthorized && rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("%s %s expected 401/503 unauthenticated, got %d", ep.m, ep.p, rec.Code)
 		}
+	}
+
+	// Unknown external host headers (e.g. stale domain pointing at server IP) must be rejected cleanly with 421 + noindex.
+	for _, p := range []string{"/", "/robots.txt", "/sitemap.xml", "/manekpanel/", "/api/v1/auth/status"} {
+		badReq := httptest.NewRequest(http.MethodGet, p, nil)
+		badReq.Host = "rogue-domain.shop"
+		badRec := httptest.NewRecorder()
+		h.ServeHTTP(badRec, badReq)
+		if badRec.Code != http.StatusMisdirectedRequest {
+			t.Fatalf("GET %s with unrecognized Host expected 421, got %d", p, badRec.Code)
+		}
+		if !strings.Contains(badRec.Header().Get("X-Robots-Tag"), "noindex") {
+			t.Fatalf("GET %s with unrecognized Host must set noindex, got %q", p, badRec.Header().Get("X-Robots-Tag"))
+		}
+	}
+
+	// Client mail autodiscovery / MTA-STS on hosted domains remains allowed.
+	mtaReq := httptest.NewRequest(http.MethodGet, "/.well-known/mta-sts.txt", nil)
+	mtaReq.Host = "mta-sts.client.example"
+	mtaRec := httptest.NewRecorder()
+	h.ServeHTTP(mtaRec, mtaReq)
+	if mtaRec.Code != http.StatusOK {
+		t.Fatalf("GET /.well-known/mta-sts.txt on client mail host expected 200, got %d", mtaRec.Code)
 	}
 }

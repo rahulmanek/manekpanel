@@ -343,6 +343,7 @@ func setServerIdentity(p rpc.ServerIdentityParams) (*rpc.ServerIdentityResult, e
 
 	availPath := "/etc/nginx/sites-available/manekpanel.conf"
 	enabledPath := "/etc/nginx/sites-enabled/manekpanel.conf"
+	_ = os.Remove("/etc/nginx/sites-enabled/default")
 	prevConf, hadPrev := readIfExists(availPath)
 
 	writeAndTestNginx := func(content string) error {
@@ -365,13 +366,15 @@ func setServerIdentity(p rpc.ServerIdentityParams) (*rpc.ServerIdentityResult, e
 	}
 
 	hasV6 := hasHostIPv6()
+	rejectHandshake := nginx.SupportsSSLRejectHandshake()
 	if !sslReady || p.IssueSSL {
 		httpConf, err := nginx.RenderPanelHostWithOpts(nginx.PanelHostOpts{
-			Hostname:         dom,
-			SSLEnabled:       false,
-			ListenIPv6:       hasV6,
-			PanelUpstream:    agentCfg.ListenAddr,
-			StalwartUpstream: agentCfg.StalwartBaseURL,
+			Hostname:           dom,
+			SSLEnabled:         false,
+			SSLRejectHandshake: rejectHandshake,
+			ListenIPv6:         hasV6,
+			PanelUpstream:      agentCfg.ListenAddr,
+			StalwartUpstream:   agentCfg.StalwartBaseURL,
 		})
 		if err != nil {
 			return nil, err
@@ -399,11 +402,12 @@ func setServerIdentity(p rpc.ServerIdentityParams) (*rpc.ServerIdentityResult, e
 	}
 
 	finalConf, err := nginx.RenderPanelHostWithOpts(nginx.PanelHostOpts{
-		Hostname:         dom,
-		SSLEnabled:       sslReady,
-		ListenIPv6:       hasV6,
-		PanelUpstream:    agentCfg.ListenAddr,
-		StalwartUpstream: agentCfg.StalwartBaseURL,
+		Hostname:           dom,
+		SSLEnabled:         sslReady,
+		SSLRejectHandshake: rejectHandshake,
+		ListenIPv6:         hasV6,
+		PanelUpstream:      agentCfg.ListenAddr,
+		StalwartUpstream:   agentCfg.StalwartBaseURL,
 	})
 	if err != nil {
 		return nil, err

@@ -186,6 +186,11 @@ func (s *server) securityMiddleware(next http.Handler) http.Handler {
 			strings.HasPrefix(r.URL.Path, "/autodiscover") {
 			h.Set("X-Robots-Tag", "noindex, nofollow, noarchive")
 		}
+		if !s.isAllowedRequestHost(r) {
+			h.Set("X-Robots-Tag", "noindex, nofollow, noarchive")
+			http.Error(w, "misdirected host", http.StatusMisdirectedRequest)
+			return
+		}
 		if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
 			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
@@ -252,6 +257,43 @@ func (s *server) isAllowedOrigin(r *http.Request) bool {
 	}
 	effHost := s.effectiveHostname(r.Context())
 	return effHost != "" && strings.EqualFold(u.Hostname(), effHost)
+}
+
+func normalizeHostOnly(raw string) string {
+	h := strings.TrimSpace(raw)
+	if h == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(h); err == nil {
+		h = host
+	}
+	h = strings.TrimPrefix(h, "[")
+	h = strings.TrimSuffix(h, "]")
+	return strings.ToLower(strings.TrimSuffix(h, "."))
+}
+
+func (s *server) isAllowedRequestHost(r *http.Request) bool {
+	// Mail client autodiscovery, MTA-STS, JMAP/DAV proxy, and internal hooks can be addressed via tenant mail subdomains or loopback.
+	p := r.URL.Path
+	if p == "/.well-known/mta-sts.txt" ||
+		p == "/.well-known/autoconfig/mail/config-v1.1.xml" ||
+		p == "/.well-known/jmap" ||
+		strings.EqualFold(p, "/autodiscover/autodiscover.xml") ||
+		p == "/email.mobileconfig" ||
+		strings.HasPrefix(p, "/jmap/") ||
+		strings.HasPrefix(p, "/dav/") ||
+		strings.HasPrefix(p, "/internal/") {
+		return true
+	}
+	reqHost := normalizeHostOnly(r.Host)
+	if reqHost == "127.0.0.1" || reqHost == "localhost" || reqHost == "mail.localhost" || reqHost == "::1" {
+		return true
+	}
+	expected := normalizeHostOnly(s.effectiveHostname(r.Context()))
+	if expected == "" || expected == "localhost" || expected == "mail.localhost" || expected == "127.0.0.1" || expected == "::1" {
+		return true
+	}
+	return reqHost != "" && strings.EqualFold(reqHost, expected)
 }
 
 func (u *authUser) isGlobalAdmin() bool {

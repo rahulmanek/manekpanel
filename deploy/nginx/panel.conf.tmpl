@@ -1,5 +1,15 @@
 # Production Nginx virtual host template for the control panel.
-# Placeholders: {{PANEL_HOSTNAME}}, {{LISTEN_V6_80}}, {{LISTEN_V6_443}}
+# Placeholders: {{PANEL_HOSTNAME}}, {{LISTEN_V6_80}}, {{LISTEN_V6_443}}, {{LISTEN_V6_80_DEFAULT}}, {{SSL_REJECT_BLOCK}}
+server {
+    listen 80 default_server;
+    {{LISTEN_V6_80_DEFAULT}}
+    server_name _;
+    server_tokens off;
+    return 444;
+}
+
+{{SSL_REJECT_BLOCK}}
+
 server {
     listen 80;
     {{LISTEN_V6_80}}

@@ -2,15 +2,44 @@ package nginx
 
 import (
 	"fmt"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
 var (
 	validDomainRe  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 	validPHPVersRe = regexp.MustCompile(`^(?:7\.[0-4]|8\.[0-9])$`)
+	nginxVersionRe = regexp.MustCompile(`nginx/(\d+)\.(\d+)\.(\d+)`)
 )
+
+// SupportsSSLRejectHandshake reports whether the local Nginx binary supports ssl_reject_handshake (>= 1.19.4).
+func SupportsSSLRejectHandshake() bool {
+	out, err := exec.Command("nginx", "-v").CombinedOutput()
+	if err != nil {
+		return false
+	}
+	return parseNginxSupportsSSLRejectHandshake(string(out))
+}
+
+func parseNginxSupportsSSLRejectHandshake(versionText string) bool {
+	m := nginxVersionRe.FindStringSubmatch(versionText)
+	if len(m) != 4 {
+		return false
+	}
+	maj, _ := strconv.Atoi(m[1])
+	min, _ := strconv.Atoi(m[2])
+	patch, _ := strconv.Atoi(m[3])
+	if maj != 1 {
+		return maj > 1
+	}
+	if min != 19 {
+		return min > 19
+	}
+	return patch >= 4
+}
 
 // IsValidDomain reports whether dom is a normalized valid multi-label DNS domain name.
 func IsValidDomain(dom string) bool {
@@ -171,11 +200,12 @@ server {
 
 // PanelHostOpts configures dynamic Nginx host rendering for the control plane and same-origin JMAP/Webmail proxy.
 type PanelHostOpts struct {
-	Hostname         string
-	SSLEnabled       bool
-	ListenIPv6       bool
-	PanelUpstream    string
-	StalwartUpstream string
+	Hostname           string
+	SSLEnabled         bool
+	SSLRejectHandshake bool
+	ListenIPv6         bool
+	PanelUpstream      string
+	StalwartUpstream   string
 }
 
 // RenderPanelHost renders the main control plane Nginx vhost dynamically for hostname using default local upstreams.
@@ -448,13 +478,26 @@ func RenderPanelHostWithOpts(opts PanelHostOpts) (string, error) {
 
 	listen80 := "    listen 80;"
 	listen443 := "    listen 443 ssl;"
+	listen80Def := "    listen 80 default_server;"
+	listen443Def := "    listen 443 ssl default_server;"
 	if opts.ListenIPv6 {
 		listen80 += "\n    listen [::]:80;"
 		listen443 += "\n    listen [::]:443 ssl;"
+		listen80Def += "\n    listen [::]:80 default_server;"
+		listen443Def += "\n    listen [::]:443 ssl default_server;"
 	}
 
+	rejectHTTP := fmt.Sprintf(`server {
+%s
+    server_name _;
+    server_tokens off;
+    return 444;
+}`, listen80Def)
+
 	if !opts.SSLEnabled {
-		return fmt.Sprintf(`server {
+		return fmt.Sprintf(`%s
+
+server {
 %s
     server_name %s;
 
@@ -467,7 +510,7 @@ func RenderPanelHostWithOpts(opts PanelHostOpts) (string, error) {
 
 %s
 }
-`, listen80, dom, acmeLoc, sharedAppLocs, proxyHTTP), nil
+`, rejectHTTP, listen80, dom, acmeLoc, sharedAppLocs, proxyHTTP), nil
 	}
 
 	proxyHTTPS := fmt.Sprintf(`    location / {
@@ -488,7 +531,27 @@ func RenderPanelHostWithOpts(opts PanelHostOpts) (string, error) {
 
 	certPath := fmt.Sprintf("/etc/manekpanel/certs/%s/fullchain.pem", dom)
 	keyPath := fmt.Sprintf("/etc/manekpanel/certs/%s/privkey.pem", dom)
-	return fmt.Sprintf(`server {
+	rejectHTTPS := fmt.Sprintf(`server {
+%s
+    server_name _;
+    ssl_certificate     %s;
+    ssl_certificate_key %s;
+    server_tokens off;
+    return 444;
+}`, listen443Def, certPath, keyPath)
+	if opts.SSLRejectHandshake {
+		rejectHTTPS = fmt.Sprintf(`server {
+%s
+    server_name _;
+    ssl_reject_handshake on;
+}`, listen443Def)
+	}
+
+	return fmt.Sprintf(`%s
+
+%s
+
+server {
 %s
     server_name %s;
 
@@ -522,7 +585,7 @@ server {
 
 %s
 }
-`, listen80, dom, acmeLoc, listen443, dom, certPath, keyPath, acmeLoc, sharedAppLocs, proxyHTTPS), nil
+`, rejectHTTP, rejectHTTPS, listen80, dom, acmeLoc, listen443, dom, certPath, keyPath, acmeLoc, sharedAppLocs, proxyHTTPS), nil
 }
 
 // RenderMailSubdomainProxy renders an Nginx virtual host for mta-sts.<domain> or autoconfig.<domain>
