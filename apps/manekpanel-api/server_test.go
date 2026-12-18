@@ -298,14 +298,17 @@ func TestPublicLandingInteractivePortalAndAssets(t *testing.T) {
 		`id="access"`,
 		`id="faq"`,
 		`id="about"`,
+		`id="stage-body"`,
 		`/assets/portal.js?v=`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("GET / missing expected interactive/SEO marker %q", want)
 		}
 	}
-	if strings.Contains(body, "/manekpanel") {
-		t.Fatalf("GET / leaked private panel_base_path /manekpanel")
+	for _, secretTerm := range []string{"/manekpanel", "Stalwart", "Restic", "hardlink", "cgroup", "$6$"} {
+		if strings.Contains(body, secretTerm) {
+			t.Fatalf("GET / must not disclose internal implementation/private term %q", secretTerm)
+		}
 	}
 	if !strings.Contains(rec.Header().Get("X-Robots-Tag"), "index, follow") {
 		t.Fatalf("GET / expected X-Robots-Tag index, follow, got %q", rec.Header().Get("X-Robots-Tag"))
@@ -321,7 +324,7 @@ func TestPublicLandingInteractivePortalAndAssets(t *testing.T) {
 		t.Fatalf("GET /assets/portal.js unexpected Content-Type %q", ct)
 	}
 	jsBody := jsRec.Body.String()
-	if !strings.Contains(jsBody, "proto-grid") || !strings.Contains(jsBody, "faq-grid") {
+	if !strings.Contains(jsBody, "stage-body") || !strings.Contains(jsBody, "proto-grid") {
 		t.Fatalf("GET /assets/portal.js missing interactive modules")
 	}
 	if strings.Contains(jsBody, "/manekpanel") {

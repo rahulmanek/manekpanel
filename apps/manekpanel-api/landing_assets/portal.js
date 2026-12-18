@@ -11,7 +11,9 @@
     } catch (_) {}
   }
 
-  /* Toast & Clipboard Copy */
+  /* =========================================================================
+   * 1. Toast & Clipboard Copy
+   * ========================================================================= */
   var toastEl = document.getElementById('portal-toast');
   var toastTimer = null;
   function showToast(msg) {
@@ -53,14 +55,178 @@
     document.body.removeChild(ta);
   }
 
-  var hostCopyBtn = document.getElementById('copy-host-btn');
-  if (hostCopyBtn) {
-    hostCopyBtn.addEventListener('click', function () {
-      copyValue(hostCopyBtn.getAttribute('data-copy') || boot.hostname);
-    });
+  /* =========================================================================
+   * 2. Scroll Reveal Animations
+   * ========================================================================= */
+  var reveals = Array.prototype.slice.call(document.querySelectorAll('.reveal'));
+  if ('IntersectionObserver' in window && reveals.length > 0) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('in');
+          io.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    reveals.forEach(function (el) { io.observe(el); });
+  } else {
+    reveals.forEach(function (el) { el.classList.add('in'); });
   }
 
-  /* Mail Access Protocol Tabs */
+  /* =========================================================================
+   * 3. Interactive Product Showcase Tabs (Hero Stage)
+   * ========================================================================= */
+  var stages = {
+    delivery: {
+      kicker: 'Mail Delivery & Policies',
+      title: 'Complete visibility on every email—zero silent drops.',
+      desc: 'Track every accepted, relayed, quarantined, or policy-rejected email in real time with ordered rules and transparent diagnostics.',
+      points: [
+        'Ordered inbound & outbound policy engine',
+        'Custom neutral bounce notices without leaking rules',
+        'Instant quarantine review & one-click release'
+      ],
+      visualTitle: 'Live Delivery Ledger',
+      visualPill: 'ACTIVE',
+      cards: [
+        { t: 'billing@ -> partner.example', s: 'Authenticated · Rule #1 matched', b: 'DELIVERED', tone: 'ok' },
+        { t: 'support@ -> customer.org', s: 'Policy hold · Attachment review', b: 'QUARANTINE', tone: 'gold' },
+        { t: 'promo@ -> unknown.net', s: 'Blocked by outbound destination rule', b: 'POLICY 550', tone: 'sky' }
+      ]
+    },
+    routing: {
+      kicker: 'Flexible Per-Mailbox Routing',
+      title: 'Assign different delivery routes per inbox—on the same domain.',
+      desc: 'Send transactional alerts through a dedicated relay while keeping day-to-day mailboxes on direct server delivery, without conflicts.',
+      points: [
+        'Per-mailbox Direct or SMTP Relay override',
+        'Unified SPF & 2048-bit DKIM DNS guidance',
+        'Real-time delivery webhook verification'
+      ],
+      visualTitle: 'Per-Inbox Route Map',
+      visualPill: 'SYNCED',
+      cards: [
+        { t: 'accounts@yourdomain', s: 'Outbound -> Direct Server Delivery', b: 'DIRECT', tone: 'ok' },
+        { t: 'alerts@yourdomain', s: 'Outbound -> Transactional SMTP Relay', b: 'RELAY + HOOK', tone: 'gold' },
+        { t: 'catchall@yourdomain', s: 'Automatic fallback delivery', b: 'ROUTED', tone: 'sky' }
+      ]
+    },
+    hosting: {
+      kicker: 'Unified Sites & DNS',
+      title: 'Websites, SSL certificates, databases & DNS—kept in sync.',
+      desc: 'Launch sites with clean SSL auto-renewal, isolated SFTP access, and automatic live DNS verification whenever settings change.',
+      points: [
+        'Static, app proxy, and multi-version PHP hosting',
+        'Automated SSL issuance & renewal timers',
+        'Smart DNS checks distinguishing core vs optional records'
+      ],
+      visualTitle: 'Infrastructure Health',
+      visualPill: 'VERIFIED',
+      cards: [
+        { t: 'Websites & SSL', s: 'HTTPS active · Auto-renew enabled', b: 'ONLINE', tone: 'ok' },
+        { t: 'DNS Verification', s: 'MX, SPF, DKIM & DMARC checked live', b: 'ALIGNED', tone: 'gold' },
+        { t: 'Databases & SFTP', s: 'Isolated credentials & browser files', b: 'ISOLATED', tone: 'sky' }
+      ]
+    },
+    recovery: {
+      kicker: 'Instant Snapshot & Export Recovery',
+      title: 'Protect entire servers or move single domains cleanly anytime.',
+      desc: 'Automated snapshots run quietly in the background, with one-click granular restore and encrypted portable recovery archives.',
+      points: [
+        'Resource-throttled snapshots safe for busy live sites',
+        'Restore full server, mail only, websites, or one domain',
+        'Encrypted single-file portable export & upload'
+      ],
+      visualTitle: 'Disaster Recovery Readiness',
+      visualPill: 'VERIFIED',
+      cards: [
+        { t: 'Automated Daily Snapshot', s: 'Websites, Mail & Databases verified', b: 'HEALTHY', tone: 'ok' },
+        { t: '1-Click Domain Restore', s: 'Selective recovery without wiping peers', b: 'READY', tone: 'gold' },
+        { t: 'Portable Encrypted Archive', s: 'Download or migrate anywhere anytime', b: 'AES-256', tone: 'sky' }
+      ]
+    }
+  };
+
+  var stageBody = document.getElementById('stage-body');
+  var stageKicker = document.getElementById('stage-kicker');
+  var stageTitle = document.getElementById('stage-title');
+  var stageDesc = document.getElementById('stage-desc');
+  var stagePoints = document.getElementById('stage-points');
+  var stageVisual = document.getElementById('stage-visual');
+
+  function renderStage(key) {
+    var s = stages[key] || stages.delivery;
+    if (stageKicker) stageKicker.textContent = s.kicker;
+    if (stageTitle) stageTitle.textContent = s.title;
+    if (stageDesc) stageDesc.textContent = s.desc;
+
+    if (stagePoints) {
+      while (stagePoints.firstChild) stagePoints.removeChild(stagePoints.firstChild);
+      s.points.forEach(function (pt) {
+        var li = document.createElement('li');
+        li.textContent = pt;
+        stagePoints.appendChild(li);
+      });
+    }
+
+    if (stageVisual) {
+      while (stageVisual.firstChild) stageVisual.removeChild(stageVisual.firstChild);
+      var head = document.createElement('div');
+      head.className = 'sv-head';
+      var hl = document.createElement('span');
+      hl.textContent = s.visualTitle;
+      var hp = document.createElement('span');
+      hp.className = 'sv-pill';
+      hp.textContent = s.visualPill;
+      head.appendChild(hl);
+      head.appendChild(hp);
+      stageVisual.appendChild(head);
+
+      s.cards.forEach(function (c) {
+        var card = document.createElement('div');
+        card.className = 'sv-card';
+        var left = document.createElement('div');
+        var t = document.createElement('div');
+        t.className = 'sv-title';
+        t.textContent = c.t;
+        var sub = document.createElement('div');
+        sub.className = 'sv-sub';
+        sub.textContent = c.s;
+        left.appendChild(t);
+        left.appendChild(sub);
+
+        var badge = document.createElement('span');
+        badge.className = 'sv-badge ' + c.tone;
+        badge.textContent = c.b;
+
+        card.appendChild(left);
+        card.appendChild(badge);
+        stageVisual.appendChild(card);
+      });
+    }
+  }
+
+  document.querySelectorAll('.stage-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      var key = tab.getAttribute('data-stage') || 'delivery';
+      document.querySelectorAll('.stage-tab').forEach(function (t) { t.classList.remove('active'); });
+      tab.classList.add('active');
+      if (stageBody) {
+        stageBody.classList.add('is-switching');
+        setTimeout(function () {
+          renderStage(key);
+          stageBody.classList.remove('is-switching');
+        }, 120);
+      } else {
+        renderStage(key);
+      }
+    });
+  });
+  renderStage('delivery');
+
+  /* =========================================================================
+   * 4. Mail Access Protocol Tabs (#access)
+   * ========================================================================= */
   var protocols = {
     imap: [
       { k: 'IMAP Incoming Server', v: boot.hostname },
@@ -131,7 +297,9 @@
   });
   renderProto('imap');
 
-  /* FAQ Accordion */
+  /* =========================================================================
+   * 5. FAQ Accordion
+   * ========================================================================= */
   document.querySelectorAll('#faq-grid .faq-q').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var item = btn.closest('.faq-item');
