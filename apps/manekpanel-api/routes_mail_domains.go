@@ -240,6 +240,7 @@ func (s *server) registerMailDomainRoutes() {
 			}
 		}
 		s.audit(ctx, &u.ID, "mail.domain_create", "domain", dom.ID.String(), map[string]any{"name": dom.Name, "dkim_selector": dom.DkimSelector})
+		s.triggerDomainDNSVerifyAsync(dom.ID)
 		return &struct{ Body DomainDTO }{Body: buildDomainDTO(
 			dom.ID, dom.Name,
 			dom.DkimSelector, dom.DkimPublic, dom.CatchAllEmail, dom.MailRouting,
@@ -335,6 +336,7 @@ func (s *server) registerMailDomainRoutes() {
 			}
 		}
 		s.audit(ctx, &u.ID, "mail.domain_settings", "domain", dom.ID.String(), map[string]any{"catch_all": dom.CatchAllEmail, "mail_routing": dom.MailRouting, "mta_sts_enabled": dom.MtaStsEnabled})
+		s.triggerDomainDNSVerifyAsync(dom.ID)
 		return &struct{ Body DomainDTO }{Body: buildDomainDTO(
 			dom.ID, dom.Name,
 			dom.DkimSelector, dom.DkimPublic, dom.CatchAllEmail, dom.MailRouting,
@@ -396,6 +398,7 @@ func (s *server) registerMailDomainRoutes() {
 			}
 		}
 		s.audit(ctx, &u.ID, "mail.domain_dkim_rotate", "domain", dom.ID.String(), map[string]any{"dkim_selector": dom.DkimSelector})
+		s.triggerDomainDNSVerifyAsync(dom.ID)
 		return &struct{ Body DomainDTO }{Body: buildDomainDTO(
 			dom.ID, dom.Name,
 			dom.DkimSelector, dom.DkimPublic, dom.CatchAllEmail, dom.MailRouting,
@@ -645,30 +648,8 @@ func (s *server) registerMailDomainRoutes() {
 		if err := s.requireTenantAccess(u, dom.TenantID); err != nil {
 			return nil, err
 		}
-		includeBrevo := s.domainUsesBrevo(ctx, dom.ID)
-		mailHost := s.effectiveHostname(ctx)
-		serverIP := strings.TrimSpace(in.Body.ServerIP)
-		if serverIP == "" {
-			serverIP = s.effectiveServerIP(ctx, mailHost)
-		}
-		recs := cloudflare.BuildRequiredRecords(dom.Name, mailHost, serverIP, dom.DkimSelector, dom.DkimPublic, includeBrevo, dom.MtaStsEnabled)
-		synced := false
-
-		var saved []db.DnsCheck
-		for _, res := range cloudflare.VerifyLive(ctx, recs) {
-			row, err := s.store.Q.UpsertDNSCheck(ctx, db.UpsertDNSCheckParams{
-				DomainID:   dom.ID,
-				RecordType: res.Type,
-				RecordName: res.Name,
-				Expected:   res.Expected,
-				Actual:     res.Actual,
-				IsValid:    res.IsValid,
-			})
-			if err == nil {
-				saved = append(saved, row)
-			}
-		}
-		synced = len(saved) > 0
+		saved := s.verifyAndSaveDomainDNS(ctx, dom, in.Body.ServerIP)
+		synced := len(saved) > 0
 		s.audit(ctx, &u.ID, "mail.dns_sync", "domain", dom.ID.String(), map[string]any{"synced": synced})
 		out := &struct {
 			Body struct {
@@ -680,6 +661,53 @@ func (s *server) registerMailDomainRoutes() {
 		out.Body.Checks = saved
 		return out, nil
 	})
+}
+
+func (s *server) verifyAndSaveDomainDNS(ctx context.Context, dom db.GetDomainRow, explicitServerIP string) []db.DnsCheck {
+	if s.store == nil || dom.DeletedAt.Valid {
+		return nil
+	}
+	includeBrevo := s.domainUsesBrevo(ctx, dom.ID)
+	mailHost := s.effectiveHostname(ctx)
+	serverIP := strings.TrimSpace(explicitServerIP)
+	if serverIP == "" {
+		serverIP = s.effectiveServerIP(ctx, mailHost)
+	}
+	recs := cloudflare.BuildRequiredRecords(dom.Name, mailHost, serverIP, dom.DkimSelector, dom.DkimPublic, includeBrevo, dom.MtaStsEnabled)
+	var saved []db.DnsCheck
+	for _, res := range cloudflare.VerifyLive(ctx, recs) {
+		row, err := s.store.Q.UpsertDNSCheck(ctx, db.UpsertDNSCheckParams{
+			DomainID:   dom.ID,
+			RecordType: res.Type,
+			RecordName: res.Name,
+			Expected:   res.Expected,
+			Actual:     res.Actual,
+			IsValid:    res.IsValid,
+		})
+		if err == nil {
+			saved = append(saved, row)
+		}
+	}
+	return saved
+}
+
+func (s *server) triggerDomainDNSVerifyAsync(domainID uuid.UUID) {
+	if s.store == nil || domainID == uuid.Nil {
+		return
+	}
+	baseCtx := s.appCtx
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	go func() {
+		vCtx, cancel := context.WithTimeout(baseCtx, 15*time.Second)
+		defer cancel()
+		dom, err := s.store.Q.GetDomain(vCtx, domainID)
+		if err != nil || dom.DeletedAt.Valid {
+			return
+		}
+		_ = s.verifyAndSaveDomainDNS(vCtx, dom, "")
+	}()
 }
 
 func nextDKIMSelector(base, current string) string {

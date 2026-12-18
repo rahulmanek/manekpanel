@@ -2047,3 +2047,49 @@ func TestBackupRestoreAndCapsuleRBACContracts(t *testing.T) {
 		t.Fatalf("expected 400 on unsafe capsule download name, got %d", rec.Code)
 	}
 }
+
+func TestAutoDNSVerificationHelperPopulatesChecks(t *testing.T) {
+	box, err := crypto.NewEphemeralBox()
+	if err != nil {
+		t.Fatalf("NewEphemeralBox: %v", err)
+	}
+	domID := uuid.New()
+	fakeDB := &qaRegressionDB{
+		qaDynamicDB: &qaDynamicDB{
+			settings: db.SystemSetting{ID: 1, PanelHostname: "panel.example.invalid"},
+			domains:  map[string]db.CreateDomainRow{},
+		},
+		domain: db.GetDomainRow{ID: domID, Name: "nonexistent-auto-dns.invalid"},
+	}
+	cfg := config.Load()
+	cfg.Hostname = "panel.example.invalid"
+	srv := newServer(cfg, &db.Store{Q: db.New(fakeDB)}, box, nil, nil, nil)
+
+	_, pubTXT, err := cloudflare.GenerateDKIMKeypair()
+	if err != nil {
+		t.Fatalf("GenerateDKIMKeypair: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// Verify active domain populates DNS check rows (missing MX/SPF/DKIM/DMARC on .invalid).
+	saved := srv.verifyAndSaveDomainDNS(ctx, db.GetDomainRow{
+		ID:           domID,
+		Name:         "nonexistent-auto-dns.invalid",
+		DkimSelector: "manekpanel",
+		DkimPublic:   pubTXT,
+	}, "203.0.113.10")
+	if len(saved) < 4 {
+		t.Fatalf("expected >=4 DNS check rows recorded for newly verified domain, got %d", len(saved))
+	}
+
+	// Soft-deleted domain must be skipped cleanly without writing stale DNS checks.
+	deletedAt := pgtype.Timestamptz{Time: time.Now(), Valid: true}
+	if skipped := srv.verifyAndSaveDomainDNS(ctx, db.GetDomainRow{
+		ID:        domID,
+		Name:      "deleted.invalid",
+		DeletedAt: deletedAt,
+	}, "203.0.113.10"); len(skipped) != 0 {
+		t.Fatalf("expected 0 checks for soft-deleted domain, got %d", len(skipped))
+	}
+}

@@ -214,6 +214,9 @@ func (s *server) registerMailAccountRoutes() {
 			s.syncStalwartOutboundRouting(ctx)
 		}
 		s.audit(ctx, &u.ID, "mail.mailbox_create", "mailbox", mb.ID.String(), map[string]any{"email": mb.Email, "outbound_mode": mb.OutboundMode})
+		if mb.OutboundMode == "relay" {
+			s.triggerDomainDNSVerifyAsync(mb.DomainID)
+		}
 		return &struct{ Body MailboxDTO }{Body: toMailboxDTO(mb, 0)}, nil
 	})
 
@@ -311,6 +314,9 @@ func (s *server) registerMailAccountRoutes() {
 			}
 		}
 		s.syncStalwartOutboundRouting(ctx)
+		if existing.OutboundMode != mb.OutboundMode || existing.RelayProfileID != mb.RelayProfileID {
+			s.triggerDomainDNSVerifyAsync(mb.DomainID)
+		}
 		s.audit(ctx, &u.ID, "mail.mailbox_update", "mailbox", mb.ID.String(), map[string]any{"outbound_mode": mb.OutboundMode, "is_active": mb.IsActive})
 		return &struct{ Body MailboxDTO }{Body: toMailboxDTO(mb, 0)}, nil
 	})

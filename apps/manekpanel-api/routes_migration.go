@@ -374,6 +374,18 @@ func (s *server) launchMigrationRun(run db.MigrationRun, isDelta bool) {
 		if err := eng.ExecuteRun(runCtx, run.ID, isDelta); err != nil {
 			log.Printf("migration run %s finished with error: %v", run.ID, err)
 		}
+		// Refresh live DNS checks for all migrated domains so Mail Overview immediately flags missing Cloudflare records.
+		if domRows, err := s.store.Q.ListMigrationDomains(runCtx, run.ID); err == nil {
+			for _, d := range domRows {
+				if localID := db.FromPgUUID(d.LocalDomainID); localID != nil {
+					if dom, gErr := s.store.Q.GetDomain(runCtx, *localID); gErr == nil && !dom.DeletedAt.Valid {
+						vCtx, vCancel := context.WithTimeout(runCtx, 12*time.Second)
+						_ = s.verifyAndSaveDomainDNS(vCtx, dom, "")
+						vCancel()
+					}
+				}
+			}
+		}
 	}()
 }
 
