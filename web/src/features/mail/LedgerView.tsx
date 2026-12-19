@@ -91,8 +91,8 @@ export function LedgerView({
   const isGlobalAdmin = authQ.data?.role === 'owner' || authQ.data?.role === 'admin'
   const displayTz = resolvePanelTimeZone(authQ.data?.server_timezone, authQ.data?.user_timezone)
 
-  const [showServerMail, setShowServerMail] = useState(true)
-  const [showMailboxMail, setShowMailboxMail] = useState(false)
+  const [showServerMail, setShowServerMail] = useState(false)
+  const [showMailboxMail, setShowMailboxMail] = useState(true)
   const [direction, setDirection] = useState('')
   const [status, setStatus] = useState('')
   const [inputQuery, setInputQuery] = useState(initialQuery ?? '')
