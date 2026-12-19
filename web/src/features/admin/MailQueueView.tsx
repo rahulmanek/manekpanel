@@ -183,6 +183,11 @@ export function MailQueueView({ onInspectLedger }: { onInspectLedger?: (ledgerID
                         ) : (
                           info.kind !== 'mail' && <div className="mt-0.5 font-sans text-[11px] text-on-surface-variant">{info.headline}</div>
                         )}
+                        {item.last_error && (
+                          <div className="mt-0.5 max-w-md truncate font-mono text-[11px] text-warning" title={item.last_error}>
+                            {item.last_error}
+                          </div>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-on-surface-variant">
                         {Math.max(1, Math.round((item.size ?? 0) / 1024))} KB

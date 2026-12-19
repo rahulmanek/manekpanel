@@ -57,7 +57,7 @@ ORDER BY id ASC;
 
 -- name: ListLedgerEntries :many
 SELECT * FROM mail_ledger
-WHERE ($1::text = '' OR direction = $1)
+WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
   AND ($2::text = '' OR final_status = $2)
   AND ($3::text = '' OR search_text ILIKE '%' || lower($3) || '%' ESCAPE '\')
 ORDER BY created_at DESC
@@ -67,7 +67,7 @@ LIMIT $4 OFFSET $5;
 SELECT l.* FROM mail_ledger l
 JOIN domains d ON d.id = l.domain_id
 WHERE d.tenant_id = $1
-  AND ($2::text = '' OR l.direction = $2)
+  AND ($2::text = '' OR l.direction = ANY(string_to_array($2, ',')))
   AND ($3::text = '' OR l.final_status = $3)
   AND ($4::text = '' OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\')
 ORDER BY l.created_at DESC
@@ -244,7 +244,8 @@ SELECT
     COUNT(*) FILTER (WHERE final_status = 'relayed')::int AS relayed_24h,
     COUNT(*) FILTER (WHERE final_status IN ('deferred', 'accepted', 'delivering', 'queued'))::int AS deferred_24h
 FROM mail_ledger
-WHERE created_at >= NOW() - INTERVAL '24 hours';
+WHERE created_at >= NOW() - INTERVAL '24 hours'
+  AND direction <> 'system';
 
 -- name: ListMailSparkline24h :many
 SELECT
@@ -253,5 +254,6 @@ SELECT
     COUNT(*) FILTER (WHERE final_status IN ('blocked', 'quarantined', 'spam_complaint', 'bounced', 'partial'))::int AS blocked
 FROM mail_ledger
 WHERE created_at >= NOW() - INTERVAL '24 hours'
+  AND direction <> 'system'
 GROUP BY date_trunc('hour', created_at)
 ORDER BY hour_bucket ASC;

@@ -12,6 +12,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
+import { formatPanelDateTime, resolvePanelTimeZone } from '@/lib/time'
 import { AlertBanner, Badge, Button, Card, Drawer, EmptyState, PageHeader, SkeletonRows } from '@/components/ui'
 import type { NavTab } from '@/navigation'
 
@@ -83,6 +84,15 @@ export function LedgerView({
   onNavigate?: (tab: NavTab) => void
 }) {
   const qc = useQueryClient()
+  const authQ = useQuery({
+    queryKey: ['auth-status'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/auth/status')),
+  })
+  const isGlobalAdmin = authQ.data?.role === 'owner' || authQ.data?.role === 'admin'
+  const displayTz = resolvePanelTimeZone(authQ.data?.server_timezone, authQ.data?.user_timezone)
+
+  const [showServerMail, setShowServerMail] = useState(true)
+  const [showMailboxMail, setShowMailboxMail] = useState(false)
   const [direction, setDirection] = useState('')
   const [status, setStatus] = useState('')
   const [inputQuery, setInputQuery] = useState(initialQuery ?? '')
@@ -110,14 +120,27 @@ export function LedgerView({
     return () => clearTimeout(t)
   }, [inputQuery])
 
+  const effectiveDirections = (() => {
+    if (!isGlobalAdmin) {
+      return direction || undefined
+    }
+    const parts: string[] = []
+    if (showServerMail) parts.push('system')
+    if (showMailboxMail) {
+      if (direction === 'inbound' || direction === 'outbound') parts.push(direction)
+      else parts.push('inbound', 'outbound')
+    }
+    return parts.join(',') || 'system'
+  })()
+
   const ledgerQ = useQuery({
-    queryKey: ['mail-ledger', direction, status, debouncedQuery],
+    queryKey: ['mail-ledger', effectiveDirections, status, debouncedQuery],
     queryFn: async () =>
       unwrap(
         await api.GET('/api/v1/mail/ledger', {
           params: {
             query: {
-              direction: direction || undefined,
+              direction: effectiveDirections,
               status: status || undefined,
               q: debouncedQuery || undefined,
             },
@@ -187,16 +210,54 @@ export function LedgerView({
                 className="w-64 rounded border border-outline-variant bg-surface-container-low py-1.5 pr-3 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
               />
             </div>
-            <select
-              aria-label="Filter direction"
-              value={direction}
-              onChange={(e) => setDirection(e.target.value)}
-              className="rounded border border-outline-variant bg-surface-container-low px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
-            >
-              <option value="">All Directions</option>
-              <option value="inbound">Incoming</option>
-              <option value="outbound">Outgoing</option>
-            </select>
+            {isGlobalAdmin && (
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (showServerMail && !showMailboxMail) return
+                    setShowServerMail((v) => !v)
+                  }}
+                  aria-pressed={showServerMail}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                    showServerMail
+                      ? 'border-primary bg-primary/15 text-primary'
+                      : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  {showServerMail && <CheckCircle2 className="h-3 w-3" />}
+                  Server Mail
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (showMailboxMail && !showServerMail) return
+                    setShowMailboxMail((v) => !v)
+                  }}
+                  aria-pressed={showMailboxMail}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                    showMailboxMail
+                      ? 'border-primary bg-primary/15 text-primary'
+                      : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  {showMailboxMail && <CheckCircle2 className="h-3 w-3" />}
+                  Mailbox Mail
+                </button>
+              </div>
+            )}
+            {(!isGlobalAdmin || showMailboxMail) && (
+              <select
+                aria-label="Filter direction"
+                value={direction}
+                onChange={(e) => setDirection(e.target.value)}
+                className="rounded border border-outline-variant bg-surface-container-low px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
+              >
+                <option value="">All Directions</option>
+                <option value="inbound">Incoming</option>
+                <option value="outbound">Outgoing</option>
+              </select>
+            )}
           </>
         }
       />
@@ -261,11 +322,13 @@ export function LedgerView({
                     }`}
                   >
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-on-surface-variant">
-                      {new Date(row.created_at).toLocaleString()}
+                      {formatPanelDateTime(row.created_at, displayTz)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
                       <div className="flex items-center gap-1.5">
-                        <Badge tone={row.direction === 'inbound' ? 'info' : 'neutral'}>{row.direction}</Badge>
+                        <Badge tone={row.direction === 'system' ? 'warn' : row.direction === 'inbound' ? 'info' : 'neutral'}>
+                          {row.direction === 'system' ? 'server' : row.direction}
+                        </Badge>
                         <Badge tone={toneFor(row.final_status)}>{row.final_status}</Badge>
                       </div>
                     </td>

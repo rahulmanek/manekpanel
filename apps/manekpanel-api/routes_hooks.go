@@ -428,6 +428,40 @@ func (s *server) ingestStalwartTelemetryEvent(ctx context.Context, ev telemetry.
 			found = true
 		}
 	}
+	if !found && isSystemTelemetryEvent(ev) {
+		qid := strings.TrimSpace(ev.QueueIDHex)
+		if qid == "" {
+			qid = strings.TrimSpace(ev.QueueIDDec)
+		}
+		if qid != "" {
+			toList := ev.To
+			if len(toList) == 0 && strings.TrimSpace(ev.Recipient) != "" {
+				toList = []string{strings.TrimSpace(ev.Recipient)}
+			}
+			fromAddr := strings.TrimSpace(ev.From)
+			if fromAddr == "" {
+				host := s.cfg.Hostname
+				if host == "" {
+					host = "localhost"
+				}
+				fromAddr = "mailer-daemon@" + host
+			}
+			created, cErr := s.store.Q.CreateLedgerEntry(ctx, db.CreateLedgerEntryParams{
+				MessageID:       strings.TrimSpace(ev.MessageID),
+				StalwartQueueID: qid,
+				Direction:       "system",
+				FromAddr:        fromAddr,
+				ToAddrs:         toList,
+				Subject:         systemTelemetrySubject(ev, fromAddr),
+				RouteUsed:       "direct",
+				FinalStatus:     "queued",
+			})
+			if cErr == nil {
+				ledger = created
+				found = true
+			}
+		}
+	}
 	if !found {
 		return false
 	}
@@ -573,7 +607,13 @@ func mapTelemetryEvent(ev telemetry.RawEvent, routeUsed string, isRelay bool) (s
 		return "delivery_verdict", "deferred", "deferred", "Temporary deferral; retry scheduled"
 	case "delivery.message-rejected", "delivery.mail-from-rejected", "delivery.rcpt-to-rejected":
 		return "delivery_verdict", "bounced", "bounced", "Rejected by remote mail server"
-	case "delivery.dsn-perm-fail", "queue.dsn-queued":
+	case "queue.report-queued":
+		return "queued", "info", "queued", "Scheduled compliance report"
+	case "queue.dsn-queued":
+		return "queued", "info", "queued", "Bounce notice queued for delivery"
+	case "queue.rescheduled":
+		return "delivery_verdict", "deferred", "deferred", "Rescheduled for next retry"
+	case "delivery.dsn-perm-fail":
 		return "dsn_bounce", "bounced", "bounced", "Permanent failure bounce (DSN) sent to sender"
 	case "message-ingest.ham":
 		return "local_ingest", "delivered", "delivered", "Delivered to local mailbox"
@@ -581,6 +621,33 @@ func mapTelemetryEvent(ev telemetry.RawEvent, routeUsed string, isRelay bool) (s
 		return "", "", "", ""
 	default:
 		return "", "", "", ""
+	}
+}
+
+func isSystemTelemetryEvent(ev telemetry.RawEvent) bool {
+	if ev.Type == "queue.report-queued" || ev.Type == "queue.dsn-queued" || strings.EqualFold(strings.TrimSpace(ev.QueueName), "report") {
+		return true
+	}
+	from := strings.ToLower(strings.TrimSpace(ev.From))
+	for _, prefix := range []string{"noreply-dmarc@", "noreply-tls@", "mailer-daemon@", "postmaster@", "root@"} {
+		if strings.HasPrefix(from, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func systemTelemetrySubject(ev telemetry.RawEvent, fromAddr string) string {
+	low := strings.ToLower(fromAddr)
+	switch {
+	case strings.Contains(low, "dmarc"):
+		return "DMARC Aggregate Report"
+	case strings.Contains(low, "tls"):
+		return "TLS-RPT Compliance Report"
+	case ev.Type == "queue.dsn-queued" || strings.HasPrefix(low, "mailer-daemon@"):
+		return "Delivery Status Notice (Bounce)"
+	default:
+		return "Server Mail"
 	}
 }
 

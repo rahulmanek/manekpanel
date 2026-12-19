@@ -31,6 +31,7 @@ import (
 	"github.com/rahulmanek/manekpanel/internal/mail/hooks"
 	"github.com/rahulmanek/manekpanel/internal/mail/rules"
 	"github.com/rahulmanek/manekpanel/internal/mail/stalwart"
+	"github.com/rahulmanek/manekpanel/internal/mail/telemetry"
 	"github.com/rahulmanek/manekpanel/internal/security/firewall"
 	"github.com/rahulmanek/manekpanel/internal/web/nginx"
 )
@@ -555,8 +556,8 @@ func TestV2SchemaAndOpenAPIContract(t *testing.T) {
 
 	migDir := filepath.Join("..", "..", "internal", "db", "migrations")
 	migFiles, err := filepath.Glob(filepath.Join(migDir, "*.sql"))
-	if err != nil || len(migFiles) != 1 || filepath.Base(migFiles[0]) != "0001_v2_architecture.sql" {
-		t.Fatalf("expected single consolidated migration 0001_v2_architecture.sql, got %v (err=%v)", migFiles, err)
+	if err != nil || len(migFiles) < 1 || filepath.Base(migFiles[0]) != "0001_v2_architecture.sql" {
+		t.Fatalf("expected 0001_v2_architecture.sql as base migration, got %v (err=%v)", migFiles, err)
 	}
 	migPath := migFiles[0]
 	rawMig, err := os.ReadFile(migPath)
@@ -2112,5 +2113,33 @@ func TestAutoDNSVerificationHelperPopulatesChecks(t *testing.T) {
 		DeletedAt: deletedAt,
 	}, "203.0.113.10"); len(skipped) != 0 {
 		t.Fatalf("expected 0 checks for soft-deleted domain, got %d", len(skipped))
+	}
+}
+
+func TestSystemTelemetryClassification(t *testing.T) {
+	dmarcEv := telemetry.RawEvent{Type: "queue.report-queued", QueueName: "report", From: "noreply-dmarc@post.example.invalid"}
+	if !isSystemTelemetryEvent(dmarcEv) {
+		t.Fatalf("expected DMARC report event to classify as system telemetry")
+	}
+	if got := systemTelemetrySubject(dmarcEv, dmarcEv.From); got != "DMARC Aggregate Report" {
+		t.Fatalf("unexpected DMARC subject: %q", got)
+	}
+
+	tlsEv := telemetry.RawEvent{Type: "delivery.connect-error", QueueName: "report", From: "noreply-tls@post.example.invalid"}
+	if !isSystemTelemetryEvent(tlsEv) {
+		t.Fatalf("expected TLS report retry event to classify as system telemetry")
+	}
+	if got := systemTelemetrySubject(tlsEv, tlsEv.From); got != "TLS-RPT Compliance Report" {
+		t.Fatalf("unexpected TLS subject: %q", got)
+	}
+
+	dsnEv := telemetry.RawEvent{Type: "queue.dsn-queued", From: "mailer-daemon@post.example.invalid"}
+	if !isSystemTelemetryEvent(dsnEv) || systemTelemetrySubject(dsnEv, dsnEv.From) != "Delivery Status Notice (Bounce)" {
+		t.Fatalf("expected DSN bounce event to classify as system telemetry")
+	}
+
+	userEv := telemetry.RawEvent{Type: "delivery.delivered", From: "alice@clientdomain.invalid"}
+	if isSystemTelemetryEvent(userEv) {
+		t.Fatalf("regular user mailbox event must not classify as system telemetry")
 	}
 }

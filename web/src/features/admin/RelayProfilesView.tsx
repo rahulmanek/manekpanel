@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Activity,
   Check,
   ChevronDown,
   ChevronRight,
@@ -15,7 +14,6 @@ import {
   Plus,
   RefreshCw,
   Route,
-  ShieldCheck,
   Sparkles,
   Trash2,
   Webhook,
@@ -52,7 +50,7 @@ const PROVIDER_DEFAULTS: Record<string, { host: string; port: string }> = {
   direct: { host: '', port: '25' },
 }
 
-type RelaySubTab = 'profiles' | 'webhooks' | 'direct-guard'
+type RelaySubTab = 'profiles' | 'webhooks'
 
 const BREVO_EVENTS_ENABLE = [
   'Delivered',
@@ -122,8 +120,6 @@ export function RelayProfilesView() {
   const [webhookBanner, setWebhookBanner] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
   const [showSupportedCatalog, setShowSupportedCatalog] = useState(false)
   const [copiedDrawerURL, setCopiedDrawerURL] = useState(false)
-  const [netMsg, setNetMsg] = useState('')
-  const [netErr, setNetErr] = useState('')
 
   const relaysQ = useQuery({
     queryKey: ['admin-relays'],
@@ -220,12 +216,6 @@ export function RelayProfilesView() {
     queryKey: ['admin-relay-webhook-events'],
     enabled: subTab === 'webhooks',
     queryFn: async () => unwrap(await api.GET('/api/v1/admin/relays/webhook-events', { params: { query: { limit: 30 } } })),
-  })
-
-  const outboundNetQ = useQuery({
-    queryKey: ['admin-outbound-network'],
-    enabled: subTab === 'direct-guard',
-    queryFn: async () => unwrap(await api.GET('/api/v1/admin/outbound-network')),
   })
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://your-panel-host'
@@ -333,35 +323,17 @@ export function RelayProfilesView() {
     onError: (e) => setDelErr((e as Error).message),
   })
 
-  const outboundMut = useMutation({
-    mutationFn: async (vars: { mode: 'auto' | 'ipv4_only' | 'dual_stack'; resync?: boolean }) =>
-      unwrap(
-        await api.PUT('/api/v1/admin/outbound-network', {
-          body: {
-            outbound_ip_mode: vars.mode,
-            resync_webhook: vars.resync ?? false,
-          },
-        }),
-      ),
-    onSuccess: (res) => {
-      setNetErr('')
-      setNetMsg(`Updated outbound IP policy (${res.outbound_ip_mode}).`)
-      void qc.invalidateQueries({ queryKey: ['admin-outbound-network'] })
-    },
-    onError: (e) => setNetErr((e as Error).message),
-  })
-
   return (
     <div className="space-y-5 p-6">
       <PageHeader
-        title="Outbound Relays & Delivery Settings"
-        subtitle="SMTP relay providers, webhook receivers, and IPv4/IPv6 outbound settings"
+        title="Outbound Relays & Webhooks"
+        subtitle="SMTP relay providers and live delivery webhook callbacks"
         actions={
           subTab === 'profiles' ? (
             <Button size="sm" onClick={openCreateDrawer}>
               <Plus className="h-3.5 w-3.5" /> Add Relay Profile
             </Button>
-          ) : subTab === 'webhooks' ? (
+          ) : (
             <Button
               size="sm"
               variant="secondary"
@@ -369,15 +341,6 @@ export function RelayProfilesView() {
               disabled={webhookEventsQ.isFetching}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${webhookEventsQ.isFetching ? 'animate-spin' : ''}`} /> Refresh Callbacks
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => void outboundNetQ.refetch()}
-              disabled={outboundNetQ.isFetching}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${outboundNetQ.isFetching ? 'animate-spin' : ''}`} /> Run Live Check
             </Button>
           )
         }
@@ -406,17 +369,6 @@ export function RelayProfilesView() {
           }`}
         >
           <Webhook className="h-3.5 w-3.5" /> Provider Webhooks
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('direct-guard')}
-          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition ${
-            subTab === 'direct-guard'
-              ? 'bg-primary text-on-primary'
-              : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
-          }`}
-        >
-          <ShieldCheck className="h-3.5 w-3.5" /> Direct IP Settings
         </button>
       </div>
 
@@ -801,116 +753,6 @@ export function RelayProfilesView() {
               </div>
             )}
           </div>
-        </div>
-      )}
-
-      {/* TAB 3: DIRECT OUTBOUND GUARD (AUTOMATIC IPV4-ONLY & TELEMETRY) */}
-      {subTab === 'direct-guard' && (
-        <div className="space-y-4">
-          {netErr && <AlertBanner tone="danger">{netErr}</AlertBanner>}
-          {netMsg && <AlertBanner tone="success">{netMsg}</AlertBanner>}
-
-          {outboundNetQ.isLoading ? (
-            <Card title="Direct SMTP Outbound Policy">
-              <SkeletonRows count={4} />
-            </Card>
-          ) : outboundNetQ.isError ? (
-            <AlertBanner tone="danger">{(outboundNetQ.error as Error).message}</AlertBanner>
-          ) : outboundNetQ.data ? (
-            <>
-              <Card
-                title="IPv4-Only Outbound Policy (IPv6 PTR Protection)"
-                subtitle="Prevents Gmail and Yahoo rejections if your host has IPv6 enabled without matching reverse DNS (PTR)."
-              >
-                <div className="space-y-4 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-on-surface-variant">Current Policy:</span>
-                    <Badge tone="primary">{outboundNetQ.data.outbound_ip_mode}</Badge>
-                    <span className="font-mono text-on-surface-variant">MX Route Strategy:</span>
-                    <Badge tone={outboundNetQ.data.stalwart_mx_strategy === 'v4Only' ? 'success' : 'info'}>
-                      {outboundNetQ.data.stalwart_mx_strategy || 'unknown'}
-                    </Badge>
-                    <span className="font-mono text-on-surface-variant">Port 25 Outbound:</span>
-                    <Badge tone={outboundNetQ.data.port25_outbound_open ? 'success' : 'warn'}>
-                      {outboundNetQ.data.port25_outbound_open ? 'Open ✓' : 'Blocked / Timeout'}
-                    </Badge>
-                  </div>
-
-                  <p className="font-mono text-[11px] text-on-surface-variant">
-                    {outboundNetQ.data.port25_check_detail}
-                  </p>
-
-                  <div className="grid gap-3 md:grid-cols-2">
-                    <div className="rounded border border-outline-variant bg-surface-container-low p-3 font-mono text-[11px] space-y-1">
-                      <div className="font-semibold text-on-surface">IPv4 Mail Identity</div>
-                      <div>A / IP: {outboundNetQ.data.server_identity.ipv4 || '—'}</div>
-                      <div>PTR (rDNS): {outboundNetQ.data.server_identity.ipv4_ptr || 'Missing'}</div>
-                    </div>
-                    <div className="rounded border border-outline-variant bg-surface-container-low p-3 font-mono text-[11px] space-y-1">
-                      <div className="font-semibold text-on-surface">IPv6 Mail Identity</div>
-                      <div>AAAA / IP: {outboundNetQ.data.server_identity.ipv6 || 'None'}</div>
-                      <div>PTR (rDNS): {outboundNetQ.data.server_identity.ipv6_ptr || 'Missing (auto-avoided in Auto mode)'}</div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {(['auto', 'ipv4_only', 'dual_stack'] as const).map((m) => (
-                      <Button
-                        key={m}
-                        size="sm"
-                        variant={outboundNetQ.data.outbound_ip_mode === m ? 'primary' : 'secondary'}
-                        disabled={outboundMut.isPending}
-                        onClick={() => outboundMut.mutate({ mode: m })}
-                      >
-                        {m === 'auto'
-                          ? 'Auto (Recommended: v4Only unless IPv6 PTR valid)'
-                          : m === 'ipv4_only'
-                            ? 'Force IPv4-Only (v4Only)'
-                            : 'Allow Dual-Stack (IPv4 + IPv6)'}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              </Card>
-
-              <Card
-                title="Mail Delivery Telemetry Webhook"
-                subtitle="Streams MX, TLS, queue deferral, 250 OK, and 550 reject events from the mail engine to Track Delivery."
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <div className="space-y-1 font-mono text-[11px]">
-                    <div className="flex items-center gap-2">
-                      <Activity className="h-3.5 w-3.5 text-primary" />
-                      <Badge tone={outboundNetQ.data.telemetry_webhook.enabled ? 'success' : 'danger'}>
-                        {outboundNetQ.data.telemetry_webhook.configured
-                          ? outboundNetQ.data.telemetry_webhook.enabled
-                            ? `Active · level=${outboundNetQ.data.telemetry_webhook.level} · ${outboundNetQ.data.telemetry_webhook.event_count} events`
-                            : 'Configured (Disabled)'
-                          : 'Not Registered'}
-                      </Badge>
-                    </div>
-                    <div className="text-on-surface-variant">
-                      URL: {outboundNetQ.data.telemetry_webhook.url || 'http://127.0.0.1:8080/internal/hooks/stalwart-telemetry'}
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={outboundMut.isPending}
-                    onClick={() =>
-                      outboundMut.mutate({
-                        mode: (outboundNetQ.data.outbound_ip_mode as 'auto' | 'ipv4_only' | 'dual_stack') || 'auto',
-                        resync: true,
-                      })
-                    }
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${outboundMut.isPending ? 'animate-spin' : ''}`} />
-                    Resync Webhook &amp; IP Policy
-                  </Button>
-                </div>
-              </Card>
-            </>
-          ) : null}
         </div>
       )}
 

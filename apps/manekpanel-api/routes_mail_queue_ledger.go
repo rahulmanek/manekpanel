@@ -480,8 +480,9 @@ func (s *server) registerMailQueueLedgerRoutes() {
 
 	type QueueItemDTO struct {
 		stalwart.QueuedMessageItem
-		LedgerID string `json:"ledger_id,omitempty"`
-		Subject  string `json:"subject,omitempty"`
+		LedgerID  string `json:"ledger_id,omitempty"`
+		Subject   string `json:"subject,omitempty"`
+		LastError string `json:"last_error,omitempty"`
 	}
 
 	huma.Register(s.api, huma.Operation{
@@ -524,6 +525,9 @@ func (s *server) registerMailQueueLedgerRoutes() {
 				}); lErr == nil {
 					dto.LedgerID = led.ID.String()
 					dto.Subject = led.Subject
+					if led.FinalStatus == "deferred" || led.FinalStatus == "bounced" || led.FinalStatus == "failed" {
+						dto.LastError = led.Reason
+					}
 				}
 			}
 			enriched = append(enriched, dto)

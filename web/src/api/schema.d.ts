@@ -4755,6 +4755,7 @@ export interface components {
         QueueItemDTO: {
             createdAt: string;
             id: string;
+            last_error?: string;
             ledger_id?: string;
             nextRetry: string;
             recipients: {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Activity,
   Database,
   Download,
   Globe,
@@ -75,6 +76,8 @@ export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) 
   const [queueQuotaMaxGB, setQueueQuotaMaxGB] = useState('10')
   const [mailMsg, setMailMsg] = useState('')
   const [mailErr, setMailErr] = useState('')
+  const [netMsg, setNetMsg] = useState('')
+  const [netErr, setNetErr] = useState('')
 
   // Retention & Maintenance
   const [ledgerDays, setLedgerDays] = useState('90')
@@ -486,6 +489,27 @@ export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) 
     },
   })
 
+  const outboundMut = useMutation({
+    mutationFn: async (vars: { mode: 'auto' | 'ipv4_only' | 'dual_stack'; resync?: boolean }) =>
+      unwrap(
+        await api.PUT('/api/v1/admin/outbound-network', {
+          body: {
+            outbound_ip_mode: vars.mode,
+            resync_webhook: vars.resync ?? false,
+          },
+        }),
+      ),
+    onSuccess: (res) => {
+      setNetErr('')
+      setNetMsg(`Updated outbound IP policy (${res.outbound_ip_mode}).`)
+      void qc.invalidateQueries({ queryKey: ['admin-outbound-network'] })
+    },
+    onError: (e) => {
+      setNetMsg('')
+      setNetErr((e as Error).message)
+    },
+  })
+
   const ms = mailSettingsQ.data
   const id = ms?.identity
   const net = outboundNetQ.data
@@ -505,7 +529,7 @@ export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) 
             {(
               [
                 ['identity', 'Identity, Branding & DNS'],
-                ['mta', 'Mail Limits & TLS'],
+                ['mta', 'Mail Network, Limits & TLS'],
                 ['retention', 'Updates & Retention'],
               ] as const
             ).map(([tabID, label]) => (
@@ -962,6 +986,122 @@ export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) 
 
       {subTab === 'mta' && (
         <div className="space-y-5">
+          {netErr && <AlertBanner tone="danger">{netErr}</AlertBanner>}
+          {netMsg && <AlertBanner tone="success">{netMsg}</AlertBanner>}
+
+          {/* Outbound IPv4 / IPv6 Strategy & Port 25 */}
+          {outboundNetQ.isLoading ? (
+            <Card title="Outbound IP Policy (IPv4 / IPv6 & Port 25)">
+              <SkeletonRows count={4} />
+            </Card>
+          ) : outboundNetQ.isError ? (
+            <AlertBanner tone="danger">{(outboundNetQ.error as Error).message}</AlertBanner>
+          ) : outboundNetQ.data ? (
+            <>
+              <Card
+                title="Outbound IP Policy (IPv4 / IPv6 & Port 25)"
+                subtitle="Choose whether direct mail uses IPv4-only, auto-guards missing IPv6 PTR, or allows dual-stack IPv4 + IPv6."
+                action={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void outboundNetQ.refetch()}
+                    disabled={outboundNetQ.isFetching}
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${outboundNetQ.isFetching ? 'animate-spin' : ''}`} /> Run Live Check
+                  </Button>
+                }
+              >
+                <div className="space-y-4 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-on-surface-variant">Current Policy:</span>
+                    <Badge tone="primary">{outboundNetQ.data.outbound_ip_mode}</Badge>
+                    <span className="font-mono text-on-surface-variant">MX Route Strategy:</span>
+                    <Badge tone={outboundNetQ.data.stalwart_mx_strategy === 'v4Only' ? 'success' : 'info'}>
+                      {outboundNetQ.data.stalwart_mx_strategy || 'unknown'}
+                    </Badge>
+                    <span className="font-mono text-on-surface-variant">Port 25 Outbound (IPv4):</span>
+                    <Badge tone={outboundNetQ.data.port25_outbound_open ? 'success' : 'warn'}>
+                      {outboundNetQ.data.port25_outbound_open ? 'Open ✓' : 'Blocked / Timeout'}
+                    </Badge>
+                  </div>
+
+                  <p className="font-mono text-[11px] text-on-surface-variant">
+                    {outboundNetQ.data.port25_check_detail}
+                  </p>
+
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="space-y-1 rounded border border-outline-variant bg-surface-container-low p-3 font-mono text-[11px]">
+                      <div className="font-semibold text-on-surface">IPv4 Mail Identity</div>
+                      <div>A / IP: {outboundNetQ.data.server_identity.ipv4 || '—'}</div>
+                      <div>PTR (rDNS): {outboundNetQ.data.server_identity.ipv4_ptr || 'Missing'}</div>
+                    </div>
+                    <div className="space-y-1 rounded border border-outline-variant bg-surface-container-low p-3 font-mono text-[11px]">
+                      <div className="font-semibold text-on-surface">IPv6 Mail Identity</div>
+                      <div>AAAA / IP: {outboundNetQ.data.server_identity.ipv6 || 'None'}</div>
+                      <div>PTR (rDNS): {outboundNetQ.data.server_identity.ipv6_ptr || 'Missing (auto-avoided in Auto mode)'}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {(['auto', 'ipv4_only', 'dual_stack'] as const).map((m) => (
+                      <Button
+                        key={m}
+                        size="sm"
+                        variant={outboundNetQ.data.outbound_ip_mode === m ? 'primary' : 'secondary'}
+                        disabled={outboundMut.isPending}
+                        onClick={() => outboundMut.mutate({ mode: m })}
+                      >
+                        {m === 'auto'
+                          ? 'Auto (v4Only unless IPv6 PTR valid)'
+                          : m === 'ipv4_only'
+                            ? 'Force IPv4-Only (v4Only)'
+                            : 'Allow Dual-Stack (IPv4 + IPv6)'}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </Card>
+
+              <Card
+                title="Mail Delivery Telemetry Webhook"
+                subtitle="Streams MX, TLS, queue deferral, 250 OK, and 550 reject events from the mail engine to Track Delivery."
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="space-y-1 font-mono text-[11px]">
+                    <div className="flex items-center gap-2">
+                      <Activity className="h-3.5 w-3.5 text-primary" />
+                      <Badge tone={outboundNetQ.data.telemetry_webhook.enabled ? 'success' : 'danger'}>
+                        {outboundNetQ.data.telemetry_webhook.configured
+                          ? outboundNetQ.data.telemetry_webhook.enabled
+                            ? `Active · level=${outboundNetQ.data.telemetry_webhook.level} · ${outboundNetQ.data.telemetry_webhook.event_count} events`
+                            : 'Configured (Disabled)'
+                          : 'Not Registered'}
+                      </Badge>
+                    </div>
+                    <div className="text-on-surface-variant">
+                      URL: {outboundNetQ.data.telemetry_webhook.url || 'http://127.0.0.1:8080/internal/hooks/stalwart-telemetry'}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={outboundMut.isPending}
+                    onClick={() =>
+                      outboundMut.mutate({
+                        mode: (outboundNetQ.data.outbound_ip_mode as 'auto' | 'ipv4_only' | 'dual_stack') || 'auto',
+                        resync: true,
+                      })
+                    }
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${outboundMut.isPending ? 'animate-spin' : ''}`} />
+                    Resync Webhook &amp; IP Policy
+                  </Button>
+                </div>
+              </Card>
+            </>
+          ) : null}
+
           {/* MTA Message Size, Queue & TLS Policy */}
           <Card
             title="Global SMTP Limits, Queue Lifetime & Outbound TLS"

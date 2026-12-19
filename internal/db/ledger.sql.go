@@ -336,6 +336,7 @@ SELECT
     COUNT(*) FILTER (WHERE final_status IN ('deferred', 'accepted', 'delivering', 'queued'))::int AS deferred_24h
 FROM mail_ledger
 WHERE created_at >= NOW() - INTERVAL '24 hours'
+  AND direction <> 'system'
 `
 
 type GetMailStats24hRow struct {
@@ -484,7 +485,7 @@ func (q *Queries) ListExpiredQuarantineItems(ctx context.Context, days int32) ([
 
 const listLedgerEntries = `-- name: ListLedgerEntries :many
 SELECT id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at FROM mail_ledger
-WHERE ($1::text = '' OR direction = $1)
+WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
   AND ($2::text = '' OR final_status = $2)
   AND ($3::text = '' OR search_text ILIKE '%' || lower($3) || '%' ESCAPE '\')
 ORDER BY created_at DESC
@@ -550,7 +551,7 @@ const listLedgerEntriesByTenant = `-- name: ListLedgerEntriesByTenant :many
 SELECT l.id, l.message_id, l.stalwart_queue_id, l.domain_id, l.domain_name, l.mailbox_id, l.mailbox_email, l.direction, l.from_addr, l.to_addrs, l.subject, l.search_text, l.route_used, l.relay_profile_id, l.spam_score, l.final_status, l.rule_id, l.reason, l.created_at, l.updated_at FROM mail_ledger l
 JOIN domains d ON d.id = l.domain_id
 WHERE d.tenant_id = $1
-  AND ($2::text = '' OR l.direction = $2)
+  AND ($2::text = '' OR l.direction = ANY(string_to_array($2, ',')))
   AND ($3::text = '' OR l.final_status = $3)
   AND ($4::text = '' OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\')
 ORDER BY l.created_at DESC
@@ -693,6 +694,7 @@ SELECT
     COUNT(*) FILTER (WHERE final_status IN ('blocked', 'quarantined', 'spam_complaint', 'bounced', 'partial'))::int AS blocked
 FROM mail_ledger
 WHERE created_at >= NOW() - INTERVAL '24 hours'
+  AND direction <> 'system'
 GROUP BY date_trunc('hour', created_at)
 ORDER BY hour_bucket ASC
 `

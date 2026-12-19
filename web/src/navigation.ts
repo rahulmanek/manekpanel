@@ -57,7 +57,7 @@ export const NAV_ITEMS: NavItem[] = [
 
   // Mail Controls & Import
   { id: 'rules', label: 'Filters & Rules', group: 'Mail Controls & Import', keywords: ['policies', 'simulator', 'filters', 'cidr', 'rules'], roles: ALL_ROLES },
-  { id: 'relays', label: 'Outbound Relays', group: 'Mail Controls & Import', keywords: ['brevo', 'ses', 'postmark', 'smarthost', 'smtp', 'ipv4'], roles: ADMIN_ROLES },
+  { id: 'relays', label: 'Outbound Relays', group: 'Mail Controls & Import', keywords: ['brevo', 'ses', 'postmark', 'smarthost', 'smtp', 'webhooks'], roles: ADMIN_ROLES },
   { id: 'spam', label: 'Spam Filtering', group: 'Mail Controls & Import', keywords: ['scoring', 'threshold', 'trust'], roles: ADMIN_ROLES },
   { id: 'migration', label: 'Migrations', group: 'Mail Controls & Import', keywords: ['cpanel', 'maildir', 'imap', 'import', 'migration'], roles: WRITE_TENANT_ROLES },
   { id: 'webmail', label: 'Webmail', group: 'Mail Controls & Import', keywords: ['mail', 'inbox', 'compose', 'reply', 'mobileconfig'], roles: ALL_ROLES },
@@ -66,7 +66,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'backups', label: 'Backups', group: 'Server & Security', keywords: ['s3', 'snapshot', 'restore', 'verify', 'export', 'import', 'mpbak', 'r2'], roles: OWNER_ONLY },
   { id: 'firewall', label: 'Firewall & Bans', group: 'Server & Security', keywords: ['fail2ban', 'ports', 'ratelimit', 'firewall'], roles: ADMIN_ROLES },
   { id: 'system', label: 'Server Health', group: 'Server & Security', keywords: ['cpu', 'memory', 'services', 'logs', 'audit', 'jobs', 'health'], roles: ADMIN_ROLES },
-  { id: 'settings', label: 'Server Settings', group: 'Server & Security', keywords: ['hostname', 'brand', 'branding', 'logo', 'favicon', 'svg', 'whitelabel', 'dkim', 'spf', 'dmarc', 'bounce', 'dsn', 'mta', 'limits', 'retention', 'update', 'upgrade', 'version'], roles: ADMIN_ROLES },
+  { id: 'settings', label: 'Server Settings', group: 'Server & Security', keywords: ['hostname', 'brand', 'branding', 'logo', 'favicon', 'svg', 'whitelabel', 'dkim', 'spf', 'dmarc', 'bounce', 'dsn', 'mta', 'limits', 'tls', 'ipv4', 'ipv6', 'port25', 'telemetry', 'timezone', 'retention', 'update', 'upgrade', 'version'], roles: ADMIN_ROLES },
   { id: 'ops', label: 'Server Console', group: 'Server & Security', keywords: ['terminal', 'pty', 'cron', 'nodes'], roles: OWNER_ONLY },
 
   // User profile page (accessible from the sidebar footer, Search, and #/profile)
