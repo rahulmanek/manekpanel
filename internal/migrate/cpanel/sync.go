@@ -1327,6 +1327,61 @@ func ComputeFolderParity(source []MaildirFolder, target []stalwart.AccountMailbo
 	return out, totalTarget
 }
 
+// RefreshFolderParity updates an already-migrated mailbox's per-folder source counts after Re-Inspect
+// so Folders parity and Matched flags never stay stuck at stale green counts when new source mail arrives.
+func RefreshFolderParity(existing []FolderParity, source []MaildirFolder) []FolderParity {
+	byRole := make(map[string]FolderParity, len(existing))
+	bySource := make(map[string]FolderParity, len(existing))
+	byTarget := make(map[string]FolderParity, len(existing))
+	for _, ep := range existing {
+		if ep.Role != "" && ep.Role != "custom" && ep.Role != "archive" {
+			byRole[strings.ToLower(ep.Role)] = ep
+		}
+		if ep.SourceFolder != "" {
+			bySource[strings.ToLower(ep.SourceFolder)] = ep
+		}
+		if ep.TargetFolder != "" {
+			byTarget[strings.ToLower(ep.TargetFolder)] = ep
+		}
+	}
+
+	out := make([]FolderParity, 0, len(source))
+	for _, sf := range source {
+		srcLabel := sf.MaildirRel
+		if srcLabel == "" {
+			srcLabel = "INBOX"
+		}
+		var prev FolderParity
+		var found bool
+		if sf.Role != "" && sf.Role != "custom" && sf.Role != "archive" {
+			prev, found = byRole[strings.ToLower(sf.Role)]
+		}
+		if !found {
+			prev, found = bySource[strings.ToLower(srcLabel)]
+		}
+		if !found {
+			prev, found = byTarget[strings.ToLower(sf.IMAPName)]
+		}
+		targetName := sf.IMAPName
+		targetCount := 0
+		if found {
+			if prev.TargetFolder != "" {
+				targetName = prev.TargetFolder
+			}
+			targetCount = prev.TargetCount
+		}
+		out = append(out, FolderParity{
+			SourceFolder: srcLabel,
+			TargetFolder: targetName,
+			Role:         sf.Role,
+			SourceCount:  sf.MsgCount,
+			TargetCount:  targetCount,
+			Matched:      targetCount >= sf.MsgCount,
+		})
+	}
+	return out
+}
+
 func resolveStalwartTargetFolder(f MaildirFolder, targetByRole map[string]string) string {
 	if f.Role != "" && f.Role != "custom" && f.Role != "archive" {
 		if name, ok := targetByRole[strings.ToLower(f.Role)]; ok && name != "" {

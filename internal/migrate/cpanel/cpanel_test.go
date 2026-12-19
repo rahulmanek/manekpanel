@@ -293,3 +293,24 @@ func TestEvaluateDomainRollup(t *testing.T) {
 		t.Fatalf("expected forwarder-only domain to complete, got skip=%v st=%s done=%v", skip, st, done)
 	}
 }
+
+func TestRefreshFolderParityFlagsNewSourceMail(t *testing.T) {
+	prev := []FolderParity{
+		{SourceFolder: "INBOX", TargetFolder: "Inbox", Role: "inbox", SourceCount: 300, TargetCount: 300, Matched: true},
+		{SourceFolder: ".Sent", TargetFolder: "Sent Items", Role: "sent", SourceCount: 62, TargetCount: 62, Matched: true},
+	}
+	freshSource := []MaildirFolder{
+		{MaildirRel: "", IMAPName: "INBOX", Role: "inbox", MsgCount: 303, SizeBytes: 102400},
+		{MaildirRel: ".Sent", IMAPName: "Sent", Role: "sent", MsgCount: 62, SizeBytes: 20480},
+	}
+	got := RefreshFolderParity(prev, freshSource)
+	if len(got) != 2 {
+		t.Fatalf("expected 2 folder parity entries, got %d", len(got))
+	}
+	if got[0].SourceFolder != "INBOX" || got[0].TargetFolder != "Inbox" || got[0].SourceCount != 303 || got[0].TargetCount != 300 || got[0].Matched {
+		t.Fatalf("expected INBOX parity to flip unmatched on +3 new source msgs, got %+v", got[0])
+	}
+	if got[1].TargetFolder != "Sent Items" || !got[1].Matched {
+		t.Fatalf("expected Sent Items parity to remain matched, got %+v", got[1])
+	}
+}

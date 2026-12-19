@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Cpu,
   Gauge,
+  HardDrive,
   Mail,
   Terminal,
   Zap,
@@ -127,6 +129,20 @@ export function MigrationMissionControl({
   }, [isBusy, live?.elapsed_seconds, live?.started_at_unix, nowMs, run.started_at])
 
   // Aggregate live mailbox metrics from telemetry or saved rows
+  const isInspectMode = isDiscovering || live?.mode === 'inspect'
+  const inspectDeltaPending = useMemo(() => {
+    const completedMbs = mailboxes.filter((m) => m.status === 'completed')
+    const fromMbs = completedMbs.reduce((acc, m) => {
+      const target = m.target_msg_count > 0 ? m.target_msg_count : m.synced_msg_count
+      return acc + Math.max(0, m.source_msg_count - target)
+    }, 0)
+    if (fromMbs > 0) return fromMbs
+    if (isInspectMode && (live?.synced_messages ?? 0) > 0 && (live?.total_messages ?? 0) > (live?.synced_messages ?? 0)) {
+      return (live?.total_messages ?? 0) - (live?.synced_messages ?? 0)
+    }
+    return 0
+  }, [isInspectMode, live?.synced_messages, live?.total_messages, mailboxes])
+
   const metrics = useMemo(() => {
     const selectedMbs = mailboxes.filter((m) => m.selected)
     const totalMsgs = live && live.total_messages > 0 ? live.total_messages : run.total_source_messages
@@ -139,9 +155,9 @@ export function MigrationMissionControl({
     const mbsDone = live ? live.mailboxes_done : run.completed_mailboxes + run.failed_mailboxes
 
     let pct = 0
-    if (isDiscovering) {
+    if (isInspectMode) {
       const dtot = live?.domains_total || domains.filter((d) => d.selected).length || 1
-      const ddone = live?.domains_done || 0
+      const ddone = !isBusy && live?.phase === 'completed' ? dtot : live?.domains_done || 0
       pct = Math.min(100, Math.round((ddone / Math.max(1, dtot)) * 100))
     } else if (totalMsgs > 0) {
       pct = Math.min(100, Math.round((syncedMsgs / totalMsgs) * 100))
@@ -160,7 +176,7 @@ export function MigrationMissionControl({
       mbsDone,
       pct,
     }
-  }, [domains, isDiscovering, live, mailboxes, run])
+  }, [domains, isBusy, isInspectMode, live, mailboxes, run])
 
   // Pipeline steps
   const phase = live?.phase || (isDiscovering ? 'inspecting' : isRunning ? 'provisioning' : 'completed')
@@ -170,17 +186,27 @@ export function MigrationMissionControl({
     }
   }, [phase, isBusy, run.error_text])
   const pipelineSteps = useMemo(() => {
-    if (isDiscovering || live?.mode === 'inspect') {
-      const doneAll = phase === 'completed'
+    if (isInspectMode) {
+      const doneAll = !isBusy && phase === 'completed'
+      const step3State: 'done' | 'warn' | 'pending' = !doneAll
+        ? 'pending'
+        : inspectDeltaPending > 0
+          ? 'warn'
+          : 'done'
+      const step3Label = !doneAll
+        ? 'Update Inventory'
+        : inspectDeltaPending > 0
+          ? `+${inspectDeltaPending.toLocaleString()} New Mail Found`
+          : 'Inventory Up to Date'
       return [
-        { id: 'ssh', label: 'SSH Tunnel', state: phase === 'connecting' ? 'active' : 'done' },
+        { id: 'ssh', label: 'SSH Tunnel', state: phase === 'connecting' ? ('active' as const) : ('done' as const) },
         {
           id: 'scan',
           label: `Scan Domains (${live?.domains_done ?? 0}/${live?.domains_total || 1})`,
-          state: doneAll ? 'done' : phase === 'inspecting' ? 'active' : 'pending',
+          state: doneAll ? ('done' as const) : phase === 'inspecting' ? ('active' as const) : ('pending' as const),
         },
-        { id: 'ready', label: 'Cutover Ready', state: doneAll ? 'done' : 'pending' },
-      ] as const
+        { id: 'ready', label: step3Label, state: step3State },
+      ]
     }
 
     const stepRank: Record<string, number> = {
@@ -212,7 +238,7 @@ export function MigrationMissionControl({
       { id: 'stream', label: 'IMAP Mail Stream', state: stateFor(3) },
       { id: 'parity', label: 'Roundcube & Parity Audit', state: stateFor(4) },
     ] as const
-  }, [isBusy, isDiscovering, isRunning, live?.domains_done, live?.domains_total, live?.mode, metrics.pct, phase, workers])
+  }, [inspectDeltaPending, isBusy, isInspectMode, isRunning, live?.domains_done, live?.domains_total, metrics.pct, phase, workers])
 
   // Do not render when idle & no recent live telemetry events exist
   if (!isBusy && events.length === 0) {
@@ -221,13 +247,18 @@ export function MigrationMissionControl({
 
   // Collapsed bar after operation completion so user has clean summary + 1-click log inspect
   if (!isBusy && collapsedPostRun) {
+    const postCount = isInspectMode ? metrics.totalMsgs : metrics.syncedMsgs
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-outline-variant bg-surface-container-low px-4 py-2.5 text-xs">
         <div className="flex items-center gap-2.5">
-          <CheckCircle2 className="h-4 w-4 text-success" />
+          {inspectDeltaPending > 0 && isInspectMode ? (
+            <AlertTriangle className="h-4 w-4 text-warning" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 text-success" />
+          )}
           <span className="font-medium text-on-surface">{live?.phase_label || run.current_step}</span>
           <span className="font-mono text-on-surface-variant">
-            · {fmtDuration(elapsedSec)} · {metrics.syncedMsgs.toLocaleString()} msgs · {events.length} log entries
+            · {fmtDuration(elapsedSec)} · {postCount.toLocaleString()} {isInspectMode ? 'source msgs' : 'msgs'} · {events.length} log entries
           </span>
         </div>
         <button
@@ -254,16 +285,30 @@ export function MigrationMissionControl({
               </span>
             ) : phase === 'failed' ? (
               <span className="inline-flex h-2.5 w-2.5 rounded-full bg-error" />
+            ) : isInspectMode && inspectDeltaPending > 0 ? (
+              <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
             ) : (
               <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-                  {isDiscovering ? 'Domain Inspection Progress' : 'Live Migration Progress'}
+                  {isInspectMode ? 'Domain Inspection' : 'Live Migration Progress'}
                 </span>
-                <Badge tone={isBusy ? 'primary' : phase === 'failed' ? 'danger' : 'success'}>
-                  {live?.phase_label || run.status.replace('_', ' ')}
+                <Badge
+                  tone={
+                    isBusy
+                      ? 'primary'
+                      : phase === 'failed'
+                        ? 'danger'
+                        : isInspectMode && inspectDeltaPending > 0
+                          ? 'warn'
+                          : 'success'
+                  }
+                >
+                  {isInspectMode && !isBusy && inspectDeltaPending > 0
+                    ? `Delta Needed (+${inspectDeltaPending.toLocaleString()} new)`
+                    : live?.phase_label || run.status.replace('_', ' ')}
                 </Badge>
               </div>
               <p className="mt-0.5 truncate font-mono text-xs text-on-surface">
@@ -309,29 +354,33 @@ export function MigrationMissionControl({
           </div>
         </div>
 
-        {/* 4-Stage Pipeline Stepper */}
-        <div className="mt-3 grid gap-2 sm:grid-cols-4">
+        {/* 3 or 4-Stage Pipeline Stepper */}
+        <div className={`mt-3 grid gap-2 ${pipelineSteps.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-4'}`}>
           {pipelineSteps.map((st, idx) => (
             <div
               key={st.id}
               className={`flex items-center gap-2 rounded border px-2.5 py-1.5 text-[11px] transition-colors ${
                 st.state === 'active'
                   ? 'border-primary/60 bg-primary-container/30 text-on-surface font-semibold'
-                  : st.state === 'done'
-                    ? 'border-success/35 bg-success/10 text-success'
-                    : 'border-outline-variant/60 bg-surface-container-lowest/60 text-on-surface-variant'
+                  : st.state === 'warn'
+                    ? 'border-warning/45 bg-warning-container/25 text-warning font-semibold'
+                    : st.state === 'done'
+                      ? 'border-success/35 bg-success/10 text-success'
+                      : 'border-outline-variant/60 bg-surface-container-lowest/60 text-on-surface-variant'
               }`}
             >
               <span
                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[10px] ${
                   st.state === 'active'
                     ? 'bg-primary text-on-primary'
-                    : st.state === 'done'
-                      ? 'bg-success text-black font-bold'
-                      : 'bg-surface-container-highest text-on-surface-variant'
+                    : st.state === 'warn'
+                      ? 'bg-warning text-black font-bold'
+                      : st.state === 'done'
+                        ? 'bg-success text-black font-bold'
+                        : 'bg-surface-container-highest text-on-surface-variant'
                 }`}
               >
-                {st.state === 'done' ? '✓' : idx + 1}
+                {st.state === 'done' ? '✓' : st.state === 'warn' ? '!' : idx + 1}
               </span>
               <span className="truncate">{st.label}</span>
             </div>
@@ -345,8 +394,10 @@ export function MigrationMissionControl({
         <div>
           <div className="mb-1.5 flex items-center justify-between text-xs">
             <span className="font-medium text-on-surface-variant">
-              {isDiscovering
-                ? `Inspecting ${live?.domains_done ?? 0} of ${live?.domains_total || 1} selected domain(s)`
+              {isInspectMode
+                ? isBusy
+                  ? `Inspecting ${live?.domains_done ?? 0} of ${live?.domains_total || 1} selected domain(s)`
+                  : `Inspected ${live?.domains_done ?? 1} domain(s) · ${metrics.totalMsgs.toLocaleString()} source msgs (${metrics.syncedMsgs.toLocaleString()} already synced)`
                 : phase === 'connecting' || phase === 'provisioning'
                   ? 'Preparing domains, DKIM keys & mailbox credentials before streaming...'
                   : `Overall Mail Transfer Progress (${metrics.syncedMsgs.toLocaleString()} / ${metrics.totalMsgs.toLocaleString()} msgs)`}
@@ -365,8 +416,81 @@ export function MigrationMissionControl({
           </div>
         </div>
 
-        {/* Live Telemetry Metric Strip */}
-        {!isDiscovering && (
+        {/* Inspect Summary Strip OR Live Transfer Telemetry Strip */}
+        {isInspectMode ? (
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded border border-outline-variant bg-surface-container-lowest p-2.5">
+              <div className="flex items-center justify-between text-[11px] text-on-surface-variant">
+                <span>Domains Inspected</span>
+                <Cpu className="h-3.5 w-3.5 text-primary" />
+              </div>
+              <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-on-surface">
+                {live?.domains_done ?? 0}{' '}
+                <span className="text-xs font-normal text-on-surface-variant">/ {live?.domains_total || 1}</span>
+              </div>
+              <div className="mt-0.5 font-mono text-[10px] text-on-surface-variant">
+                {isBusy ? 'Scanning source server' : 'Source Maildir & Roundcube'}
+              </div>
+            </div>
+
+            <div className="rounded border border-outline-variant bg-surface-container-lowest p-2.5">
+              <div className="flex items-center justify-between text-[11px] text-on-surface-variant">
+                <span>Mailboxes Inspected</span>
+                <Mail className="h-3.5 w-3.5 text-primary" />
+              </div>
+              <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-on-surface">
+                {metrics.mbsTotal.toLocaleString()}
+              </div>
+              <div className="mt-0.5 font-mono text-[10px] text-on-surface-variant">Accounts discovered in scan</div>
+            </div>
+
+            <div className="rounded border border-outline-variant bg-surface-container-lowest p-2.5">
+              <div className="flex items-center justify-between text-[11px] text-on-surface-variant">
+                <span>Source Mail Volume</span>
+                <HardDrive className="h-3.5 w-3.5 text-primary" />
+              </div>
+              <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-on-surface">
+                {metrics.totalMsgs.toLocaleString()} msgs
+              </div>
+              <div className="mt-0.5 font-mono text-[10px] text-on-surface-variant">{fmtBytes(metrics.totalBytes)} on cPanel</div>
+            </div>
+
+            <div className="rounded border border-outline-variant bg-surface-container-lowest p-2.5">
+              <div className="flex items-center justify-between text-[11px] text-on-surface-variant">
+                <span>Sync Status</span>
+                <Activity className="h-3.5 w-3.5 text-primary" />
+              </div>
+              <div
+                className={`mt-1 font-mono text-sm font-semibold tabular-nums ${
+                  isBusy
+                    ? 'text-on-surface'
+                    : inspectDeltaPending > 0
+                      ? 'text-warning'
+                      : metrics.syncedMsgs >= metrics.totalMsgs && metrics.totalMsgs > 0
+                        ? 'text-success'
+                        : 'text-primary'
+                }`}
+              >
+                {isBusy
+                  ? 'Checking...'
+                  : inspectDeltaPending > 0
+                    ? `+${inspectDeltaPending.toLocaleString()} new mail`
+                    : metrics.syncedMsgs >= metrics.totalMsgs && metrics.totalMsgs > 0
+                      ? '100% In Sync'
+                      : 'Ready to Migrate'}
+              </div>
+              <div className="mt-0.5 font-mono text-[10px] text-on-surface-variant">
+                {isBusy
+                  ? 'Comparing Maildir counts'
+                  : inspectDeltaPending > 0
+                    ? `${metrics.syncedMsgs.toLocaleString()} / ${metrics.totalMsgs.toLocaleString()} synced — run Delta Sync`
+                    : metrics.syncedMsgs > 0
+                      ? `${metrics.syncedMsgs.toLocaleString()} / ${metrics.totalMsgs.toLocaleString()} verified`
+                      : 'Select domains below to migrate'}
+              </div>
+            </div>
+          </div>
+        ) : (
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded border border-outline-variant bg-surface-container-lowest p-2.5">
               <div className="flex items-center justify-between text-[11px] text-on-surface-variant">

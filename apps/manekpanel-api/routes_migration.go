@@ -944,7 +944,15 @@ func (s *server) registerMigrationRoutes() {
 			defer sshCli.Close()
 			s.migTelemetry.AddEvent(runID, "ok", "ssh", "SSH connection established — scanning Maildir, /etc shadow & Roundcube")
 
-			var cbMu sync.Mutex
+			var (
+				cbMu                sync.Mutex
+				inspectedMbs        int32
+				inspectedMsgs       int64
+				inspectedTargetMsgs int64
+				inspectedBytes      int64
+				unsyncedNewMsgs     int64
+				migratedDomsScanned int
+			)
 			disc, sErr := cpanel.ScanSeedsWithProgress(scanCtx, sshCli, seeds, "", "", run.RoundcubeMode, func(doneCount, tot int, d cpanel.DiscoveredDomain) {
 				cbMu.Lock()
 				defer cbMu.Unlock()
@@ -952,6 +960,9 @@ func (s *server) registerMigrationRoutes() {
 				domRow, ok := domByName[d.DomainName]
 				if !ok {
 					return
+				}
+				if domRow.Status == "completed" {
+					migratedDomsScanned++
 				}
 				aliasesJSON, _ := json.Marshal(d.Aliases)
 				warnsJSON, _ := json.Marshal(d.Warnings)
@@ -988,7 +999,7 @@ func (s *server) registerMigrationRoutes() {
 					fldJ, _ := json.Marshal(m.Folders)
 					mWarnsJ, _ := json.Marshal(m.Warnings)
 
-					_, _ = s.store.Q.UpsertMigrationMailboxScan(scanCtx, db.UpsertMigrationMailboxScanParams{
+					mbRow, upErr := s.store.Q.UpsertMigrationMailboxScan(scanCtx, db.UpsertMigrationMailboxScanParams{
 						RunID:             runID,
 						MigrationDomainID: domRow.ID,
 						Email:             m.Email,
@@ -1012,12 +1023,50 @@ func (s *server) registerMigrationRoutes() {
 						WarningsJson:      mWarnsJ,
 						Status:            "pending",
 					})
+					inspectedMbs++
+					inspectedMsgs += int64(m.SourceMsgs)
+					inspectedBytes += m.SourceBytes
+					if upErr == nil {
+						inspectedTargetMsgs += int64(mbRow.TargetMsgCount)
+						if mbRow.Status == "completed" || mbRow.TargetMsgCount > 0 || len(mbRow.FolderParityJson) > 2 {
+							var prevParity []cpanel.FolderParity
+							_ = json.Unmarshal(mbRow.FolderParityJson, &prevParity)
+							refreshedParity := cpanel.RefreshFolderParity(prevParity, m.Folders)
+							parityJSON, _ := json.Marshal(refreshedParity)
+							nextStep := mbRow.CurrentStep
+							if mbRow.Status == "completed" {
+								diff := int64(m.SourceMsgs) - int64(mbRow.TargetMsgCount)
+								if diff > 0 {
+									unsyncedNewMsgs += diff
+									nextStep = fmt.Sprintf("+%d new message(s) on cPanel (%d/%d synced) — click Delta", diff, mbRow.TargetMsgCount, m.SourceMsgs)
+								} else {
+									nextStep = fmt.Sprintf("Up to date · %d/%d verified", mbRow.TargetMsgCount, m.SourceMsgs)
+								}
+							}
+							_ = s.store.Q.UpdateMigrationMailboxProgress(scanCtx, db.UpdateMigrationMailboxProgressParams{
+								ID:                 mbRow.ID,
+								Status:             mbRow.Status,
+								CurrentStep:        nextStep,
+								SyncedMsgCount:     mbRow.SyncedMsgCount,
+								SkippedMsgCount:    mbRow.SkippedMsgCount,
+								FailedMsgCount:     mbRow.FailedMsgCount,
+								TargetMsgCount:     mbRow.TargetMsgCount,
+								ContactsImported:   mbRow.ContactsImported,
+								IdentitiesImported: mbRow.IdentitiesImported,
+								FiltersImported:    mbRow.FiltersImported,
+								FolderParityJson:   parityJSON,
+								LastError:          mbRow.LastError,
+							})
+						}
+					}
 				}
 
 				s.recomputeRunCounts(scanCtx, runID)
-				stepTxt := fmt.Sprintf("Inspected %d/%d domain(s) (%s · %d mailboxes)", doneCount, tot, d.DomainName, len(d.Mailboxes))
+				s.migTelemetry.SetRunTotals(runID, int32(tot), inspectedMbs, inspectedMsgs, inspectedBytes)
+				s.migTelemetry.UpdateAggregateProgress(runID, int32(doneCount), inspectedTargetMsgs, 0, 0, 0, "")
+				stepTxt := fmt.Sprintf("Inspected %d/%d domain(s) (%s · %d mailbox(es), %d msgs)", doneCount, tot, d.DomainName, len(d.Mailboxes), inspectedMsgs)
 				s.migTelemetry.SetDomainsProgress(runID, int32(doneCount), int32(tot), stepTxt)
-				s.migTelemetry.AddEvent(runID, "ok", "domain", fmt.Sprintf("%s · %d mailbox(es), %d alias(es) ready", d.DomainName, len(d.Mailboxes), len(d.Aliases)))
+				s.migTelemetry.AddEvent(runID, "ok", "domain", fmt.Sprintf("%s · %d mailbox(es), %d alias(es) scanned", d.DomainName, len(d.Mailboxes), len(d.Aliases)))
 				_ = s.store.Q.UpdateMigrationRunStatus(scanCtx, db.UpdateMigrationRunStatusParams{
 					ID:                 runID,
 					Status:             "discovering",
@@ -1045,7 +1094,14 @@ func (s *server) registerMigrationRoutes() {
 			_ = disc
 			s.recomputeRunCounts(context.Background(), runID)
 			curRun, _ := s.store.Q.GetMigrationRun(context.Background(), runID)
-			readyMsg := fmt.Sprintf("Inspected %d selected domain(s) — ready to migrate", len(seeds))
+			readyMsg := fmt.Sprintf("Inspected %d domain(s) · %d mailbox(es) · %d total msgs — ready to migrate", len(seeds), inspectedMbs, inspectedMsgs)
+			if unsyncedNewMsgs > 0 {
+				readyMsg = fmt.Sprintf("Re-inspected %d domain(s) · %d new message(s) found on cPanel (%d/%d synced) — run Delta Sync", len(seeds), unsyncedNewMsgs, inspectedTargetMsgs, inspectedMsgs)
+			} else if migratedDomsScanned == len(seeds) && len(seeds) > 0 {
+				readyMsg = fmt.Sprintf("Re-inspected %d domain(s) · all %d messages match cPanel (%d/%d)", len(seeds), inspectedMsgs, inspectedTargetMsgs, inspectedMsgs)
+			}
+			s.migTelemetry.SetRunTotals(runID, int32(len(seeds)), inspectedMbs, inspectedMsgs, inspectedBytes)
+			s.migTelemetry.UpdateAggregateProgress(runID, int32(len(seeds)), inspectedTargetMsgs, 0, 0, 0, readyMsg)
 			s.migTelemetry.AddEvent(runID, "ok", "inspect", readyMsg)
 			s.migTelemetry.FinishRun(runID, "completed", "Inspection Complete", readyMsg)
 			_ = s.store.Q.UpdateMigrationRunStatus(context.Background(), db.UpdateMigrationRunStatusParams{

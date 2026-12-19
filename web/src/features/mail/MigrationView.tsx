@@ -474,7 +474,8 @@ export function MigrationView() {
           setOkMsg('')
         } else {
           setErrMsg('')
-          setOkMsg('Inspection complete — review mailboxes, Roundcube profiles & routing below, then click Migrate Domain.')
+          // MigrationMissionControl renders the live/post-inspect summary card when events exist
+          setOkMsg(liveTelemetry?.events?.length ? '' : (run.current_step || 'Inspection complete.'))
         }
       } else if (prev.mode === 'migrate') {
         if (run.status === 'failed') {
@@ -494,7 +495,7 @@ export function MigrationView() {
       void qc.invalidateQueries({ queryKey: ['mail-mailboxes'] })
     }
     prevBusyRef.current = { runId: run.id, mode: curMode }
-  }, [run, isDiscovering, isRunning, qc])
+  }, [run, isDiscovering, isRunning, liveTelemetry?.events?.length, qc])
 
   const mailboxesByDom = useMemo(() => {
     const map: Record<string, MigrationMailbox[]> = {}
@@ -996,6 +997,8 @@ export function MigrationView() {
                 const domBytes = domMbs.reduce((acc, m) => acc + (m.source_size_bytes || 0), 0)
                 const domMsgs = domMbs.reduce((acc, m) => acc + (m.source_msg_count || 0), 0)
                 const domSynced = domMbs.reduce((acc, m) => acc + (m.target_msg_count > 0 ? m.target_msg_count : m.synced_msg_count), 0)
+                const domPending = Math.max(0, domMsgs - domSynced)
+                const domHasFailedMb = domMbs.some((m) => m.status === 'failed' || m.failed_msg_count > 0)
                 const rep = dnsReports[dom.domain_name]
                 const persistedCheck = (dom.dns_check ?? {}) as Partial<DNSStatusReport>
                 const dnsCheck: Partial<DNSStatusReport> = rep ?? persistedCheck
@@ -1051,7 +1054,17 @@ export function MigrationView() {
                                 Syncing {domSynced.toLocaleString()}/{domMsgs.toLocaleString()} msgs
                               </Badge>
                             ) : dom.status === 'completed' ? (
-                              <Badge tone="success">Migrated ✓ ({domSynced}/{domMsgs})</Badge>
+                              domPending > 0 ? (
+                                <Badge tone="warn">
+                                  Delta Needed · +{domPending.toLocaleString()} new ({domSynced.toLocaleString()}/{domMsgs.toLocaleString()})
+                                </Badge>
+                              ) : domHasFailedMb ? (
+                                <Badge tone="warn">
+                                  Partial ({domSynced.toLocaleString()}/{domMsgs.toLocaleString()})
+                                </Badge>
+                              ) : (
+                                <Badge tone="success">Migrated ✓ ({domSynced.toLocaleString()}/{domMsgs.toLocaleString()})</Badge>
+                              )
                             ) : dom.status === 'failed' || dom.status === 'partial_failed' ? (
                               <Badge tone="danger">{dom.status.replace('_', ' ')}</Badge>
                             ) : (
@@ -1097,7 +1110,7 @@ export function MigrationView() {
                           <>
                             <Button
                               size="sm"
-                              variant="secondary"
+                              variant={domPending > 0 ? 'primary' : 'secondary'}
                               title="Scan cPanel Maildir for newly arrived messages across this domain with zero duplicates"
                               disabled={isBusy || !run.has_ssh_credentials || deltaMut.isPending}
                               onClick={() => deltaMut.mutate([dom.id])}
@@ -1190,7 +1203,14 @@ export function MigrationView() {
                               <tbody className="divide-y divide-outline-variant">
                                 {domMbs.map((mb) => {
                                   const parityList = mb.folder_parity ?? []
-                                  const parityOk = parityList.length > 0 && parityList.every((fp) => fp.matched)
+                                  const targetShown = mb.target_msg_count > 0 ? mb.target_msg_count : mb.synced_msg_count
+                                  const mbPending = Math.max(0, mb.source_msg_count - targetShown)
+                                  const needsDelta = mb.status === 'completed' && mbPending > 0
+                                  const parityOk =
+                                    parityList.length > 0 &&
+                                    parityList.every((fp) => fp.matched) &&
+                                    mbPending === 0 &&
+                                    mb.failed_msg_count === 0
                                   return (
                                     <tr key={mb.id} className="hover:bg-surface-container-high/30">
                                       <td className="px-3 py-2">
@@ -1235,10 +1255,16 @@ export function MigrationView() {
                                         <div>{mb.signatures_count} sig · {mb.filters_imported || mb.filters_count} rules</div>
                                       </td>
                                       <td className="px-3 py-2 font-mono">
-                                        <div>{mb.target_msg_count > 0 ? mb.target_msg_count : mb.synced_msg_count} / {mb.source_msg_count}</div>
+                                        <div>
+                                          {targetShown.toLocaleString()} / {mb.source_msg_count.toLocaleString()}
+                                        </div>
                                         {parityOk ? (
                                           <span className="inline-flex items-center gap-1 text-[11px] text-success">
                                             <CheckCircle2 className="h-3 w-3" /> 100% Match
+                                          </span>
+                                        ) : needsDelta ? (
+                                          <span className="inline-flex items-center gap-1 text-[11px] text-warning">
+                                            +{mbPending.toLocaleString()} new to sync
                                           </span>
                                         ) : mb.failed_msg_count > 0 ? (
                                           <span className="inline-flex items-center gap-1 text-[11px] text-error">
@@ -1247,8 +1273,10 @@ export function MigrationView() {
                                         ) : null}
                                       </td>
                                       <td className="px-3 py-2">
-                                        <Badge tone={statusTone(mb.status)}>{mb.status.replace('_', ' ')}</Badge>
-                                        {mb.current_step && (
+                                        <Badge tone={needsDelta ? 'warn' : statusTone(mb.status)}>
+                                          {needsDelta ? `delta needed (+${mbPending.toLocaleString()})` : mb.status.replace('_', ' ')}
+                                        </Badge>
+                                        {(needsDelta || mb.current_step) && (
                                           <div
                                             className={`mt-1 max-w-[230px] truncate font-mono text-[10px] ${
                                               mb.status === 'syncing_mail' ||
@@ -1256,11 +1284,15 @@ export function MigrationView() {
                                               mb.status === 'verifying' ||
                                               mb.status === 'provisioning'
                                                 ? 'text-primary'
-                                                : 'text-on-surface-variant'
+                                                : needsDelta
+                                                  ? 'text-warning'
+                                                  : 'text-on-surface-variant'
                                             }`}
-                                            title={mb.current_step}
+                                            title={needsDelta ? `+${mbPending} new message(s) on cPanel (${targetShown}/${mb.source_msg_count} synced) — click Delta` : mb.current_step}
                                           >
-                                            {mb.current_step}
+                                            {needsDelta
+                                              ? `+${mbPending.toLocaleString()} new on cPanel — click Delta`
+                                              : mb.current_step}
                                           </div>
                                         )}
                                         {mb.last_error && (
