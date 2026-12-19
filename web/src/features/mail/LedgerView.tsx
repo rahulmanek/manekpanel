@@ -21,8 +21,9 @@ const QUICK_STATUS_FILTERS: Array<{ value: string; label: string }> = [
   { value: 'relayed', label: 'Relayed (At Provider)' },
   { value: 'deferred', label: 'Retrying (Queue)' },
   { value: 'bounced', label: 'Bounced (Failed)' },
-  { value: 'partial', label: 'Partial' },
+  { value: 'quarantined', label: 'Quarantined' },
   { value: 'blocked', label: 'Blocked' },
+  { value: 'partial', label: 'Partial' },
 ]
 
 function nodeIcon(status: string) {
@@ -168,15 +169,11 @@ export function LedgerView({
     <div className="space-y-5 p-6">
       <PageHeader
         title="Track Delivery"
-        subtitle="End-to-end delivery trace powered by Stalwart telemetry, relay webhooks & pg_trgm search"
+        subtitle="Live trace of delivered, relayed, deferred, blocked, and held messages"
         meta={
           <Badge tone={sseState === 'connected' ? 'success' : sseState === 'connecting' ? 'warn' : 'danger'}>
             <Radio className={`h-3 w-3 ${sseState === 'connected' ? 'animate-pulse' : ''}`} />
-            {sseState === 'connected'
-              ? 'Live SSE Connected'
-              : sseState === 'connecting'
-                ? 'Connecting SSE...'
-                : 'Reconnecting SSE...'}
+            {sseState === 'connected' ? 'Live' : sseState === 'connecting' ? 'Connecting...' : 'Reconnecting...'}
           </Badge>
         }
         actions={
@@ -191,6 +188,7 @@ export function LedgerView({
               />
             </div>
             <select
+              aria-label="Filter direction"
               value={direction}
               onChange={(e) => setDirection(e.target.value)}
               className="rounded border border-outline-variant bg-surface-container-low px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
@@ -198,24 +196,6 @@ export function LedgerView({
               <option value="">All Directions</option>
               <option value="inbound">Incoming</option>
               <option value="outbound">Outgoing</option>
-            </select>
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className="rounded border border-outline-variant bg-surface-container-low px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
-            >
-              <option value="">All Statuses</option>
-              <option value="accepted">Accepted (In Flight)</option>
-              <option value="delivering">Delivering</option>
-              <option value="relayed">Relayed (At Provider)</option>
-              <option value="delivered">Delivered (Confirmed)</option>
-              <option value="deferred">Deferred (Retrying)</option>
-              <option value="partial">Partial (Mixed)</option>
-              <option value="bounced">Bounced (Rejected)</option>
-              <option value="quarantined">Quarantined</option>
-              <option value="blocked">Blocked</option>
-              <option value="released">Released</option>
-              <option value="spam_complaint">Spam Complaint</option>
             </select>
           </>
         }
@@ -238,7 +218,11 @@ export function LedgerView({
         ))}
       </div>
 
-      <Card title={`Delivery Log (${(ledgerQ.data?.items ?? []).length}) — Click any row to inspect full trace`} noPadding>
+      <Card
+        title={`Delivery Log (${(ledgerQ.data?.items ?? []).length})`}
+        subtitle="Click any message row to inspect its step-by-step delivery timeline"
+        noPadding
+      >
         {ledgerQ.isLoading ? (
           <div className="p-4">
             <SkeletonRows count={5} />

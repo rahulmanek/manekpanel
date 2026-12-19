@@ -270,7 +270,7 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
       setHostMsg(
         `Saved ${res.panel_hostname} · Brand "${res.panel_brand_name}" · DKIM selector "${res.default_dkim_selector}"` +
           (res.ssl_enabled ? ' · TLS active' : '') +
-          (res.stalwart_sync ? ' · Stalwart synced' : ''),
+          (res.stalwart_sync ? ' · Mail engine synced' : ''),
       )
       void qc.invalidateQueries({ queryKey: ['auth-status'] })
       void qc.invalidateQueries({ queryKey: ['admin-server-settings'] })
@@ -383,7 +383,7 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
       ),
     onSuccess: () => {
       setMailErr('')
-      setMailMsg('Saved and synced live to Stalwart Mail Server.')
+      setMailMsg('Saved and synced live to mail engine.')
       void qc.invalidateQueries({ queryKey: ['admin-mail-server-settings'] })
     },
     onError: (e) => {
@@ -435,7 +435,7 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
       ),
     onSuccess: (res) => {
       setNetErr('')
-      setNetMsg(`Saved: ${res.outbound_ip_mode} · Stalwart MX strategy = ${res.stalwart_mx_strategy}`)
+      setNetMsg(`Saved outbound IP policy (${res.outbound_ip_mode}).`)
       void qc.invalidateQueries({ queryKey: ['admin-outbound-network'] })
       void qc.invalidateQueries({ queryKey: ['admin-mail-server-settings'] })
     },
@@ -488,7 +488,7 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
       ),
     onSuccess: () => {
       setSpamErr('')
-      setSpamMsg('Spam scoring thresholds synced live to Stalwart.')
+      setSpamMsg('Spam scoring thresholds synced live.')
       void qc.invalidateQueries({ queryKey: ['admin-spam'] })
     },
     onError: (e) => {
@@ -636,7 +636,7 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
       unwrap(await api.POST('/api/v1/admin/services/{service}/reload', { params: { path: { service: 'stalwart' } } })),
     onSuccess: () => {
       setMaintErr('')
-      setMaintMsg('Stalwart Mail Server configuration reloaded.')
+      setMaintMsg('Mail engine configuration reloaded cleanly.')
       void qc.invalidateQueries({ queryKey: ['admin-system'] })
     },
     onError: (e) => {
@@ -702,7 +702,7 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-mono font-semibold text-on-surface">{activeHost}</span>
           <Badge tone={ms?.stalwart_online ? 'success' : 'warn'}>
-            Stalwart {ms?.stalwart_online ? 'Synced' : 'Offline'}
+            Mail Engine {ms?.stalwart_online ? 'Synced' : 'Offline'}
           </Badge>
           <Badge tone={id?.a_record_ok ? 'success' : 'danger'}>A {id?.a_record_ok ? 'OK' : 'Missing'}</Badge>
           <Badge tone={id?.ipv4_fcrdns_ok ? 'success' : 'danger'}>
@@ -994,8 +994,8 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
                       label="SMTP Greeting Banner Suffix (RFC 5321)"
                       value={smtpGreetingSuffix}
                       onChange={(e) => setSmtpGreetingSuffix(e.target.value)}
-                      placeholder="Stalwart ESMTP"
-                      hint={`220 ${activeHost} ${smtpGreetingSuffix || 'Stalwart ESMTP'}`}
+                      placeholder="ESMTP"
+                      hint={`220 ${activeHost} ${smtpGreetingSuffix || 'ESMTP'}`}
                       className="font-mono"
                     />
                   </div>
@@ -1096,7 +1096,7 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
           {/* Card 1: Outbound Network Guard */}
           <Card
             title="Outbound Network, IPv4/IPv6 Guard & Port 25"
-            subtitle="Controls how Stalwart picks IPv4 vs IPv6 when delivering direct mail and ensures telemetry webhook delivery"
+            subtitle="Controls IPv4 vs IPv6 delivery preference for direct mail and delivery webhook status"
           >
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1148,7 +1148,7 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
           {/* Card 2: MTA Message Size, Queue & TLS Policy */}
           <Card
             title="Global SMTP Limits, Queue Lifetime & Outbound TLS"
-            subtitle="Applies delivery limits and security settings directly in Stalwart"
+            subtitle="Applies SMTP delivery limits, TLS policy, and security thresholds"
           >
             {mailSettingsQ.isLoading ? (
               <SkeletonRows count={4} />
@@ -1297,7 +1297,7 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
           </Card>
 
           {/* Card 3: Live Listeners */}
-          <Card title="Active Mail Server Port Listeners (Live from Stalwart)" noPadding>
+          <Card title="Active Mail Server Port Listeners" noPadding>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
@@ -1312,7 +1312,7 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
                   {(ms?.mail.listeners ?? []).length === 0 ? (
                     <tr>
                       <td colSpan={4} className="px-4 py-4 text-on-surface-variant">
-                        Connect Stalwart to inspect live listeners.
+                        Connect the mail engine to inspect live listeners.
                       </td>
                     </tr>
                   ) : (
@@ -1459,8 +1459,8 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
 
           {/* Global Spam Filter */}
           <Card
-            title="Global Spam Filter Defaults (Stalwart)"
-            subtitle="Synced directly with Stalwart spam scoring across all hosted mail domains"
+            title="Global Spam Filter Defaults"
+            subtitle="Applies global spam scoring thresholds across all hosted mail domains"
           >
             <form
               onSubmit={(e) => {
@@ -1476,7 +1476,7 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
                   onChange={(e) => setSpamEnabled(e.target.checked)}
                   className="rounded border-outline-variant bg-surface-container-lowest text-primary"
                 />
-                <span>Enable Built-in Stalwart Spam Scoring</span>
+                <span>Enable Built-in Spam Protection</span>
               </label>
               <div className="grid gap-4 sm:grid-cols-3">
                 <Input label="Mark as Spam Score" type="number" step="0.5" min={0} value={spamScore} onChange={(e) => setSpamScore(e.target.value)} className="font-mono" />
@@ -1653,14 +1653,14 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
 
           <Card
             title="Mail Server Maintenance"
-            subtitle="Safe daemon config reload via manekpanel-agent without dropping active panel sessions"
+            subtitle="Safe configuration reload without dropping active panel sessions"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-on-surface-variant">
-                Reloads Stalwart configuration if TLS certificates or settings changed on disk.
+                Reloads mail engine configuration if TLS certificates or settings changed on disk.
               </p>
               <Button variant="secondary" size="sm" onClick={() => reloadStalwartMut.mutate()} disabled={reloadStalwartMut.isPending}>
-                <Server className="h-3.5 w-3.5" /> {reloadStalwartMut.isPending ? 'Reloading...' : 'Reload Stalwart Daemon'}
+                <Server className="h-3.5 w-3.5" /> {reloadStalwartMut.isPending ? 'Reloading...' : 'Reload Mail Configuration'}
               </Button>
             </div>
             {maintErr && <div className="mt-3"><AlertBanner tone="danger">{maintErr}</AlertBanner></div>}

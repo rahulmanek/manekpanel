@@ -139,8 +139,8 @@ export function DatabasesView({
   return (
     <div className="space-y-5 p-6">
       <PageHeader
-        title="Databases (PostgreSQL & MariaDB)"
-        subtitle="Isolated native database instances, dedicated roles, and local socket/TCP bindings"
+        title="Databases"
+        subtitle="Create and manage PostgreSQL and MariaDB databases and user credentials"
         actions={
           <>
             <div className="relative">
@@ -203,8 +203,8 @@ export function DatabasesView({
           <div className="p-5">
             <EmptyState
               icon={Database}
-              title="No managed databases yet"
-              description="Create a PostgreSQL or MariaDB database and user via manekpanel-agent."
+              title="No databases yet"
+              description="Create a PostgreSQL or MariaDB database and user account for your applications."
               action={
                 <Button size="sm" disabled={isReadOnly} onClick={() => setDrawerOpen(true)}>
                   <Plus className="h-3.5 w-3.5" /> Create Database &amp; User

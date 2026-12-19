@@ -92,8 +92,8 @@ export function QuarantineView() {
   return (
     <div className="space-y-5 p-6">
       <PageHeader
-        title="Quarantine Queue"
-        subtitle="Inspect raw RFC-5322 headers/body for messages held by inbound or outbound rules, then Release or Delete"
+        title="Quarantine"
+        subtitle="Inspect messages held by rules before delivering to recipients or permanently deleting them"
         actions={
           <>
             <div className="relative">
@@ -188,7 +188,7 @@ export function QuarantineView() {
         </Card>
 
         <Card
-          title="Raw RFC-5322 Message Inspector"
+          title="Message Inspector"
           className="lg:col-span-7"
           action={
             selectedItem &&
@@ -216,7 +216,7 @@ export function QuarantineView() {
             <EmptyState
               icon={Eye}
               title="Select a quarantined message"
-              description="Click any message on the left to inspect its full RFC-5322 headers, attachments, and body."
+              description="Click any held message on the left to inspect its headers and content before taking action."
             />
           ) : previewQ.isLoading ? (
             <SkeletonRows count={5} />

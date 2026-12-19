@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ShieldAlert } from 'lucide-react'
+import { Check, Info, ShieldAlert } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import { AlertBanner, Badge, Button, Card, Input, PageHeader, SkeletonRows } from '@/components/ui'
 
@@ -65,20 +65,24 @@ export function SpamFilterView() {
     onError: (e) => setErr((e as Error).message),
   })
 
+  const markAt = Number.isFinite(parsedSpam) && parsedSpam >= 0 ? parsedSpam : 5
+  const rejectAt = Number.isFinite(parsedReject) && parsedReject > 0 ? parsedReject : null
+  const discardAt = Number.isFinite(parsedDiscard) && parsedDiscard > 0 ? parsedDiscard : null
+
   return (
     <div className="space-y-5 p-6">
       <PageHeader
-        title="Spam Filter (Stalwart Built-in Scoring)"
-        subtitle="Configure global spam scoring thresholds and trusted-sender exceptions pushed live to Stalwart"
+        title="Spam Filtering"
+        subtitle="Global spam scoring sensitivity and automatic trusted-sender exceptions"
         meta={
           <Badge tone={spamQ.data?.enabled ? 'success' : 'neutral'}>
-            {spamQ.data?.enabled ? 'Enabled' : 'Disabled'}
+            {spamQ.data?.enabled ? 'Protection Active' : 'Disabled'}
           </Badge>
         }
       />
 
-      <div className="max-w-3xl">
-        <Card title="Stalwart Spam Scoring Configuration">
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        <Card title="Spam Scoring Controls" className="lg:col-span-7">
           {spamQ.isLoading ? (
             <SkeletonRows count={3} />
           ) : (
@@ -89,7 +93,7 @@ export function SpamFilterView() {
               }}
               className="space-y-5"
             >
-              <label className="flex cursor-pointer items-start gap-3 rounded border border-outline-variant bg-surface-container p-4">
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-outline-variant bg-surface-container p-4">
                 <input
                   type="checkbox"
                   checked={enabled}
@@ -98,23 +102,24 @@ export function SpamFilterView() {
                 />
                 <div>
                   <div className="flex items-center gap-2 text-sm font-semibold text-on-surface">
-                    <ShieldAlert className="h-4 w-4 text-primary" /> Enable Built-in Stalwart Spam Filter
+                    <ShieldAlert className="h-4 w-4 text-primary" /> Enable Built-in Spam Protection
                   </div>
                   <p className="mt-1 text-xs text-on-surface-variant">
-                    Scores incoming mail in Stalwart and unlocks <span className="font-mono text-primary">spam_score</span>{' '}
-                    conditions inside Email Filters &amp; Live Simulator.
+                    Scores incoming messages automatically and enables <span className="font-mono text-primary">spam_score</span>{' '}
+                    conditions inside Email Filters &amp; Rules.
                   </p>
                 </div>
               </label>
 
               {enabled && (
-                <div className="space-y-4 rounded border border-outline-variant bg-surface-container-lowest p-4">
+                <div className="space-y-4 rounded-lg border border-outline-variant bg-surface-container-lowest p-4">
                   <div className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
-                    Scoring Thresholds
+                    Sensitivity Thresholds
                   </div>
                   <div className="grid gap-4 sm:grid-cols-3">
                     <Input
                       label="Mark as Spam Score"
+                      hint="Deliver to Junk folder (default: 5)"
                       type="number"
                       step="0.5"
                       min="0"
@@ -124,6 +129,7 @@ export function SpamFilterView() {
                     />
                     <Input
                       label="Auto-Reject Score (0 = Off)"
+                      hint="Bounce obvious spam (default: 15)"
                       type="number"
                       step="0.5"
                       min="0"
@@ -133,6 +139,7 @@ export function SpamFilterView() {
                     />
                     <Input
                       label="Auto-Discard Score (0 = Off)"
+                      hint="Drop silently without notice"
                       type="number"
                       step="0.5"
                       min="0"
@@ -176,7 +183,7 @@ export function SpamFilterView() {
               <div className="flex items-center justify-end gap-3 border-t border-outline-variant pt-4">
                 {saved && (
                   <span className="inline-flex items-center gap-1 font-mono text-xs text-on-success-container">
-                    <Check className="h-3.5 w-3.5" /> Saved &amp; synced to Stalwart
+                    <Check className="h-3.5 w-3.5" /> Settings applied live
                   </span>
                 )}
                 <Button type="submit" disabled={saveMut.isPending}>
@@ -184,6 +191,64 @@ export function SpamFilterView() {
                 </Button>
               </div>
             </form>
+          )}
+        </Card>
+
+        {/* Live Scoring Spectrum Explanation Card */}
+        <Card
+          title="How Scores Are Handled"
+          subtitle="Live preview of what happens to incoming emails"
+          className="lg:col-span-5"
+        >
+          {!enabled ? (
+            <div className="flex items-start gap-2.5 text-xs text-on-surface-variant">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-on-surface-variant" />
+              <p>
+                Built-in spam scoring is currently turned off. Custom allow, block, and quarantine rules you create in{' '}
+                <strong className="text-on-surface">Filters &amp; Rules</strong> still run on every email.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3 text-xs">
+              <div className="flex items-center justify-between rounded-lg border border-outline-variant bg-surface-container-lowest p-3">
+                <div>
+                  <div className="font-semibold text-on-surface">Delivered to Inbox</div>
+                  <div className="text-[11px] text-on-surface-variant">Normal legitimate messages</div>
+                </div>
+                <Badge tone="success">Score &lt; {markAt}</Badge>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg border border-outline-variant bg-surface-container-lowest p-3">
+                <div>
+                  <div className="font-semibold text-on-surface">Moved to Junk / Spam</div>
+                  <div className="text-[11px] text-on-surface-variant">Delivered safely to the user&apos;s Spam folder</div>
+                </div>
+                <Badge tone="warn">
+                  Score {markAt}
+                  {rejectAt ? ` – ${rejectAt}` : '+'}
+                </Badge>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg border border-outline-variant bg-surface-container-lowest p-3">
+                <div>
+                  <div className="font-semibold text-on-surface">Rejected at SMTP</div>
+                  <div className="text-[11px] text-on-surface-variant">
+                    {rejectAt ? 'Blocked with clear bounce notice to sender' : 'Disabled — emails are never auto-rejected'}
+                  </div>
+                </div>
+                <Badge tone={rejectAt ? 'danger' : 'neutral'}>{rejectAt ? `Score ≥ ${rejectAt}` : 'Off'}</Badge>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg border border-outline-variant bg-surface-container-lowest p-3">
+                <div>
+                  <div className="font-semibold text-on-surface">Silent Discard</div>
+                  <div className="text-[11px] text-on-surface-variant">
+                    {discardAt ? 'Dropped completely without bounce' : 'Recommended Off so senders know if blocked'}
+                  </div>
+                </div>
+                <Badge tone={discardAt ? 'danger' : 'neutral'}>{discardAt ? `Score ≥ ${discardAt}` : 'Off'}</Badge>
+              </div>
+            </div>
           )}
         </Card>
       </div>

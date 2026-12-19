@@ -175,8 +175,8 @@ export function SecurityFirewallView() {
   return (
     <div className="space-y-5 p-6">
       <PageHeader
-        title="Firewall & Fail2ban"
-        subtitle="Login rate limits, nftables firewall rules (required server ports are always kept open), and Fail2ban IP bans"
+        title="Firewall & Bans"
+        subtitle="Login rate limits, network firewall rules (required server ports stay open automatically), and blocked IPs"
         meta={
           <div className="inline-flex rounded border border-outline-variant bg-surface-container p-0.5 text-xs">
             <button
@@ -415,7 +415,7 @@ export function SecurityFirewallView() {
                           {j.name === 'sshd'
                             ? 'Protects SSH (port 22 & 2222)'
                             : j.name === 'stalwart'
-                              ? 'Protects SMTP/IMAP auth (ports 25, 465, 587, 993, 995)'
+                              ? 'Protects Mail authentication (SMTP/IMAP)'
                               : 'Active host protection jail'}
                         </p>
                       </div>
@@ -462,7 +462,7 @@ export function SecurityFirewallView() {
           setEditingFW(null)
         }}
         title={editingFW ? `Edit Firewall Rule (${editingFW.protocol.toUpperCase()} ${editingFW.port})` : 'Add Firewall Rule'}
-        subtitle="Applies immediately to nftables table inet manekpanel"
+        subtitle="Applies immediately to the active server firewall"
       >
         <form
           onSubmit={(e) => {
@@ -514,7 +514,7 @@ export function SecurityFirewallView() {
                 onChange={(e) => setFwActive(e.target.checked)}
                 className="rounded border-outline-variant bg-surface-container-lowest text-primary"
               />
-              <span>Rule Active (apply in live nftables ruleset)</span>
+              <span>Rule Active (apply in live firewall)</span>
             </label>
           )}
 
@@ -544,7 +544,7 @@ export function SecurityFirewallView() {
         onClose={() => setDelTarget(null)}
         onConfirm={() => delTarget && delMut.mutate(delTarget.id)}
         title={`Delete Firewall Rule (${delTarget?.protocol.toUpperCase() ?? ''} ${delTarget?.port ?? ''})?`}
-        description="Removes the rule and re-renders nftables immediately."
+        description="Removes the rule and updates the live firewall immediately."
         confirmLabel="Delete Rule"
         isPending={delMut.isPending}
         error={actionErr}

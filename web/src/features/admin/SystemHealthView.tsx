@@ -61,7 +61,7 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
     onSuccess: (_, service) => {
       setPendingService(null)
       setSvcErr('')
-      setSvcMsg(`Reloaded ${service} via manekpanel-agent.`)
+      setSvcMsg(`Reloaded ${service} cleanly.`)
       void qc.invalidateQueries({ queryKey: ['admin-system'] })
     },
     onError: (e) => {
@@ -88,8 +88,8 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
   return (
     <div className="space-y-5 p-6">
       <PageHeader
-        title="Server Health, Logs & Background Jobs"
-        subtitle="Host resource telemetry, systemd watchdogs, journald logs, audit history & async job queue"
+        title="Server Health & Logs"
+        subtitle="Live CPU, memory, and disk telemetry, service controls, logs, audit trail, and background jobs"
         meta={
           <div className="inline-flex flex-wrap rounded border border-outline-variant bg-surface-container p-0.5 text-xs">
             {(
@@ -157,13 +157,13 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
               </div>
             </Card>
             <Card>
-              <div className="font-mono text-[11px] uppercase text-on-surface-variant">Core Daemons</div>
+              <div className="font-mono text-[11px] uppercase text-on-surface-variant">Core Services</div>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Badge tone={sysQ.data?.agent_connected ? 'success' : 'danger'}>
-                  Agent {sysQ.data?.agent_connected ? 'UP' : 'DOWN'}
+                  Host Agent {sysQ.data?.agent_connected ? 'UP' : 'DOWN'}
                 </Badge>
                 <Badge tone={sysQ.data?.stalwart_up ? 'success' : 'warn'}>
-                  Stalwart {sysQ.data?.stalwart_up ? 'UP' : 'DOWN'}
+                  Mail Engine {sysQ.data?.stalwart_up ? 'UP' : 'DOWN'}
                 </Badge>
               </div>
             </Card>
@@ -173,8 +173,8 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
           {svcMsg && <AlertBanner tone="success">{svcMsg}</AlertBanner>}
 
           <Card
-            title="Service Watchdog & Controls"
-            subtitle="Privileged reloads routed safely through manekpanel-agent Unix socket"
+            title="Service Controls"
+            subtitle="Safely reload running server services without interrupting active sessions"
             action={
               <Button variant="secondary" size="sm" onClick={() => void sysQ.refetch()} disabled={sysQ.isFetching}>
                 <RefreshCw className={`h-3.5 w-3.5 ${sysQ.isFetching ? 'animate-spin' : ''}`} /> Refresh
@@ -215,7 +215,7 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
       {subTab === 'logs' && (
         <div className="space-y-5">
           <Card
-            title="Live Service Logs (journald)"
+            title="Live Service Logs"
             action={
               <>
                 <select
@@ -223,14 +223,14 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
                   onChange={(e) => setLogService(e.target.value)}
                   className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-xs font-mono text-on-surface focus:border-primary focus:outline-none"
                 >
-                  <option value="stalwart">stalwart</option>
-                  <option value="manekpanel-api">manekpanel-api</option>
-                  <option value="manekpanel-agent">manekpanel-agent</option>
-                  <option value="manekpanel-sftp">manekpanel-sftp</option>
-                  <option value="nginx">nginx</option>
-                  <option value="postgresql">postgresql</option>
-                  <option value="mariadb">mariadb</option>
-                  <option value="fail2ban">fail2ban</option>
+                  <option value="stalwart">Mail Engine</option>
+                  <option value="manekpanel-api">Panel API</option>
+                  <option value="manekpanel-agent">Host Agent</option>
+                  <option value="manekpanel-sftp">SFTP Server</option>
+                  <option value="nginx">Web Server (Nginx)</option>
+                  <option value="postgresql">PostgreSQL</option>
+                  <option value="mariadb">MariaDB</option>
+                  <option value="fail2ban">Fail2ban</option>
                 </select>
                 <Button variant="secondary" size="sm" onClick={() => void logsQ.refetch()} disabled={logsQ.isFetching}>
                   <Terminal className="h-3.5 w-3.5" /> Tail / Refresh

@@ -1,17 +1,23 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle,
+  Activity,
+  Archive,
   ArrowRight,
   ArrowUpRight,
   CheckCircle2,
+  Cpu,
+  Globe,
+  Mail,
   Plus,
   RefreshCw,
   RotateCcw,
-  Terminal,
+  Send,
+  Shield,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
-import { AlertBanner, Badge, Button, SkeletonRows } from '@/components/ui'
+import { AlertBanner, Badge, Button, Card, PageHeader, SkeletonRows } from '@/components/ui'
 import { NavTab } from '@/navigation'
 
 function Sparkline({ values, stroke }: { values: number[]; stroke: string }) {
@@ -87,7 +93,7 @@ export function FlightDeckView({
       unwrap(await api.POST('/api/v1/mail/queue/{id}/retry', { params: { path: { id } } })),
     onSuccess: () => {
       setCliErr('')
-      setCliMsg('Queued delivery retry dispatched to Stalwart.')
+      setCliMsg('Queued delivery retry triggered.')
       void qc.invalidateQueries({ queryKey: ['admin-overview'] })
       void qc.invalidateQueries({ queryKey: ['mail-queue'] })
     },
@@ -116,12 +122,12 @@ export function FlightDeckView({
     onError: (e) => setCliErr((e as Error).message),
   })
 
-  const reloadStalwartMut = useMutation({
+  const reloadMailMut = useMutation({
     mutationFn: async () =>
       unwrap(await api.POST('/api/v1/admin/services/{service}/reload', { params: { path: { service: 'stalwart' } } })),
     onSuccess: () => {
       setCliErr('')
-      setCliMsg('Reloaded stalwart-mail via manekpanel-agent.')
+      setCliMsg('Mail service configuration reloaded cleanly.')
       void qc.invalidateQueries({ queryKey: ['admin-system'] })
     },
     onError: (e) => setCliErr((e as Error).message),
@@ -148,41 +154,65 @@ export function FlightDeckView({
   const failedJobs = (jobsQ.data?.items ?? []).filter((j) => j.status === 'failed').slice(0, 3)
   const queueSample = ov?.queue_sample ?? []
   const heldItems = (quarantineQ.data?.items ?? []).slice(0, 2)
-  const failDNS = (ov?.failing_dns ?? []).slice(0, 3)
+  const failDNS = (ov?.failing_dns ?? []).slice(0, 4)
 
   const totalTriageCount = queueSample.length + failDNS.length + heldItems.length + failedJobs.length
+  const needsOnboarding = ov !== undefined && (counts?.active_domains ?? 0) === 0
 
   return (
-    <div className="flex min-h-screen flex-col">
-      {/* Top Hardware Telemetry Strip */}
-      <header className="grid grid-cols-2 divide-x divide-y divide-outline-variant border-b border-outline-variant bg-surface-container-low lg:grid-cols-4 lg:divide-y-0">
-        <div className="flex items-center justify-between gap-2 px-4 py-3.5">
+    <div className="space-y-6 p-6">
+      <PageHeader
+        title="Overview"
+        subtitle="Server health, mail deliverability, pending alerts, and quick access across your suite"
+        meta={
+          <Badge tone={sysQ.data?.agent_connected ? 'success' : 'warn'}>
+            {ov?.panel_hostname || host?.hostname || 'Server'} · {sysQ.data?.agent_connected ? 'Online' : 'Agent Offline'}
+          </Badge>
+        }
+        actions={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('domains')}>
+              <Globe className="h-3.5 w-3.5" /> Domains Hub
+            </Button>
+            <Button size="sm" onClick={() => onNavigate('mailboxes')}>
+              <Plus className="h-3.5 w-3.5" /> New Mailbox
+            </Button>
+          </>
+        }
+      />
+
+      {cliErr && <AlertBanner tone="danger" onDismiss={() => setCliErr('')}>{cliErr}</AlertBanner>}
+      {cliMsg && <AlertBanner tone="success" onDismiss={() => setCliMsg('')}>{cliMsg}</AlertBanner>}
+
+      {/* Top Executive KPI Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => onNavigate('ledger')}
+          className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left transition hover:border-outline hover:bg-surface-container"
+        >
           <div className="min-w-0">
-            <div className="font-mono text-[11px] uppercase text-on-surface-variant">Deliverability (24H)</div>
-            <div className="mt-0.5 flex items-baseline gap-2">
-              <span className="font-mono text-lg font-semibold tabular-nums text-on-success-container">
+            <div className="text-xs font-medium text-on-surface-variant">Deliverability (24h)</div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-xl font-semibold tabular-nums text-on-success-container">
                 {mail24h && mail24h.total_24h > 0 ? `${ov.deliverability_pct.toFixed(1)}%` : '—'}
               </span>
-              <span className="font-mono text-xs tabular-nums text-on-surface-variant whitespace-nowrap">
-                {mail24h?.total_24h ?? 0} total
-              </span>
+              <span className="font-mono text-xs text-on-surface-variant">{mail24h?.total_24h ?? 0} total</span>
             </div>
           </div>
           <Sparkline values={sparkDelivered} stroke="#10B981" />
-        </div>
+        </button>
 
         <button
           type="button"
           onClick={() => onNavigate('queue')}
-          className="flex items-center justify-between gap-2 px-4 py-3.5 text-left hover:bg-surface-container"
+          className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left transition hover:border-outline hover:bg-surface-container"
         >
           <div className="min-w-0">
-            <div className="font-mono text-[11px] uppercase text-on-surface-variant">Queue / Quarantine</div>
-            <div className="mt-0.5 flex items-baseline gap-2">
-              <span className="font-mono text-lg font-semibold tabular-nums text-primary">{ov?.queue_count ?? 0}</span>
-              <span className="font-mono text-xs tabular-nums text-on-warning-container whitespace-nowrap">
-                / {counts?.quarantine_pending ?? 0} held
-              </span>
+            <div className="text-xs font-medium text-on-surface-variant">Queue &amp; Quarantine</div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-xl font-semibold tabular-nums text-primary">{ov?.queue_count ?? 0}</span>
+              <span className="font-mono text-xs text-on-warning-container">/ {counts?.quarantine_pending ?? 0} held</span>
             </div>
           </div>
           <Sparkline values={sparkBlocked} stroke="#FAC921" />
@@ -191,18 +221,16 @@ export function FlightDeckView({
         <button
           type="button"
           onClick={() => onNavigate('ledger')}
-          className="flex items-center justify-between gap-2 px-4 py-3.5 text-left hover:bg-surface-container"
+          className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left transition hover:border-outline hover:bg-surface-container"
         >
           <div className="min-w-0">
-            <div className="font-mono text-[11px] uppercase text-on-surface-variant">Blocked &amp; Held (24H)</div>
-            <div className="mt-0.5 flex items-baseline gap-2">
-              <span className="font-mono text-lg font-semibold tabular-nums text-on-error-container">
+            <div className="text-xs font-medium text-on-surface-variant">Blocked (24h)</div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-xl font-semibold tabular-nums text-on-error-container">
                 {mail24h?.blocked_24h ?? 0}
               </span>
-              <span className="font-mono text-xs tabular-nums text-on-surface-variant whitespace-nowrap">
-                {mail24h && mail24h.total_24h > 0
-                  ? `${((mail24h.blocked_24h * 100) / mail24h.total_24h).toFixed(1)}% · ${mail24h.rule_blocked_24h} rules · ${mail24h.spam_blocked_24h} spam`
-                  : '0.0%'}
+              <span className="truncate font-mono text-[11px] text-on-surface-variant">
+                {mail24h ? `${mail24h.rule_blocked_24h} rules · ${mail24h.spam_blocked_24h} spam` : '0 rules · 0 spam'}
               </span>
             </div>
           </div>
@@ -212,98 +240,108 @@ export function FlightDeckView({
         <button
           type="button"
           onClick={() => onNavigate('system')}
-          className="flex items-center justify-between gap-2 px-4 py-3.5 text-left hover:bg-surface-container"
+          className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left transition hover:border-outline hover:bg-surface-container"
         >
           <div className="min-w-0">
-            <div className="font-mono text-[11px] uppercase text-on-surface-variant">Host Load · RAM</div>
-            <div className="mt-0.5 flex items-baseline gap-2">
-              <span className="font-mono text-lg font-semibold tabular-nums text-on-surface">
+            <div className="text-xs font-medium text-on-surface-variant">Host Load &amp; Memory</div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-xl font-semibold tabular-nums text-on-surface">
                 {host ? host.load_avg_1.toFixed(2) : '—'}
               </span>
-              <span className="font-mono text-xs tabular-nums text-on-surface-variant whitespace-nowrap">
+              <span className="font-mono text-xs text-on-surface-variant">
                 {host ? `${(host.mem_used_mb / 1024).toFixed(1)}/${(host.mem_total_mb / 1024).toFixed(1)} GB` : 'offline'}
               </span>
             </div>
           </div>
-          <div className="text-right font-mono text-[11px]">
-            <span className={sysQ.data?.agent_connected ? 'text-success' : 'text-on-error-container'}>
-              {sysQ.data?.agent_connected ? 'AGENT UP' : 'AGENT DOWN'}
-            </span>
-            <div className="text-on-surface-variant">
-              {host ? `${host.disk_used_gb}/${host.disk_total_gb}GB` : ''}
+          <div className="text-right font-mono text-[11px] text-on-surface-variant">
+            <div className={sysQ.data?.agent_connected ? 'text-success font-semibold' : 'text-on-error-container font-semibold'}>
+              {sysQ.data?.agent_connected ? 'Healthy' : 'Offline'}
             </div>
+            <div>{host ? `${host.disk_used_gb}/${host.disk_total_gb} GB disk` : ''}</div>
           </div>
         </button>
-      </header>
+      </div>
 
-      {/* Main Grid */}
-      <div className="grid flex-1 grid-cols-1 xl:grid-cols-12">
-        {/* Left Column */}
-        <div className="flex flex-col gap-5 border-b border-outline-variant p-6 xl:col-span-8 xl:border-r xl:border-b-0">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-xl font-semibold tracking-tight text-on-surface">Mail Overview</h1>
-                <span className="rounded-sm border border-outline-variant bg-surface-container px-2 py-0.5 font-mono text-[11px] text-primary">
-                  {ov?.panel_hostname || host?.hostname || 'ManekPanel'}
-                </span>
+      {/* First-Run Onboarding Checklist (shown cleanly on brand new servers) */}
+      {needsOnboarding && (
+        <Card
+          title="Getting Started"
+          subtitle="Complete these 3 steps to get your server ready for live domains, mail, and websites"
+        >
+          <div className="grid gap-3 md:grid-cols-3">
+            {[
+              {
+                step: '01',
+                title: 'Verify Server Identity',
+                desc: 'Confirm hostname, SSL, and reverse DNS readiness in Settings.',
+                btn: 'Server Settings',
+                tab: 'settings' as NavTab,
+              },
+              {
+                step: '02',
+                title: 'Add Your First Domain',
+                desc: 'Create a domain, publish DNS records, and optionally launch its site and inbox.',
+                btn: 'Open Domains Hub',
+                tab: 'domains' as NavTab,
+              },
+              {
+                step: '03',
+                title: 'Enable Backups',
+                desc: 'Add a local or S3 backup destination for automated recovery snapshots.',
+                btn: 'Configure Backups',
+                tab: 'backups' as NavTab,
+              },
+            ].map((item) => (
+              <div
+                key={item.step}
+                className="flex flex-col justify-between gap-3 rounded-lg border border-outline-variant bg-surface-container-lowest p-4"
+              >
+                <div>
+                  <span className="font-mono text-[11px] font-semibold text-primary">STEP {item.step}</span>
+                  <h3 className="mt-1 text-sm font-semibold text-on-surface">{item.title}</h3>
+                  <p className="mt-1 text-xs text-on-surface-variant">{item.desc}</p>
+                </div>
+                <Button variant="secondary" size="sm" onClick={() => onNavigate(item.tab)}>
+                  {item.btn} <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
               </div>
-              <p className="mt-0.5 text-xs text-on-surface-variant">
-                Mail server health, pending issues, and quick fixes
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" onClick={() => onNavigate('mailboxes')}>
-                <Plus className="h-3.5 w-3.5" /> New Mailbox
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => onNavigate('domains')}>
-                Domains &amp; DNS
-              </Button>
-            </div>
+            ))}
           </div>
+        </Card>
+      )}
 
-          {cliErr && <AlertBanner tone="danger">{cliErr}</AlertBanner>}
-          {cliMsg && <AlertBanner tone="success">{cliMsg}</AlertBanner>}
-
-          {/* Needs Attention */}
-          <section className="flex flex-col rounded-sm border border-outline-variant bg-surface-container-low">
-            <div className="flex items-center justify-between gap-2 border-b border-outline-variant bg-surface-container px-4 py-2.5">
-              <div className="flex items-center gap-2">
-                {totalTriageCount > 0 ? (
-                  <AlertTriangle className="h-4 w-4 text-primary" />
-                ) : (
-                  <CheckCircle2 className="h-4 w-4 text-success" />
-                )}
-                <h2 className="font-mono text-xs uppercase text-on-surface">
-                  Needs Attention ({totalTriageCount})
-                </h2>
-              </div>
-              <span className="font-mono text-[11px] text-on-surface-variant">Live server state</span>
-            </div>
-
+      {/* Main 12-Col Layout */}
+      <div className="grid gap-6 xl:grid-cols-12 xl:items-start">
+        {/* Left 8 Cols: Action Triage + Suite Modules */}
+        <div className="space-y-6 xl:col-span-8">
+          <Card
+            title={`Needs Attention (${totalTriageCount})`}
+            subtitle="Missing DNS records, deferred queue retries, held messages, or failed tasks"
+            action={
+              <Button variant="secondary" size="sm" onClick={() => void ovQ.refetch()} disabled={ovQ.isFetching}>
+                <RefreshCw className={`h-3.5 w-3.5 ${ovQ.isFetching ? 'animate-spin' : ''}`} /> Refresh
+              </Button>
+            }
+            noPadding
+          >
             {ovQ.isLoading ? (
               <div className="p-4">
                 <SkeletonRows count={2} />
               </div>
             ) : totalTriageCount === 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-                <div className="flex items-center gap-2.5 text-xs text-on-success-container">
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>Everything is working normally — no deferred emails, held quarantine messages, or failed jobs.</span>
-                </div>
-                <Button variant="secondary" size="sm" onClick={() => void ovQ.refetch()}>
-                  <RefreshCw className="h-3 w-3" /> Refresh
-                </Button>
+              <div className="flex items-center gap-3 px-5 py-4 text-xs text-on-success-container">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>Everything looks healthy — no deferred emails, missing DNS checks, held quarantine items, or failed tasks.</span>
               </div>
             ) : (
               <div className="divide-y divide-outline-variant">
                 {queueSample.map((q) => (
-                  <div key={q.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 hover:bg-surface-container">
+                  <div key={q.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container/40">
                     <div className="flex min-w-0 items-center gap-3">
-                      <Badge tone="danger">QUEUE</Badge>
+                      <Badge tone="danger">Queue</Badge>
                       <div className="min-w-0">
                         <div className="text-xs font-medium text-on-surface">
-                          Queued message <span className="font-mono text-primary">{q.id}</span> from {q.returnPath || '<>'}
+                          Waiting delivery <span className="font-mono text-primary">{q.id}</span> from {q.returnPath || '<>'}
                         </div>
                         <div className="truncate font-mono text-[11px] text-on-surface-variant">
                           To: {Object.keys(q.recipients ?? {}).join(', ') || '—'} · Next retry: {q.nextRetry || 'pending'}
@@ -312,10 +350,10 @@ export function FlightDeckView({
                     </div>
                     <div className="flex items-center gap-2">
                       <Button variant="secondary" size="sm" onClick={() => retryQueueMut.mutate(q.id)} disabled={retryQueueMut.isPending}>
-                        Retry Queue
+                        Retry Now
                       </Button>
-                      <button type="button" onClick={() => onNavigate('queue')} className="font-mono text-[11px] text-on-surface-variant hover:text-on-surface">
-                        Inspect →
+                      <button type="button" onClick={() => onNavigate('queue')} className="text-xs font-medium text-primary hover:underline">
+                        Open Queue →
                       </button>
                     </div>
                   </div>
@@ -324,38 +362,38 @@ export function FlightDeckView({
                 {failDNS.map((dns) => (
                   <div
                     key={`${dns.domain_id}-${dns.record_type}-${dns.record_name}`}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 hover:bg-surface-container"
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container/40"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <Badge tone="warn">DNS</Badge>
                       <div className="min-w-0">
                         <div className="text-xs font-medium text-on-surface">
-                          {dns.record_type} mismatch on <span className="font-mono text-primary">{dns.domain_name}</span>
+                          {dns.record_type} record needs update on <span className="font-mono text-primary">{dns.domain_name}</span>
                         </div>
                         <div className="truncate font-mono text-[11px] text-on-surface-variant">
-                          {dns.record_name} · Actual: {dns.actual || 'missing'}
+                          {dns.record_name} · Live value: {dns.actual || 'missing'}
                         </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <Button variant="secondary" size="sm" onClick={() => syncDnsMut.mutate(dns.domain_id)} disabled={syncDnsMut.isPending}>
-                        Verify DNS
+                        Re-check
                       </Button>
                       <button
                         type="button"
                         onClick={() => (onInspectDomainDNS ? onInspectDomainDNS(dns.domain_id) : onNavigate('domains'))}
-                        className="font-mono text-[11px] text-on-surface-variant hover:text-on-surface"
+                        className="text-xs font-medium text-primary hover:underline"
                       >
-                        DNS →
+                        Fix DNS →
                       </button>
                     </div>
                   </div>
                 ))}
 
                 {heldItems.map((item) => (
-                  <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 hover:bg-surface-container">
+                  <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container/40">
                     <div className="flex min-w-0 items-center gap-3">
-                      <Badge tone="warn">HELD</Badge>
+                      <Badge tone="warn">Held</Badge>
                       <div className="min-w-0">
                         <div className="truncate text-xs font-medium text-on-surface">{item.subject || '(no subject)'}</div>
                         <div className="truncate font-mono text-[11px] text-on-surface-variant">
@@ -367,7 +405,7 @@ export function FlightDeckView({
                       <Button variant="secondary" size="sm" onClick={() => releaseMut.mutate(item.id)} disabled={releaseMut.isPending}>
                         Release
                       </Button>
-                      <button type="button" onClick={() => onNavigate('quarantine')} className="font-mono text-[11px] text-on-surface-variant hover:text-on-surface">
+                      <button type="button" onClick={() => onNavigate('quarantine')} className="text-xs font-medium text-primary hover:underline">
                         Review →
                       </button>
                     </div>
@@ -375,9 +413,9 @@ export function FlightDeckView({
                 ))}
 
                 {failedJobs.map((job) => (
-                  <div key={job.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 hover:bg-surface-container">
+                  <div key={job.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container/40">
                     <div className="flex min-w-0 items-center gap-3">
-                      <Badge tone="danger">JOB</Badge>
+                      <Badge tone="danger">Task</Badge>
                       <div className="min-w-0">
                         <div className="text-xs font-medium text-on-surface">
                           {job.job_type} failed on <span className="font-mono">{job.target_label}</span>
@@ -386,229 +424,223 @@ export function FlightDeckView({
                       </div>
                     </div>
                     <Button variant="secondary" size="sm" onClick={() => retryJobMut.mutate(job.id)} disabled={retryJobMut.isPending}>
-                      <RotateCcw className="h-3 w-3" /> Retry Job
+                      <RotateCcw className="h-3 w-3" /> Retry Task
                     </Button>
                   </div>
                 ))}
               </div>
             )}
-          </section>
+          </Card>
 
-          {/* Core Mail & Server Services */}
-          <section className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-mono text-xs uppercase text-on-surface-variant">Mail &amp; Server Services</h2>
-              <span className={`font-mono text-xs ${sysQ.data?.stalwart_up ? 'text-success' : 'text-warning'}`}>
-                {sysQ.data?.stalwart_up ? 'Stalwart & Agent Running' : 'Check Service Status'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              {/* Unit 1: Stalwart */}
-              <div className="flex flex-col justify-between gap-3 rounded-sm border border-outline-variant bg-surface-container-low p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[13px] text-on-surface">stalwart-mail</span>
-                  <Badge tone={sysQ.data?.stalwart_up ? 'success' : 'danger'}>
-                    {sysQ.data?.stalwart_up ? 'UP' : 'DOWN'}
-                  </Badge>
-                </div>
-                <div className="font-mono text-xs tabular-nums text-on-surface-variant">:25 :465 :587 :993 · JMAP</div>
-                <div className="flex items-center justify-between border-t border-outline-variant pt-2">
-                  <button
-                    type="button"
-                    onClick={() => reloadStalwartMut.mutate()}
-                    disabled={reloadStalwartMut.isPending}
-                    className="font-mono text-xs text-on-surface-variant hover:text-primary disabled:opacity-50"
-                  >
-                    {reloadStalwartMut.isPending ? 'Reloading...' : 'Reload'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('system')}
-                    className="font-mono text-xs text-on-surface-variant hover:text-on-surface"
-                  >
-                    Tail Logs →
-                  </button>
-                </div>
-              </div>
-
-              {/* Unit 2: Relays */}
-              <div className="flex flex-col justify-between gap-3 rounded-sm border border-outline-variant bg-surface-container-low p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[13px] text-on-surface">outbound-relays</span>
-                  <Badge tone={(counts?.active_relays ?? 0) > 0 ? 'success' : 'neutral'}>
-                    {counts?.active_relays ?? 0} ACTIVE
-                  </Badge>
-                </div>
-                <div className="font-mono text-xs text-on-surface-variant">Brevo / SES / Smarthost routing</div>
-                <div className="flex items-center justify-between border-t border-outline-variant pt-2">
-                  <span className="font-mono text-[11px] text-on-surface-variant">Per-mailbox policy</span>
-                  <button type="button" onClick={() => onNavigate('relays')} className="font-mono text-xs text-on-surface-variant hover:text-on-surface">
-                    Relays →
-                  </button>
-                </div>
-              </div>
-
-              {/* Unit 3: Spam Engine */}
-              <div className="flex flex-col justify-between gap-3 rounded-sm border border-outline-variant bg-surface-container-low p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[13px] text-on-surface">stalwart-spam</span>
-                  <Badge tone={ov?.spam_enabled ? 'success' : 'warn'}>{ov?.spam_enabled ? 'ON' : 'OFF'}</Badge>
-                </div>
-                <div className="font-mono text-xs tabular-nums text-on-surface-variant">
-                  {mail24h?.spam_blocked_24h ?? 0} spam / {mail24h?.total_24h ?? 0} msgs (24h)
-                </div>
-                <div className="flex items-center justify-between border-t border-outline-variant pt-2">
-                  <span className="font-mono text-[11px] text-on-surface-variant">
-                    {ov?.spam_enabled ? 'Built-in scoring active' : 'Scoring disabled'}
+          {/* All-in-One Suite Snapshot Grid */}
+          <div className="space-y-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
+              Control Suite Summary
+            </h2>
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <div className="flex flex-col justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-on-surface">
+                    <Mail className="h-4 w-4 text-primary" /> Mail Engine
                   </span>
-                  <button type="button" onClick={() => onNavigate('spam')} className="font-mono text-xs text-primary hover:underline">
-                    Thresholds →
-                  </button>
-                </div>
-              </div>
-
-              {/* Unit 4: Mailboxes */}
-              <div className="flex flex-col justify-between gap-3 rounded-sm border border-outline-variant bg-surface-container-low p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[13px] text-on-surface">mailboxes</span>
-                  <Badge tone="neutral">{counts?.total_mailboxes ?? 0} TOTAL</Badge>
-                </div>
-                <div className="font-mono text-xs tabular-nums text-on-surface-variant">
-                  {counts?.active_domains ?? 0} active domains · {counts?.trashed_domains ?? 0} trashed
-                </div>
-                <div className="flex items-center justify-between border-t border-outline-variant pt-2">
-                  <button type="button" onClick={() => onNavigate('mailboxes')} className="font-mono text-xs text-on-surface-variant hover:text-primary">
-                    + Mailbox
-                  </button>
-                  <button type="button" onClick={() => onNavigate('mailboxes')} className="font-mono text-xs text-on-surface-variant hover:text-on-surface">
-                    Accounts →
-                  </button>
-                </div>
-              </div>
-
-              {/* Unit 5: DNS Checks */}
-              <div className="flex flex-col justify-between gap-3 rounded-sm border border-outline-variant bg-surface-container-low p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[13px] text-on-surface">dns-records</span>
-                  <Badge tone={failDNS.length > 0 ? 'warn' : 'success'}>
-                    {counts?.dns_checks_valid ?? 0} / {counts?.dns_checks_total ?? 0}
+                  <Badge tone={sysQ.data?.stalwart_up ? 'success' : 'danger'}>
+                    {sysQ.data?.stalwart_up ? 'Running' : 'Down'}
                   </Badge>
                 </div>
-                <div className="font-mono text-xs text-on-surface-variant">
-                  {failDNS.length > 0
-                    ? `${failDNS.length} DNS ${failDNS.length === 1 ? 'issue' : 'issues'}`
-                    : 'Core: MX · SPF · DKIM · DMARC'}
-                </div>
-                <div className="flex items-center justify-between border-t border-outline-variant pt-2">
-                  <span className="font-mono text-[11px] text-on-surface-variant">Cloudflare / Manual</span>
-                  <button type="button" onClick={() => onNavigate('domains')} className="font-mono text-xs text-on-surface-variant hover:text-on-surface">
-                    DNS Matrix →
+                <p className="text-xs text-on-surface-variant">
+                  SMTP, IMAP, JMAP Webmail, and delivery telemetry across your domains.
+                </p>
+                <div className="flex items-center justify-between border-t border-outline-variant pt-2.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => reloadMailMut.mutate()}
+                    disabled={reloadMailMut.isPending}
+                    className="text-on-surface-variant hover:text-primary disabled:opacity-50"
+                  >
+                    {reloadMailMut.isPending ? 'Reloading...' : 'Reload Config'}
+                  </button>
+                  <button type="button" onClick={() => onNavigate('system')} className="font-medium text-primary hover:underline">
+                    Health &amp; Logs →
                   </button>
                 </div>
               </div>
 
-              {/* Unit 6: Hosting & Backups */}
-              <div className="flex flex-col justify-between gap-3 rounded-sm border border-outline-variant bg-surface-container-low p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[13px] text-on-surface">hosting &amp; backups</span>
-                  <Badge tone="primary">{counts?.backup_targets_count ?? 0} TARGETS</Badge>
+              <div className="flex flex-col justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-on-surface">
+                    <Globe className="h-4 w-4 text-primary" /> Domains &amp; Mailboxes
+                  </span>
+                  <Badge tone="neutral">{counts?.total_mailboxes ?? 0} inboxes</Badge>
                 </div>
-                <div className="font-mono text-xs tabular-nums text-on-surface-variant">
-                  {counts?.total_websites ?? 0} sites · {counts?.total_databases ?? 0} DBs · {counts?.total_sftp ?? 0} SFTP
-                </div>
-                <div className="flex items-center justify-between border-t border-outline-variant pt-2">
-                  <button type="button" onClick={() => onNavigate('websites')} className="font-mono text-xs text-on-surface-variant hover:text-primary">
-                    Websites →
+                <p className="text-xs text-on-surface-variant">
+                  {counts?.active_domains ?? 0} active domains · {counts?.dns_checks_valid ?? 0}/{counts?.dns_checks_total ?? 0} DNS checks passing
+                </p>
+                <div className="flex items-center justify-between border-t border-outline-variant pt-2.5 text-xs">
+                  <button type="button" onClick={() => onNavigate('domains')} className="text-on-surface-variant hover:text-on-surface">
+                    DNS Hub
                   </button>
-                  <button type="button" onClick={() => onNavigate('backups')} className="font-mono text-xs text-on-surface-variant hover:text-on-surface">
-                    Backups →
+                  <button type="button" onClick={() => onNavigate('mailboxes')} className="font-medium text-primary hover:underline">
+                    Manage Mailboxes →
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-on-surface">
+                    <Send className="h-4 w-4 text-primary" /> Relays &amp; Spam
+                  </span>
+                  <Badge tone={ov?.spam_enabled ? 'success' : 'neutral'}>
+                    Spam {ov?.spam_enabled ? 'On' : 'Off'}
+                  </Badge>
+                </div>
+                <p className="text-xs text-on-surface-variant">
+                  {counts?.active_relays ?? 0} outbound relay profile{(counts?.active_relays ?? 0) === 1 ? '' : 's'} ·{' '}
+                  {mail24h?.spam_blocked_24h ?? 0} spam blocked (24h)
+                </p>
+                <div className="flex items-center justify-between border-t border-outline-variant pt-2.5 text-xs">
+                  <button type="button" onClick={() => onNavigate('relays')} className="text-on-surface-variant hover:text-on-surface">
+                    Relays
+                  </button>
+                  <button type="button" onClick={() => onNavigate('spam')} className="font-medium text-primary hover:underline">
+                    Spam Settings →
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-on-surface">
+                    <SlidersHorizontal className="h-4 w-4 text-primary" /> Mail Rules
+                  </span>
+                  <Badge tone="neutral">{mail24h?.rule_blocked_24h ?? 0} blocked (24h)</Badge>
+                </div>
+                <p className="text-xs text-on-surface-variant">
+                  Ordered inbound &amp; outbound policies with quarantine holds and rule simulator.
+                </p>
+                <div className="flex items-center justify-between border-t border-outline-variant pt-2.5 text-xs">
+                  <button type="button" onClick={() => onNavigate('quarantine')} className="text-on-surface-variant hover:text-on-surface">
+                    Quarantine
+                  </button>
+                  <button type="button" onClick={() => onNavigate('rules')} className="font-medium text-primary hover:underline">
+                    Configure Rules →
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-on-surface">
+                    <Cpu className="h-4 w-4 text-primary" /> Hosting &amp; Data
+                  </span>
+                  <Badge tone="neutral">{counts?.total_websites ?? 0} sites</Badge>
+                </div>
+                <p className="text-xs text-on-surface-variant">
+                  {counts?.total_databases ?? 0} databases · {counts?.total_sftp ?? 0} SFTP logins configured
+                </p>
+                <div className="flex items-center justify-between border-t border-outline-variant pt-2.5 text-xs">
+                  <button type="button" onClick={() => onNavigate('databases')} className="text-on-surface-variant hover:text-on-surface">
+                    Databases
+                  </button>
+                  <button type="button" onClick={() => onNavigate('websites')} className="font-medium text-primary hover:underline">
+                    Websites &amp; SSL →
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-on-surface">
+                    <Archive className="h-4 w-4 text-primary" /> Backups &amp; Security
+                  </span>
+                  <Badge tone="primary">{counts?.backup_targets_count ?? 0} targets</Badge>
+                </div>
+                <p className="text-xs text-on-surface-variant">
+                  Scheduled snapshots, portable archives, firewall rules, and IP ban protection.
+                </p>
+                <div className="flex items-center justify-between border-t border-outline-variant pt-2.5 text-xs">
+                  <button type="button" onClick={() => onNavigate('firewall')} className="text-on-surface-variant hover:text-on-surface">
+                    Firewall
+                  </button>
+                  <button type="button" onClick={() => onNavigate('backups')} className="font-medium text-primary hover:underline">
+                    Open Backups →
                   </button>
                 </div>
               </div>
             </div>
-          </section>
+          </div>
         </div>
 
-        {/* Docked Right Live Mail SSE & Safe Ops Rail */}
-        <aside className="flex flex-col justify-between bg-surface-container-lowest xl:col-span-4">
-          <div className="flex flex-col">
-            <div className="flex items-center justify-between border-b border-outline-variant px-4 py-3">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    sseState === 'connected' ? 'bg-primary animate-pulse' : sseState === 'connecting' ? 'bg-warning' : 'bg-error'
-                  }`}
-                />
-                <span className="font-mono text-xs uppercase text-on-surface">
-                  Live Mail SSE ({sseState})
-                </span>
-              </div>
+        {/* Right 4 Cols: Live Mail Feed + Common Shortcuts */}
+        <div className="space-y-4 xl:col-span-4">
+          <Card
+            title="Live Mail Activity"
+            subtitle={sseState === 'connected' ? 'Streaming live transactions' : 'Reconnecting live stream...'}
+            action={
               <button
                 type="button"
                 onClick={() => onNavigate('ledger')}
-                className="inline-flex items-center gap-1 font-mono text-xs text-on-surface-variant hover:text-primary"
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
               >
-                Full Ledger <ArrowUpRight className="h-3.5 w-3.5" />
+                Full Log <ArrowUpRight className="h-3.5 w-3.5" />
               </button>
-            </div>
-
-            <div className="flex flex-col gap-3 p-4 font-mono text-xs tabular-nums">
+            }
+            noPadding
+          >
+            <div className="divide-y divide-outline-variant">
               {(ledgerQ.data?.items ?? []).length === 0 ? (
-                <div className="rounded border border-dashed border-outline-variant p-4 text-center text-on-surface-variant">
-                  No recent mail transactions yet. Live SMTP hook &amp; Brevo events stream here automatically.
+                <div className="p-6 text-center text-xs text-on-surface-variant">
+                  No recent mail transactions yet. Incoming and outgoing email events will appear here automatically.
                 </div>
               ) : (
                 (ledgerQ.data?.items ?? []).map((ev) => {
-                  const borderColor =
+                  const statusTone =
                     ev.final_status === 'accepted' || ev.final_status === 'delivered' || ev.final_status === 'released'
-                      ? 'border-success'
+                      ? 'border-l-success'
                       : ev.final_status === 'quarantined' || ev.final_status === 'deferred'
-                        ? 'border-warning'
-                        : 'border-error'
+                        ? 'border-l-warning'
+                        : 'border-l-error'
                   return (
-                    <div key={ev.id} className={`flex flex-col gap-0.5 border-l-2 ${borderColor} pl-2.5`}>
-                      <span className="text-[11px] text-on-surface-variant">
-                        {new Date(ev.created_at).toLocaleTimeString()} · {ev.direction}/{ev.route_used || 'direct'} ·{' '}
-                        {ev.final_status}
-                      </span>
-                      <span className="truncate text-on-surface">
+                    <button
+                      key={ev.id}
+                      type="button"
+                      onClick={() => onNavigate('ledger')}
+                      className={`flex w-full flex-col gap-0.5 border-l-2 ${statusTone} px-4 py-2.5 text-left transition hover:bg-surface-container/40`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-on-surface-variant">
+                        <span className="font-mono">
+                          {ev.direction} · {ev.route_used || 'direct'}
+                        </span>
+                        <span className="font-mono">{new Date(ev.created_at).toLocaleTimeString()}</span>
+                      </div>
+                      <div className="truncate font-mono text-xs text-on-surface">
                         {ev.from_addr} → {(ev.to_addrs ?? []).join(', ')}
-                      </span>
-                      {ev.reason && <span className="truncate text-[11px] text-on-surface-variant">{ev.reason}</span>}
-                    </div>
+                      </div>
+                      {ev.reason && <div className="truncate text-[11px] text-on-surface-variant">{ev.reason}</div>}
+                    </button>
                   )
                 })
               )}
             </div>
-          </div>
+          </Card>
 
-          {/* Quick Actions */}
-          <div className="flex flex-col gap-2.5 border-t border-outline-variant bg-surface-container-low p-4">
-            <div className="flex items-center justify-between font-mono text-[11px] text-on-surface-variant">
-              <span className="inline-flex items-center gap-1.5">
-                <Terminal className="h-3.5 w-3.5 text-primary" /> Quick Actions
-              </span>
-              <span className={sysQ.data?.agent_connected ? 'text-success' : 'text-error'}>
-                {sysQ.data?.agent_connected ? 'Agent UP' : 'Offline'}
-              </span>
-            </div>
+          <Card title="Quick Shortcuts">
             <div className="grid grid-cols-2 gap-2">
-              <Button variant="secondary" size="sm" onClick={() => onNavigate('ops')}>
-                <Terminal className="h-3.5 w-3.5 text-primary" /> Server Terminal
-              </Button>
               <Button variant="secondary" size="sm" onClick={() => onNavigate('rules')}>
-                Test Filter Rules <ArrowRight className="h-3 w-3" />
+                <SlidersHorizontal className="h-3.5 w-3.5" /> Test Filter Rules
               </Button>
-              <Button variant="secondary" size="sm" onClick={() => reloadStalwartMut.mutate()} disabled={reloadStalwartMut.isPending}>
-                Reload Stalwart
+              <Button variant="secondary" size="sm" onClick={() => onNavigate('migration')}>
+                <Activity className="h-3.5 w-3.5" /> Migrate Mail
               </Button>
-              <Button variant="secondary" size="sm" onClick={() => onNavigate('system')}>
-                Retention &amp; SSL
+              <Button variant="secondary" size="sm" onClick={() => onNavigate('settings')}>
+                <Shield className="h-3.5 w-3.5" /> Server Settings
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => onNavigate('backups')}>
+                <Archive className="h-3.5 w-3.5" /> Backups
               </Button>
             </div>
-          </div>
-        </aside>
+          </Card>
+        </div>
       </div>
     </div>
   )

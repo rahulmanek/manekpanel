@@ -95,8 +95,8 @@ export function MailQueueView({ onInspectLedger }: { onInspectLedger?: (ledgerID
   return (
     <div className="space-y-5 p-6">
       <PageHeader
-        title={`SMTP Mail Queue (${(queueQ.data?.items ?? []).length})`}
-        subtitle="Live outbound and deferred messages waiting inside Stalwart MTA"
+        title={`Outbound Mail Queue (${(queueQ.data?.items ?? []).length})`}
+        subtitle="Outbound and deferred emails waiting to deliver or retry"
         actions={
           <>
             <div className="relative">
@@ -137,8 +137,8 @@ export function MailQueueView({ onInspectLedger }: { onInspectLedger?: (ledgerID
           <div className="p-5">
             <EmptyState
               icon={Mail}
-              title="SMTP Mail Queue is clear"
-              description="No deferred messages are waiting in the Stalwart mail queue."
+              title="Mail queue is clear"
+              description="No deferred or waiting outbound emails right now."
             />
           </div>
         ) : (
@@ -217,7 +217,7 @@ export function MailQueueView({ onInspectLedger }: { onInspectLedger?: (ledgerID
         onClose={() => setDelTarget(null)}
         onConfirm={() => delTarget && delMut.mutate(delTarget.id)}
         title={`Delete Queued Message ${delTarget?.id ?? ''}?`}
-        description="Removes this message permanently from Stalwart's delivery queue without retrying."
+        description="Removes this message permanently from the delivery queue without retrying."
         confirmLabel="Delete Queued Mail"
         isPending={delMut.isPending}
         error={err}

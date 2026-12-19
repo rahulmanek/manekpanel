@@ -292,7 +292,7 @@ export function RelayProfilesView() {
         tone: 'success',
         text: wasEdit
           ? `Updated relay "${saved.name}" and synced all assigned mailboxes automatically.`
-          : `Created relay "${saved.name}" and registered Stalwart route.`,
+          : `Created relay "${saved.name}" and synced mail route.`,
       })
       void qc.invalidateQueries({ queryKey: ['admin-relays'] })
       void qc.invalidateQueries({ queryKey: ['admin-overview'] })
@@ -345,9 +345,7 @@ export function RelayProfilesView() {
       ),
     onSuccess: (res) => {
       setNetErr('')
-      setNetMsg(
-        `Synced outbound mode=${res.outbound_ip_mode} · Stalwart MX ipLookupStrategy=${res.stalwart_mx_strategy}`,
-      )
+      setNetMsg(`Updated outbound IP policy (${res.outbound_ip_mode}).`)
       void qc.invalidateQueries({ queryKey: ['admin-outbound-network'] })
     },
     onError: (e) => setNetErr((e as Error).message),
@@ -822,13 +820,13 @@ export function RelayProfilesView() {
             <>
               <Card
                 title="IPv4-Only Outbound Policy (IPv6 PTR Protection)"
-                subtitle="Prevents Gmail and Yahoo 550 rejections when Stalwart falls back to IPv6 without reverse DNS (PTR)."
+                subtitle="Prevents Gmail and Yahoo rejections if your host has IPv6 enabled without matching reverse DNS (PTR)."
               >
                 <div className="space-y-4 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-on-surface-variant">Current Policy:</span>
                     <Badge tone="primary">{outboundNetQ.data.outbound_ip_mode}</Badge>
-                    <span className="font-mono text-on-surface-variant">Stalwart MX Route:</span>
+                    <span className="font-mono text-on-surface-variant">MX Route Strategy:</span>
                     <Badge tone={outboundNetQ.data.stalwart_mx_strategy === 'v4Only' ? 'success' : 'info'}>
                       {outboundNetQ.data.stalwart_mx_strategy || 'unknown'}
                     </Badge>
@@ -876,8 +874,8 @@ export function RelayProfilesView() {
               </Card>
 
               <Card
-                title="Stalwart Telemetry Webhook"
-                subtitle="Sends MX, TLS, queue deferral, 250 OK, and 550 reject events from Stalwart to Track Delivery."
+                title="Mail Delivery Telemetry Webhook"
+                subtitle="Streams MX, TLS, queue deferral, 250 OK, and 550 reject events from the mail engine to Track Delivery."
               >
                 <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div className="space-y-1 font-mono text-[11px]">
@@ -925,8 +923,8 @@ export function RelayProfilesView() {
         title={editingRelay ? `Edit Relay Profile: ${editingRelay.name}` : 'Add Relay Profile'}
         subtitle={
           editingRelay
-            ? 'Updates sync live to Stalwart MTA and all mailboxes assigned to this relay.'
-            : 'Encrypted via AES-256-GCM at rest and synced directly to Stalwart MTA'
+            ? 'Updates sync live across all mailboxes assigned to this relay.'
+            : 'Credentials are encrypted with AES-256-GCM and synced automatically'
         }
       >
         <form

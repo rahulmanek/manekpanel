@@ -1112,7 +1112,7 @@ export function MigrationView() {
                           <>
                             <Button
                               size="sm"
-                              title="Provision domain, DKIM, passwords & migrate all messages to Stalwart"
+                              title="Provision domain, DKIM, passwords & migrate all messages to local mailboxes"
                               disabled={isBusy || !run.has_ssh_credentials || startMut.isPending}
                               onClick={() => startMut.mutate([dom.id])}
                             >
@@ -1274,7 +1274,7 @@ export function MigrationView() {
                                           <Button
                                             size="sm"
                                             variant="secondary"
-                                            title="Compare folder-by-folder message counts between cPanel & Stalwart"
+                                            title="Compare folder-by-folder message counts between cPanel & this server"
                                             onClick={() => setParityModalMb(mb)}
                                           >
                                             Folders
@@ -1409,7 +1409,7 @@ export function MigrationView() {
         open={Boolean(parityModalMb)}
         onClose={() => setParityModalMb(null)}
         title={parityModalMb ? `Folder Audit · ${parityModalMb.email}` : ''}
-        subtitle="Source cPanel Maildir vs Live Stalwart Folder Counts"
+        subtitle="Source cPanel Maildir vs Local Mailbox Folder Counts"
         maxWidth="max-w-xl"
       >
         {parityModalMb && (
@@ -1419,9 +1419,9 @@ export function MigrationView() {
                 <thead>
                   <tr className="border-b border-outline-variant bg-surface-container text-[11px] uppercase text-on-surface-variant">
                     <th className="px-3 py-2">cPanel Folder</th>
-                    <th className="px-3 py-2">Stalwart Folder</th>
+                    <th className="px-3 py-2">Target Folder</th>
                     <th className="px-3 py-2 text-right">cPanel</th>
-                    <th className="px-3 py-2 text-right">Stalwart</th>
+                    <th className="px-3 py-2 text-right">Local</th>
                     <th className="px-3 py-2 text-right">Parity</th>
                   </tr>
                 </thead>

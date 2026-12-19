@@ -240,14 +240,14 @@ export function OpsTerminalView() {
   return (
     <div className="space-y-6 p-6">
       <PageHeader
-        title="Server Console: Web Terminal, Cron & Nodes"
-        subtitle="Interactive root shell via manekpanel-agent, scheduled cron jobs, and connected servers"
+        title="Server Console, Cron & Nodes"
+        subtitle="Interactive root shell, scheduled cron jobs, and connected servers"
       />
 
       {/* Interactive Terminal */}
       <Card
         title="Web Terminal"
-        subtitle="Interactive root shell via manekpanel-agent"
+        subtitle="Interactive root shell session"
         action={
           <>
             <Badge tone={termConnected ? 'success' : 'danger'}>
@@ -265,7 +265,7 @@ export function OpsTerminalView() {
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Cron Jobs */}
         <Card
-          title={`Cron Jobs (/etc/cron.d/manekpanel · ${(cronQ.data?.items ?? []).length})`}
+          title={`Cron Jobs (${(cronQ.data?.items ?? []).length})`}
           action={
             <Button size="sm" onClick={openCreateCron}>
               <Plus className="h-3.5 w-3.5" /> Add Cron Job
@@ -279,7 +279,7 @@ export function OpsTerminalView() {
             </div>
           ) : (cronQ.data?.items ?? []).length === 0 ? (
             <div className="p-5">
-              <EmptyState icon={Clock} title="No cron jobs configured" description="Add scheduled system commands synced to /etc/cron.d/manekpanel." />
+              <EmptyState icon={Clock} title="No cron jobs configured" description="Add scheduled system commands managed cleanly on this server." />
             </div>
           ) : (
             <div className="divide-y divide-outline-variant">
@@ -337,7 +337,7 @@ export function OpsTerminalView() {
             </div>
           ) : (nodesQ.data?.items ?? []).length === 0 ? (
             <div className="p-5">
-              <EmptyState icon={Server} title="Single-server mode" description="Add secondary manekpanel-agent servers to manage multiple servers." />
+              <EmptyState icon={Server} title="Single-server mode" description="Connect additional server agents to manage multiple servers from one panel." />
             </div>
           ) : (
             <div className="divide-y divide-outline-variant">
@@ -451,7 +451,7 @@ export function OpsTerminalView() {
                 onChange={(e) => setCronActive(e.target.checked)}
                 className="rounded border-outline-variant bg-surface-container-lowest text-primary"
               />
-              <span>Cron Job Active (synced to /etc/cron.d/manekpanel)</span>
+              <span>Cron Job Active</span>
             </label>
           )}
 
@@ -484,7 +484,7 @@ export function OpsTerminalView() {
           setEditingNode(null)
         }}
         title={editingNode ? `Edit Server Node: ${editingNode.name}` : 'Add Server Node'}
-        subtitle="Remote manekpanel-agent connection credentials"
+        subtitle="Remote server agent connection credentials"
       >
         <form
           autoComplete="off"

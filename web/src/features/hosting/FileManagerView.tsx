@@ -326,7 +326,7 @@ export function FileManagerView({
     <div className="space-y-5 p-6">
       <PageHeader
         title="Files & SFTP"
-        subtitle="Sandboxed /var/www file explorer, inline code editor, zip/unzip archives, and SFTP (:2022)"
+        subtitle="Browse website directories, edit code files, manage zip archives, and configure SFTP logins"
         meta={
           <div className="inline-flex rounded border border-outline-variant bg-surface-container p-0.5 text-xs">
             <button

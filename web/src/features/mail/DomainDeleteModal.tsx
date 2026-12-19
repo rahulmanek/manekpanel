@@ -203,7 +203,7 @@ export function DomainDeleteModal({
                 <Trash2 className="h-3.5 w-3.5" /> Delete Permanently
               </div>
               <p className="mt-1 text-[11px] text-on-surface-variant">
-                Deletes Stalwart accounts, DKIM keys, messages, certificates, and DB records immediately.
+                Deletes mail accounts, DKIM keys, messages, certificates, and DB records immediately.
               </p>
             </button>
           </div>

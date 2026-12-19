@@ -351,8 +351,8 @@ export function BackupsView() {
   return (
     <div className="space-y-5 p-6">
       <PageHeader
-        title="Backups, Restore & Portable Capsules"
-        subtitle="Full-stack snapshots (PostgreSQL, MariaDB, Stalwart Mail, Websites & Configs) with cgroup throttling and .mpbak server export"
+        title="Backups & Recovery"
+        subtitle="Resource-safe snapshots for websites, databases, and mail, plus encrypted .mpbak archives to move between servers"
         actions={
           <>
             <Button variant="secondary" size="sm" onClick={() => void backupsQ.refetch()} disabled={backupsQ.isFetching}>
@@ -783,7 +783,7 @@ export function BackupsView() {
               onChange={(e) => setRestoreScope(e.target.value as RestoreScope)}
             >
               <option value="full">Full Server (DBs + Mail + Sites + Configs)</option>
-              <option value="mail">Mail Server Only (Stalwart + Rules/Accounts)</option>
+              <option value="mail">Mail Server Only (Mailboxes, Rules &amp; Messages)</option>
               <option value="websites">All Websites &amp; Nginx Configs</option>
               <option value="website">Single Website Domain</option>
               <option value="databases">Databases Only (PostgreSQL + MariaDB)</option>

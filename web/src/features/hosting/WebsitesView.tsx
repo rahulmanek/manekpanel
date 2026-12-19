@@ -204,7 +204,7 @@ export function WebsitesView({
     <div className="space-y-5 p-6">
       <PageHeader
         title="Websites & AutoSSL"
-        subtitle="Nginx virtual hosts, Static/PHP-FPM/Reverse Proxy runtimes, and automated Let's Encrypt HTTPS"
+        subtitle="Manage websites, PHP versions, reverse proxies, and automatic HTTPS certificates"
         actions={
           <>
             <div className="relative">
@@ -302,11 +302,17 @@ export function WebsitesView({
                           </div>
                           {(() => {
                             const exp = pgStr(site.ssl_expires_at)
-                            return exp ? (
-                              <span className="font-mono text-[10px] text-on-surface-variant">
-                                Exp: {new Date(exp).toLocaleDateString()}
+                            if (!exp) return null
+                            const days = Math.ceil((new Date(exp).getTime() - Date.now()) / 86_400_000)
+                            return (
+                              <span
+                                className={`font-mono text-[10px] ${
+                                  days <= 14 ? 'text-on-warning-container font-semibold' : 'text-on-surface-variant'
+                                }`}
+                              >
+                                {days >= 0 ? `${days}d left` : 'Expired'} · {new Date(exp).toLocaleDateString()}
                               </span>
-                            ) : null
+                            )
                           })()}
                         </div>
                       </td>
@@ -460,7 +466,7 @@ export function WebsitesView({
                 </Select>
               ) : (
                 <AlertBanner tone="warn">
-                  No PHP-FPM runtime detected via manekpanel-agent. Install php-fpm on the host before creating PHP sites.
+                  No active PHP-FPM runtime detected on this server. Install a PHP version before creating PHP sites.
                 </AlertBanner>
               )}
             </div>
