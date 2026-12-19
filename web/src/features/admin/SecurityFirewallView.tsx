@@ -323,7 +323,7 @@ export function SecurityFirewallView() {
         <div className="space-y-4">
           <AlertBanner tone="info" title="Required Ports Protected">
             Core SSH, Panel, Mail, and SFTP ports (<span className="font-mono">22, 2222, 80, 443, 25, 465, 587, 993, 2022</span>)
-            are kept open in <span className="font-mono">table inet manekpanel</span> so custom rules never lock out admin access.
+            stay open automatically so custom firewall rules can never lock out admin access.
           </AlertBanner>
 
           <Card title={`Active Firewall Rules (${(fwQ.data?.rules ?? []).length})`} noPadding>

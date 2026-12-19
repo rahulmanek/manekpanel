@@ -7,11 +7,9 @@ import {
   Image,
   KeyRound,
   Mail,
-  Network,
   RefreshCw,
   RotateCcw,
   Server,
-  Shield,
   Sliders,
   Upload,
 } from 'lucide-react'
@@ -26,15 +24,13 @@ import {
   Input,
   Modal,
   PageHeader,
-  type QRMatrix,
   Select,
   SkeletonRows,
-  TotpQrSvg,
 } from '@/components/ui'
 
-type SettingsTab = 'identity' | 'mta' | 'security' | 'retention'
+type SettingsTab = 'identity' | 'mta' | 'retention'
 
-export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => void } = {}) {
+export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) {
   const qc = useQueryClient()
   const [subTab, setSubTab] = useViewSubTab<SettingsTab>('settings', 'identity')
   const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false)
@@ -78,37 +74,6 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
   const [mailMsg, setMailMsg] = useState('')
   const [mailErr, setMailErr] = useState('')
 
-  // Outbound Network IP Mode
-  const [ipMode, setIpMode] = useState<'auto' | 'ipv4_only' | 'dual_stack'>('auto')
-  const [netMsg, setNetMsg] = useState('')
-  const [netErr, setNetErr] = useState('')
-
-  // Security, 2FA, Fail2ban, Spam
-  const [totpSecret, setTotpSecret] = useState('')
-  const [totpUri, setTotpUri] = useState('')
-  const [totpQr, setTotpQr] = useState<QRMatrix | undefined>(undefined)
-  const [totpCode, setTotpCode] = useState('')
-  const [totpPassword, setTotpPassword] = useState('')
-  const [totpCurrentCode, setTotpCurrentCode] = useState('')
-  const [totpMsg, setTotpMsg] = useState('')
-  const [totpErr, setTotpErr] = useState('')
-  const [loginMax, setLoginMax] = useState('10')
-  const [loginWin, setLoginWin] = useState('5')
-  const [f2bMaxRetry, setF2bMaxRetry] = useState('5')
-  const [f2bFindMin, setF2bFindMin] = useState('10')
-  const [f2bBanMin, setF2bBanMin] = useState('60')
-  const [secMsg, setSecMsg] = useState('')
-  const [secErr, setSecErr] = useState('')
-
-  const [spamEnabled, setSpamEnabled] = useState(false)
-  const [spamScore, setSpamScore] = useState('5')
-  const [rejectScore, setRejectScore] = useState('15')
-  const [discardScore, setDiscardScore] = useState('0')
-  const [trustContacts, setTrustContacts] = useState(true)
-  const [trustReplies, setTrustReplies] = useState(true)
-  const [spamMsg, setSpamMsg] = useState('')
-  const [spamErr, setSpamErr] = useState('')
-
   // Retention & Maintenance
   const [ledgerDays, setLedgerDays] = useState('90')
   const [auditDays, setAuditDays] = useState('90')
@@ -144,14 +109,6 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
   const outboundNetQ = useQuery({
     queryKey: ['admin-outbound-network'],
     queryFn: async () => unwrap(await api.GET('/api/v1/admin/outbound-network')),
-  })
-  const secQ = useQuery({
-    queryKey: ['admin-security-settings'],
-    queryFn: async () => unwrap(await api.GET('/api/v1/admin/security-settings')),
-  })
-  const spamQ = useQuery({
-    queryKey: ['admin-spam'],
-    queryFn: async () => unwrap(await api.GET('/api/v1/admin/spam')),
   })
   const retentionQ = useQuery({
     queryKey: ['admin-retention-settings'],
@@ -216,33 +173,6 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
     setQueueQuotaMaxMessages(String(m.queue_quota_max_messages || 100000))
     setQueueQuotaMaxGB(String(m.queue_quota_max_gb || 10))
   }, [mailSettingsQ.data])
-
-  useEffect(() => {
-    if (outboundNetQ.data?.outbound_ip_mode) {
-      setIpMode(outboundNetQ.data.outbound_ip_mode as 'auto' | 'ipv4_only' | 'dual_stack')
-    }
-  }, [outboundNetQ.data?.outbound_ip_mode])
-
-  useEffect(() => {
-    if (secQ.data) {
-      setLoginMax(String(secQ.data.login_max_attempts))
-      setLoginWin(String(secQ.data.login_window_minutes))
-      setF2bMaxRetry(String(secQ.data.fail2ban_maxretry))
-      setF2bFindMin(String(secQ.data.fail2ban_findtime_minutes))
-      setF2bBanMin(String(secQ.data.fail2ban_bantime_minutes))
-    }
-  }, [secQ.data])
-
-  useEffect(() => {
-    if (spamQ.data) {
-      setSpamEnabled(Boolean(spamQ.data.enabled))
-      setSpamScore(String(spamQ.data.spam_threshold ?? 5))
-      setRejectScore(String(spamQ.data.reject_threshold ?? 15))
-      setDiscardScore(String(spamQ.data.discard_threshold ?? 0))
-      setTrustContacts(Boolean(spamQ.data.trust_contacts))
-      setTrustReplies(Boolean(spamQ.data.trust_replies))
-    }
-  }, [spamQ.data])
 
   useEffect(() => {
     if (retentionQ.data) {
@@ -426,113 +356,6 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
     },
   })
 
-  const saveNetMut = useMutation({
-    mutationFn: async (resyncWebhook: boolean) =>
-      unwrap(
-        await api.PUT('/api/v1/admin/outbound-network', {
-          body: { outbound_ip_mode: ipMode, resync_webhook: resyncWebhook },
-        }),
-      ),
-    onSuccess: (res) => {
-      setNetErr('')
-      setNetMsg(`Saved outbound IP policy (${res.outbound_ip_mode}).`)
-      void qc.invalidateQueries({ queryKey: ['admin-outbound-network'] })
-      void qc.invalidateQueries({ queryKey: ['admin-mail-server-settings'] })
-    },
-    onError: (e) => {
-      setNetMsg('')
-      setNetErr((e as Error).message)
-    },
-  })
-
-  const saveSecMut = useMutation({
-    mutationFn: async () =>
-      unwrap(
-        await api.PUT('/api/v1/admin/security-settings', {
-          body: {
-            login_max_attempts: Math.max(3, Number(loginMax) || 10),
-            login_window_minutes: Math.max(1, Number(loginWin) || 5),
-            fail2ban_maxretry: Math.max(2, Number(f2bMaxRetry) || 5),
-            fail2ban_findtime_minutes: Math.max(1, Number(f2bFindMin) || 10),
-            fail2ban_bantime_minutes: Math.max(1, Number(f2bBanMin) || 60),
-          },
-        }),
-      ),
-    onSuccess: (res) => {
-      setSecErr('')
-      setSecMsg(
-        `Saved: HTTP ${res.login_max_attempts}/${res.login_window_minutes}m · Fail2ban ${res.fail2ban_maxretry}/${res.fail2ban_findtime_minutes}m` +
-          (res.fail2ban_synced ? ' · Synced live' : ''),
-      )
-      void qc.invalidateQueries({ queryKey: ['admin-security-settings'] })
-    },
-    onError: (e) => {
-      setSecMsg('')
-      setSecErr((e as Error).message)
-    },
-  })
-
-  const saveSpamMut = useMutation({
-    mutationFn: async () =>
-      unwrap(
-        await api.PUT('/api/v1/admin/spam', {
-          body: {
-            enabled: spamEnabled,
-            spam_threshold: Number.isFinite(Number(spamScore)) && spamScore.trim() !== '' ? Math.max(0, Number(spamScore)) : 5,
-            reject_threshold: Number.isFinite(Number(rejectScore)) && rejectScore.trim() !== '' ? Math.max(0, Number(rejectScore)) : 0,
-            discard_threshold: Number.isFinite(Number(discardScore)) && discardScore.trim() !== '' ? Math.max(0, Number(discardScore)) : 0,
-            trust_contacts: trustContacts,
-            trust_replies: trustReplies,
-          },
-        }),
-      ),
-    onSuccess: () => {
-      setSpamErr('')
-      setSpamMsg('Spam scoring thresholds synced live.')
-      void qc.invalidateQueries({ queryKey: ['admin-spam'] })
-    },
-    onError: (e) => {
-      setSpamMsg('')
-      setSpamErr((e as Error).message)
-    },
-  })
-
-  const setupTotpMut = useMutation({
-    mutationFn: async () => unwrap(await api.POST('/api/v1/auth/totp/setup')),
-    onSuccess: (d) => {
-      setTotpErr('')
-      setTotpSecret(d.secret)
-      setTotpUri(d.otpauth_url ?? '')
-      setTotpQr(d.qr_matrix ?? undefined)
-    },
-    onError: (e) => setTotpErr((e as Error).message),
-  })
-
-  const enableTotpMut = useMutation({
-    mutationFn: async () =>
-      unwrap(
-        await api.POST('/api/v1/auth/totp/enable', {
-          body: {
-            password: totpPassword,
-            code: totpCode,
-            current_totp_code: authQ.data?.totp_enabled ? totpCurrentCode : undefined,
-          },
-        }),
-      ),
-    onSuccess: () => {
-      setTotpErr('')
-      setTotpMsg('2FA TOTP enabled on your owner login.')
-      setTotpSecret('')
-      setTotpUri('')
-      setTotpQr(undefined)
-      setTotpCode('')
-      setTotpPassword('')
-      setTotpCurrentCode('')
-      void qc.invalidateQueries({ queryKey: ['auth-status'] })
-    },
-    onError: (e) => setTotpErr((e as Error).message),
-  })
-
   const saveRetentionMut = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -658,15 +481,14 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
     <div className="space-y-5 p-6">
       <PageHeader
         title="Server Settings"
-        subtitle="Central server-level control for hostname, bounce & report identity, DNS readiness, SMTP/MTA limits, security & retention"
+        subtitle="Server hostname, platform branding, mail limits & TLS, updates, and retention policy"
         meta={
           <div className="inline-flex flex-wrap rounded border border-outline-variant bg-surface-container p-0.5 text-xs">
             {(
               [
-                ['identity', 'Identity, Bounces & DNS'],
-                ['mta', 'MTA Limits, Queue & TLS'],
-                ['security', 'Security, Spam & 2FA'],
-                ['retention', 'Retention & Maintenance'],
+                ['identity', 'Identity, Branding & DNS'],
+                ['mta', 'Mail Limits & TLS'],
+                ['retention', 'Updates & Retention'],
               ] as const
             ).map(([tabID, label]) => (
               <button
@@ -1093,59 +915,7 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
 
       {subTab === 'mta' && (
         <div className="space-y-5">
-          {/* Card 1: Outbound Network Guard */}
-          <Card
-            title="Outbound Network, IPv4/IPv6 Guard & Port 25"
-            subtitle="Controls IPv4 vs IPv6 delivery preference for direct mail and delivery webhook status"
-          >
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <Badge tone={net?.port25_outbound_open ? 'success' : 'warn'}>
-                  Port 25 Outbound: {net?.port25_outbound_open ? 'Open' : 'Blocked'}
-                </Badge>
-                <Badge tone={net?.telemetry_webhook?.configured ? 'success' : 'warn'}>
-                  Telemetry Webhook: {net?.telemetry_webhook?.configured ? 'Active' : 'Unconfigured'}
-                </Badge>
-                <span className="font-mono text-[11px] text-on-surface-variant">
-                  Active Strategy: {net?.stalwart_mx_strategy || '—'}
-                </span>
-              </div>
-              {net?.port25_check_detail && (
-                <p className="font-mono text-[11px] text-on-surface-variant">{net.port25_check_detail}</p>
-              )}
-
-              <div className="grid gap-4 sm:grid-cols-12 sm:items-end">
-                <div className="sm:col-span-6">
-                  <Select
-                    label="Outbound IP Policy"
-                    value={ipMode}
-                    onChange={(e) => setIpMode(e.target.value as 'auto' | 'ipv4_only' | 'dual_stack')}
-                  >
-                    <option value="auto">Auto (Force IPv4-Only if IPv6 PTR missing — Recommended)</option>
-                    <option value="ipv4_only">Force IPv4-Only (v4Only)</option>
-                    <option value="dual_stack">Dual-Stack IPv4 + IPv6 (v4ThenV6)</option>
-                  </Select>
-                </div>
-                <div className="flex gap-2 sm:col-span-6">
-                  <Button size="sm" onClick={() => saveNetMut.mutate(false)} disabled={saveNetMut.isPending}>
-                    <Network className="h-3.5 w-3.5" /> Save IP Policy
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => saveNetMut.mutate(true)}
-                    disabled={saveNetMut.isPending}
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" /> Resync Webhook
-                  </Button>
-                </div>
-              </div>
-              {netErr && <AlertBanner tone="danger">{netErr}</AlertBanner>}
-              {netMsg && <AlertBanner tone="success">{netMsg}</AlertBanner>}
-            </div>
-          </Card>
-
-          {/* Card 2: MTA Message Size, Queue & TLS Policy */}
+          {/* MTA Message Size, Queue & TLS Policy */}
           <Card
             title="Global SMTP Limits, Queue Lifetime & Outbound TLS"
             subtitle="Applies SMTP delivery limits, TLS policy, and security thresholds"
@@ -1332,175 +1102,6 @@ export function ServerSettingsView({ onOpenProfile }: { onOpenProfile?: () => vo
                 </tbody>
               </table>
             </div>
-          </Card>
-        </div>
-      )}
-
-      {subTab === 'security' && (
-        <div className="space-y-5">
-          {/* Owner 2FA */}
-          <Card
-            title="Owner Security (2FA TOTP)"
-            subtitle="Protect control panel and host configuration access with an authenticator app"
-            action={
-              <Badge tone={authQ.data?.totp_enabled ? 'success' : 'warn'}>
-                {authQ.data?.totp_enabled ? '2FA Enabled' : '2FA Not Set'}
-              </Badge>
-            }
-          >
-            <div className="max-w-lg space-y-4">
-              {!totpSecret ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => setupTotpMut.mutate()} disabled={setupTotpMut.isPending}>
-                    <Shield className="h-3.5 w-3.5" /> {authQ.data?.totp_enabled ? 'Reconfigure TOTP 2FA' : 'Set Up TOTP 2FA'}
-                  </Button>
-                  {onOpenProfile && (
-                    <Button variant="ghost" size="sm" onClick={onOpenProfile}>
-                      Manage Password, Sessions &amp; 2FA in Profile →
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-3 rounded border border-outline-variant bg-surface-container-lowest p-4">
-                  <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
-                    <TotpQrSvg matrix={totpQr} />
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-on-surface-variant">Authenticator Secret Key</span>
-                        <CopyChip value={totpSecret} label="Copy Secret" />
-                      </div>
-                      <p className="break-all font-mono text-xs font-semibold text-primary">{totpSecret}</p>
-                      {totpUri && <p className="break-all font-mono text-[10px] text-on-surface-variant">URI: {totpUri}</p>}
-                    </div>
-                  </div>
-                  <Input
-                    label="Current Account Password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={totpPassword}
-                    onChange={(e) => setTotpPassword(e.target.value)}
-                    placeholder="Enter your login password"
-                  />
-                  {authQ.data?.totp_enabled && (
-                    <Input
-                      label="Current 6-Digit 2FA Code"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={totpCurrentCode}
-                      onChange={(e) => setTotpCurrentCode(e.target.value)}
-                      placeholder="Current authenticator code"
-                      className="font-mono tracking-widest"
-                    />
-                  )}
-                  <Input
-                    label="New 6-Digit Verification Code"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={totpCode}
-                    onChange={(e) => setTotpCode(e.target.value)}
-                    placeholder="000000"
-                    className="font-mono tracking-widest"
-                  />
-                  <div className="flex gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setTotpSecret('')
-                        setTotpUri('')
-                        setTotpQr(undefined)
-                        setTotpCode('')
-                        setTotpPassword('')
-                        setTotpCurrentCode('')
-                        setTotpErr('')
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                    <Button size="sm" onClick={() => enableTotpMut.mutate()} disabled={enableTotpMut.isPending}>
-                      Verify &amp; Enable 2FA
-                    </Button>
-                  </div>
-                </div>
-              )}
-              {totpErr && <AlertBanner tone="danger">{totpErr}</AlertBanner>}
-              {totpMsg && <AlertBanner tone="success">{totpMsg}</AlertBanner>}
-            </div>
-          </Card>
-
-          {/* Brute Force & Fail2ban */}
-          <Card
-            title="Brute-Force Rate Limits & Fail2ban"
-            subtitle="Controls HTTP login lockouts and live SSH/Mail Fail2ban ban thresholds"
-          >
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                saveSecMut.mutate()
-              }}
-              className="space-y-4"
-            >
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 sm:items-end">
-                <Input label="Panel Max Logins" type="number" min={3} max={100} value={loginMax} onChange={(e) => setLoginMax(e.target.value)} className="font-mono" />
-                <Input label="Login Window (min)" type="number" min={1} max={120} value={loginWin} onChange={(e) => setLoginWin(e.target.value)} className="font-mono" />
-                <Input label="Fail2ban Max Retry" type="number" min={2} max={50} value={f2bMaxRetry} onChange={(e) => setF2bMaxRetry(e.target.value)} className="font-mono" />
-                <Input label="Find Window (min)" type="number" min={1} max={1440} value={f2bFindMin} onChange={(e) => setF2bFindMin(e.target.value)} className="font-mono" />
-                <Input label="Ban Duration (min)" type="number" min={1} max={10080} value={f2bBanMin} onChange={(e) => setF2bBanMin(e.target.value)} className="font-mono" />
-              </div>
-              <div className="flex items-center justify-end">
-                <Button type="submit" size="sm" disabled={saveSecMut.isPending}>
-                  <Shield className="h-3.5 w-3.5" /> {saveSecMut.isPending ? 'Saving...' : 'Save Security Limits'}
-                </Button>
-              </div>
-              {secErr && <AlertBanner tone="danger">{secErr}</AlertBanner>}
-              {secMsg && <AlertBanner tone="success">{secMsg}</AlertBanner>}
-            </form>
-          </Card>
-
-          {/* Global Spam Filter */}
-          <Card
-            title="Global Spam Filter Defaults"
-            subtitle="Applies global spam scoring thresholds across all hosted mail domains"
-          >
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                saveSpamMut.mutate()
-              }}
-              className="space-y-4"
-            >
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-on-surface">
-                <input
-                  type="checkbox"
-                  checked={spamEnabled}
-                  onChange={(e) => setSpamEnabled(e.target.checked)}
-                  className="rounded border-outline-variant bg-surface-container-lowest text-primary"
-                />
-                <span>Enable Built-in Spam Protection</span>
-              </label>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <Input label="Mark as Spam Score" type="number" step="0.5" min={0} value={spamScore} onChange={(e) => setSpamScore(e.target.value)} className="font-mono" />
-                <Input label="Auto-Reject Score (0 = Off)" type="number" step="0.5" min={0} value={rejectScore} onChange={(e) => setRejectScore(e.target.value)} className="font-mono" />
-                <Input label="Auto-Discard Score (0 = Off)" type="number" step="0.5" min={0} value={discardScore} onChange={(e) => setDiscardScore(e.target.value)} className="font-mono" />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex flex-wrap gap-4 text-xs text-on-surface">
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input type="checkbox" checked={trustContacts} onChange={(e) => setTrustContacts(e.target.checked)} className="rounded border-outline-variant text-primary" />
-                    <span>Trust known contacts</span>
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input type="checkbox" checked={trustReplies} onChange={(e) => setTrustReplies(e.target.checked)} className="rounded border-outline-variant text-primary" />
-                    <span>Trust replies to sent emails</span>
-                  </label>
-                </div>
-                <Button type="submit" size="sm" disabled={saveSpamMut.isPending}>
-                  {saveSpamMut.isPending ? 'Saving...' : 'Save Spam Defaults'}
-                </Button>
-              </div>
-              {spamErr && <AlertBanner tone="danger">{spamErr}</AlertBanner>}
-              {spamMsg && <AlertBanner tone="success">{spamMsg}</AlertBanner>}
-            </form>
           </Card>
         </div>
       )}

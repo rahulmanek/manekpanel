@@ -47,6 +47,21 @@ function formatBytes(bytes?: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
 
+function formatCronHuman(expr: string): string {
+  const parts = expr.trim().split(/\s+/)
+  if (parts.length !== 5) return expr
+  const [m, h, dom, mon, dow] = parts
+  if (dom === '*' && mon === '*' && dow === '*') {
+    if (m.startsWith('*/') && h === '*') return `Every ${m.slice(2)} min`
+    if (/^\d+$/.test(m) && h.startsWith('*/')) return `Every ${h.slice(2)} hr`
+    if (/^\d+$/.test(m) && h === '*') return 'Hourly'
+    if (/^\d+$/.test(m) && /^\d+$/.test(h)) {
+      return `Daily ${h.padStart(2, '0')}:${m.padStart(2, '0')}`
+    }
+  }
+  return expr
+}
+
 export function BackupsView() {
   const qc = useQueryClient()
 
@@ -504,8 +519,12 @@ export function BackupsView() {
                         <span className="font-mono text-xs text-on-surface-variant">{t.repository}</span>
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-on-surface-variant">
-                      {t.schedule_cron} · Keep {t.retention_days}d · Verify {t.verify_data_pct}%
+                    <td className="px-4 py-3 text-xs text-on-surface-variant">
+                      <span className="font-medium text-on-surface">{formatCronHuman(t.schedule_cron)}</span>
+                      {formatCronHuman(t.schedule_cron) !== t.schedule_cron && (
+                        <span className="ml-1.5 font-mono text-[11px] text-outline">({t.schedule_cron})</span>
+                      )}
+                      <span> · Keep {t.retention_days}d · Verify {t.verify_data_pct}%</span>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex flex-wrap items-center justify-end gap-1.5">

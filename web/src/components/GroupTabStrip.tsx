@@ -4,8 +4,6 @@ import { NAV_ITEMS, NavTab, canAccessTab } from '@/navigation'
 
 const GROUPED_SETS: Array<{ groupTabs: NavTab[] }> = [
   { groupTabs: ['ledger', 'queue', 'quarantine'] },
-  { groupTabs: ['rules', 'relays', 'spam', 'migration'] },
-  { groupTabs: ['system', 'firewall', 'settings', 'ops'] },
 ]
 
 export function GroupTabStrip({

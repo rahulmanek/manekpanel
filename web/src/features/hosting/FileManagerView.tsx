@@ -5,6 +5,7 @@ import {
   Archive,
   Check,
   ChevronRight,
+  Copy,
   CornerLeftUp,
   FileCode,
   FilePlus,
@@ -39,6 +40,14 @@ import {
 } from '@/components/ui'
 
 type SftpAccount = components['schemas']['SftpAccount']
+
+function formatFileSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '0 B'
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  if (bytes >= 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${bytes} B`
+}
 
 export function FileManagerView({
   initialPath,
@@ -76,6 +85,7 @@ export function FileManagerView({
   const [delPath, setDelPath] = useState<string | null>(null)
 
   // SFTP state
+  const [copiedSftpID, setCopiedSftpID] = useState<string | null>(null)
   const [sftpDrawerOpen, setSftpDrawerOpen] = useState(false)
   const [editingSftp, setEditingSftp] = useState<SftpAccount | null>(null)
   const [sftpSearch, setSftpSearch] = useState('')
@@ -491,7 +501,7 @@ export function FileManagerView({
                         </button>
                         <div className="flex shrink-0 items-center gap-1.5">
                           <span className="font-mono text-[11px] tabular-nums text-on-surface-variant">
-                            {entry.is_dir ? 'dir' : `${entry.size} B`}
+                            {entry.is_dir ? 'folder' : formatFileSize(entry.size)}
                           </span>
                           {isZip && (
                             <Button
@@ -609,11 +619,33 @@ export function FileManagerView({
                         return domName ? <Badge tone="info">{domName}</Badge> : null
                       })()}
                     </div>
-                    <p className="mt-1 font-mono text-[11px] text-on-surface-variant">
-                      Home: {acct.home_dir} · <span className="text-outline">sftp -P 2022 {acct.username}@host</span>
-                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] text-on-surface-variant">
+                      <span>Home: {acct.home_dir}</span>
+                      <span className="text-outline">·</span>
+                      <span className="text-outline">
+                        sftp -P 2022 {acct.username}@{authQ.data?.panel_hostname || window.location.hostname}
+                      </span>
+                    </div>
                   </div>
                   <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        const host = authQ.data?.panel_hostname || window.location.hostname
+                        void navigator.clipboard.writeText(`sftp -P 2022 ${acct.username}@${host}`)
+                        setCopiedSftpID(acct.id)
+                        setTimeout(() => setCopiedSftpID((prev) => (prev === acct.id ? null : prev)), 1500)
+                      }}
+                      title="Copy SFTP command"
+                    >
+                      {copiedSftpID === acct.id ? (
+                        <Check className="h-3.5 w-3.5 text-success" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      {copiedSftpID === acct.id ? 'Copied' : 'Copy Login'}
+                    </Button>
                     <Button
                       variant="secondary"
                       size="sm"

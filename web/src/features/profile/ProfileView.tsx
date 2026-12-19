@@ -877,7 +877,7 @@ export function ProfileView({ onNavigate }: { onNavigate: (tab: NavTab) => void 
           {/* Card 1: Change Password */}
           <Card
             title="Change Password"
-            subtitle="Uses bcrypt cost-12 hashing (8–72 bytes). Verifies your current password before updating."
+            subtitle="Strong password required (8–72 characters). Confirms your current password before updating."
             action={
               p.password_changed_at ? (
                 <Badge tone="success">Changed {formatRelativeAge(p.password_changed_at)}</Badge>
@@ -990,7 +990,7 @@ export function ProfileView({ onNavigate }: { onNavigate: (tab: NavTab) => void 
           {/* Card 2: Two-Factor Authentication with QR SVG */}
           <Card
             title="Two-Factor Authentication (TOTP 2FA)"
-            subtitle="Time-based 6-digit codes with anti-replay monotonic step enforcement (Google Authenticator, 1Password, Apple Passwords)"
+            subtitle="Protect your sign-in with 6-digit codes from Google Authenticator, 1Password, or Apple Passwords."
             action={
               <Badge tone={p.totp_enabled ? 'success' : 'warn'}>
                 {p.totp_enabled ? '2FA Enabled' : '2FA Not Set'}
