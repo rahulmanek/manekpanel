@@ -237,7 +237,10 @@ func collectSystemStatus(cfg config.Config) rpc.SystemStatusResult {
 	if host == "" {
 		host = cfg.Hostname
 	}
-	res := rpc.SystemStatusResult{Hostname: host}
+	res := rpc.SystemStatusResult{
+		Hostname: host,
+		Timezone: readHostTimezone(),
+	}
 
 	if b, err := os.ReadFile("/proc/uptime"); err == nil {
 		fields := strings.Fields(string(b))

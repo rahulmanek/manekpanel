@@ -424,6 +424,7 @@ func (s *server) registerAdminOpsRoutes() {
 			BrandingVersion     string `json:"branding_version"`
 			PanelBasePath       string `json:"panel_base_path"`
 			WebmailBasePath     string `json:"webmail_base_path"`
+			ServerTimezone      string `json:"server_timezone"`
 		}
 	}, error) {
 		if _, err := s.requireRole(ctx, in.Cookie, "owner", "admin"); err != nil {
@@ -442,6 +443,7 @@ func (s *server) registerAdminOpsRoutes() {
 				BrandingVersion     string `json:"branding_version"`
 				PanelBasePath       string `json:"panel_base_path"`
 				WebmailBasePath     string `json:"webmail_base_path"`
+				ServerTimezone      string `json:"server_timezone"`
 			}
 		}{}
 		out.Body.PanelHostname = s.effectiveHostname(ctx)
@@ -453,6 +455,7 @@ func (s *server) registerAdminOpsRoutes() {
 		out.Body.BrandingVersion = assets.VersionHash
 		out.Body.PanelBasePath = portal.PanelBasePath
 		out.Body.WebmailBasePath = portal.WebmailBasePath
+		out.Body.ServerTimezone = s.effectiveServerTimezone(ctx)
 		return out, nil
 	})
 
@@ -460,7 +463,7 @@ func (s *server) registerAdminOpsRoutes() {
 		OperationID: "admin-server-settings-update",
 		Method:      http.MethodPut,
 		Path:        "/api/v1/admin/server-settings",
-		Summary:     "Update panel/mail hostname, SSL, branding, and default DKIM selector",
+		Summary:     "Update panel/mail hostname, SSL, branding, default DKIM selector, and server timezone",
 		Tags:        []string{"Admin Ops"},
 	}, func(ctx context.Context, in *struct {
 		Cookie string `header:"Cookie"`
@@ -469,12 +472,14 @@ func (s *server) registerAdminOpsRoutes() {
 			IssueSSL            bool   `json:"issue_ssl" default:"true"`
 			PanelBrandName      string `json:"panel_brand_name,omitempty"`
 			DefaultDKIMSelector string `json:"default_dkim_selector,omitempty"`
+			ServerTimezone      string `json:"server_timezone,omitempty"`
 		}
 	}) (*struct {
 		Body struct {
 			PanelHostname       string `json:"panel_hostname"`
 			PanelBrandName      string `json:"panel_brand_name"`
 			DefaultDKIMSelector string `json:"default_dkim_selector"`
+			ServerTimezone      string `json:"server_timezone"`
 			SSLEnabled          bool   `json:"ssl_enabled"`
 			StalwartSync        bool   `json:"stalwart_sync"`
 		}
@@ -495,6 +500,15 @@ func (s *server) registerAdminOpsRoutes() {
 		sel := strings.ToLower(strings.TrimSpace(in.Body.DefaultDKIMSelector))
 		if sel != "" && !validDKIMSelectorRe.MatchString(sel) {
 			return nil, huma.Error400BadRequest("invalid default_dkim_selector: use lowercase alphanumeric and hyphens")
+		}
+		tz := strings.TrimSpace(in.Body.ServerTimezone)
+		if tz != "" {
+			if strings.EqualFold(tz, "local") || strings.Contains(tz, "..") {
+				return nil, huma.Error400BadRequest("invalid server_timezone: use a valid IANA timezone such as Asia/Kolkata or UTC")
+			}
+			if _, tzErr := time.LoadLocation(tz); tzErr != nil {
+				return nil, huma.Error400BadRequest("invalid server_timezone: use a valid IANA timezone such as Asia/Kolkata or UTC")
+			}
 		}
 
 		curSel := s.effectiveDKIMSelector(ctx)
@@ -573,18 +587,34 @@ func (s *server) registerAdminOpsRoutes() {
 			})
 		}
 		s.setEffectiveHostname(st.PanelHostname)
+		if tz != "" {
+			if s.agent != nil {
+				tzCtx, tzCancel := context.WithTimeout(context.Background(), 10*time.Second)
+				tzErr := s.agent.SetServerTimezone(tzCtx, tz)
+				tzCancel()
+				if tzErr != nil {
+					return nil, huma.Error400BadRequest("failed to apply server timezone: " + tzErr.Error())
+				}
+			}
+			s.tzMu.Lock()
+			s.serverTimezone = tz
+			s.tzMu.Unlock()
+		}
+		effectiveTZ := s.effectiveServerTimezone(ctx)
 		s.audit(ctx, &u.ID, "admin.server_settings_update", "server", st.PanelHostname, map[string]any{
-			"brand":         st.PanelBrandName,
-			"dkim_selector": st.DefaultDkimSelector,
-			"ssl_enabled":   sslEnabled,
-			"ssl_issuer":    sslIssuer,
-			"stalwart_sync": swSynced,
+			"brand":           st.PanelBrandName,
+			"dkim_selector":   st.DefaultDkimSelector,
+			"server_timezone": effectiveTZ,
+			"ssl_enabled":     sslEnabled,
+			"ssl_issuer":      sslIssuer,
+			"stalwart_sync":   swSynced,
 		})
 		out := &struct {
 			Body struct {
 				PanelHostname       string `json:"panel_hostname"`
 				PanelBrandName      string `json:"panel_brand_name"`
 				DefaultDKIMSelector string `json:"default_dkim_selector"`
+				ServerTimezone      string `json:"server_timezone"`
 				SSLEnabled          bool   `json:"ssl_enabled"`
 				StalwartSync        bool   `json:"stalwart_sync"`
 			}
@@ -592,6 +622,7 @@ func (s *server) registerAdminOpsRoutes() {
 		out.Body.PanelHostname = st.PanelHostname
 		out.Body.PanelBrandName = st.PanelBrandName
 		out.Body.DefaultDKIMSelector = st.DefaultDkimSelector
+		out.Body.ServerTimezone = effectiveTZ
 		out.Body.SSLEnabled = sslEnabled
 		out.Body.StalwartSync = swSynced
 		return out, nil
@@ -1230,4 +1261,22 @@ func (s *server) syncCronJobs(ctx context.Context) error {
 		}
 	}
 	return s.agent.SyncCronJobs(ctx, b.String())
+}
+
+func (s *server) effectiveServerTimezone(ctx context.Context) string {
+	if s.agent != nil {
+		tCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+		st, err := s.agent.SystemStatus(tCtx)
+		cancel()
+		if err == nil && st != nil && strings.TrimSpace(st.Timezone) != "" {
+			return strings.TrimSpace(st.Timezone)
+		}
+	}
+	s.tzMu.RLock()
+	tz := s.serverTimezone
+	s.tzMu.RUnlock()
+	if tz != "" {
+		return tz
+	}
+	return "UTC"
 }

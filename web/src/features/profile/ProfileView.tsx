@@ -21,6 +21,7 @@ import {
   UserCheck,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
+import { buildTimezoneOptions } from '@/lib/time'
 import { NavTab, getAllowedNavItems } from '@/navigation'
 import { toSearchTargetId, useViewSubTab } from '@/search'
 import {
@@ -42,22 +43,6 @@ import {
 } from '@/components/ui'
 
 type ProfileSubTab = 'identity' | 'security' | 'sessions' | 'activity'
-
-const COMMON_TIMEZONES = [
-  'UTC',
-  'Asia/Kolkata',
-  'America/New_York',
-  'America/Chicago',
-  'America/Denver',
-  'America/Los_Angeles',
-  'Europe/London',
-  'Europe/Berlin',
-  'Europe/Paris',
-  'Asia/Dubai',
-  'Asia/Singapore',
-  'Asia/Tokyo',
-  'Australia/Sydney',
-]
 
 function initialsFrom(displayName: string, email: string): string {
   const src = (displayName || email || 'OP').trim()
@@ -256,11 +241,14 @@ export function ProfileView({ onNavigate }: { onNavigate: (tab: NavTab) => void 
   }, [p?.role])
 
   const tzOptions = useMemo(() => {
-    const list = new Set(COMMON_TIMEZONES)
-    const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone
-    if (browserTz) list.add(browserTz)
-    if (timezone) list.add(timezone)
-    return Array.from(list)
+    let browserTz: string | undefined
+    try {
+      browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    } catch {
+      browserTz = undefined
+    }
+    const base = buildTimezoneOptions(browserTz)
+    return timezone && !base.includes(timezone) ? [...base, timezone] : base
   }, [timezone])
 
   const saveProfileMut = useMutation({

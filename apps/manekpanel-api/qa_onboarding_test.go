@@ -1092,19 +1092,32 @@ func TestDynamicPlatformIdentityAndRuntimeContracts(t *testing.T) {
 		t.Fatalf("expected tenant PUT /api/v1/admin/server-settings to return 403, got %d: %s", tenRec.Code, tenRec.Body.String())
 	}
 
-	// 3. Owner updates brand_name, default_dkim_selector, and hostname.
-	updRec := doReq(http.MethodPut, "/api/v1/admin/server-settings", `{"panel_hostname":"mail.acme.invalid","issue_ssl":false,"panel_brand_name":"Acme Cloud Panel","default_dkim_selector":"mail2026"}`, ownerSess)
+	// 3. Owner updates brand_name, default_dkim_selector, server_timezone, and hostname (and invalid timezone returns 400).
+	badTzRec := doReq(http.MethodPut, "/api/v1/admin/server-settings", `{"panel_hostname":"mail.acme.invalid","issue_ssl":false,"server_timezone":"Invalid/Zone_999"}`, ownerSess)
+	if badTzRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected invalid server_timezone to return 400, got %d: %s", badTzRec.Code, badTzRec.Body.String())
+	}
+	updRec := doReq(http.MethodPut, "/api/v1/admin/server-settings", `{"panel_hostname":"mail.acme.invalid","issue_ssl":false,"panel_brand_name":"Acme Cloud Panel","default_dkim_selector":"mail2026","server_timezone":"Asia/Kolkata"}`, ownerSess)
 	if updRec.Code != http.StatusOK {
 		t.Fatalf("owner PUT /api/v1/admin/server-settings failed %d: %s", updRec.Code, updRec.Body.String())
 	}
-	if !strings.Contains(updRec.Body.String(), `"panel_brand_name":"Acme Cloud Panel"`) || !strings.Contains(updRec.Body.String(), `"default_dkim_selector":"mail2026"`) {
+	if !strings.Contains(updRec.Body.String(), `"panel_brand_name":"Acme Cloud Panel"`) ||
+		!strings.Contains(updRec.Body.String(), `"default_dkim_selector":"mail2026"`) ||
+		!strings.Contains(updRec.Body.String(), `"server_timezone":"Asia/Kolkata"`) {
 		t.Fatalf("unexpected server-settings response: %s", updRec.Body.String())
 	}
 
-	// 4. Subsequent unauthenticated auth/status & .mobileconfig immediately reflect dynamic brand + host.
+	// 4. Unauthenticated auth/status reflects dynamic brand/host while hiding server_timezone; authenticated auth/status exposes server_timezone.
 	st2Rec := doReq(http.MethodGet, "/api/v1/auth/status", "", "")
 	if st2Rec.Code != http.StatusOK || !strings.Contains(st2Rec.Body.String(), `"panel_brand_name":"Acme Cloud Panel"`) || !strings.Contains(st2Rec.Body.String(), `"panel_hostname":"mail.acme.invalid"`) {
 		t.Fatalf("expected updated brand/hostname on /api/v1/auth/status, got %d: %s", st2Rec.Code, st2Rec.Body.String())
+	}
+	if strings.Contains(st2Rec.Body.String(), "server_timezone") {
+		t.Fatalf("unauthenticated /api/v1/auth/status must omit server_timezone, got: %s", st2Rec.Body.String())
+	}
+	stAuthRec := doReq(http.MethodGet, "/api/v1/auth/status", "", ownerSess)
+	if stAuthRec.Code != http.StatusOK || !strings.Contains(stAuthRec.Body.String(), `"server_timezone":"Asia/Kolkata"`) {
+		t.Fatalf("expected authenticated /api/v1/auth/status to return server_timezone Asia/Kolkata, got %d: %s", stAuthRec.Code, stAuthRec.Body.String())
 	}
 	mcRec := doReq(http.MethodGet, "/api/v1/mail/mobileconfig?email=ops@acme.invalid", "", "")
 	if mcRec.Code != http.StatusOK || !strings.Contains(mcRec.Body.String(), "invalid.acme.mail.profile.") || !strings.Contains(mcRec.Body.String(), "Acme Cloud Panel") {

@@ -673,7 +673,7 @@ export interface paths {
         };
         /** Get active control panel hostname, branding, and default DKIM selector */
         get: operations["admin-server-settings-get"];
-        /** Update panel/mail hostname, SSL, branding, and default DKIM selector */
+        /** Update panel/mail hostname, SSL, branding, default DKIM selector, and server timezone */
         put: operations["admin-server-settings-update"];
         post?: never;
         delete?: never;
@@ -2548,6 +2548,7 @@ export interface components {
             panel_base_path: string;
             panel_brand_name: string;
             panel_hostname: string;
+            server_timezone: string;
             webmail_base_path: string;
         };
         "Admin-server-settings-updateRequest": {
@@ -2562,6 +2563,7 @@ export interface components {
             issue_ssl: boolean;
             panel_brand_name?: string;
             panel_hostname: string;
+            server_timezone?: string;
         };
         "Admin-server-settings-updateResponse": {
             /**
@@ -2573,6 +2575,7 @@ export interface components {
             default_dkim_selector: string;
             panel_brand_name: string;
             panel_hostname: string;
+            server_timezone: string;
             ssl_enabled: boolean;
             stalwart_sync: boolean;
         };
@@ -2751,8 +2754,10 @@ export interface components {
             panel_brand_name: string;
             panel_hostname?: string;
             role?: string;
+            server_timezone?: string;
             totp_enabled: boolean;
             ui_density?: string;
+            user_timezone?: string;
             webmail_base_path: string;
         };
         BackgroundJob: {
@@ -4941,6 +4946,7 @@ export interface components {
             /** Format: int64 */
             mem_used_mb: number;
             services: components["schemas"]["ServiceStatus"][] | null;
+            timezone?: string;
             /** Format: int64 */
             uptime_sec: number;
         };

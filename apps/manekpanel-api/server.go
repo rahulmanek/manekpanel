@@ -80,6 +80,8 @@ type server struct {
 	updCache         map[string]panelReleaseCache
 	ssoMu            sync.Mutex
 	ssoCodes         map[string]webmailSSOCode
+	tzMu             sync.RWMutex
+	serverTimezone   string
 }
 
 func newServer(

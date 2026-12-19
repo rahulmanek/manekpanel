@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { GitBranch, Mail, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
+import { classifyQueuedItem } from '@/lib/mail'
+import { formatPanelDateTime, formatRetrySchedule, resolvePanelTimeZone } from '@/lib/time'
 import {
   AlertBanner,
   Badge,
@@ -28,6 +30,12 @@ export function MailQueueView({ onInspectLedger }: { onInspectLedger?: (ledgerID
   const [delTarget, setDelTarget] = useState<QueueItem | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
+
+  const authQ = useQuery({
+    queryKey: ['auth-status'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/auth/status')),
+  })
+  const displayTz = resolvePanelTimeZone(authQ.data?.server_timezone, authQ.data?.user_timezone)
 
   const queueQ = useQuery({
     queryKey: ['mail-queue'],
@@ -149,31 +157,41 @@ export function MailQueueView({ onInspectLedger }: { onInspectLedger?: (ledgerID
                   <th className="px-4 py-2.5">Queue ID</th>
                   <th className="px-4 py-2.5">Return Path → Recipients</th>
                   <th className="px-4 py-2.5">Size</th>
-                  <th className="px-4 py-2.5">Queued / Next Retry</th>
+                  <th className="px-4 py-2.5">Queued / Next Run ({displayTz})</th>
                   <th className="px-4 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant">
                 {filteredItems.map((item) => {
                   const isRetrying = pendingRetryID === item.id
+                  const info = classifyQueuedItem(item.returnPath)
                   return (
                     <tr key={item.id} className="hover:bg-surface-container/50">
                       <td className="px-4 py-3">
-                        <Badge tone="info">{item.id}</Badge>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge tone={info.badgeTone}>{info.badgeLabel}</Badge>
+                          <span className="font-mono text-[11px] text-on-surface-variant">{item.id}</span>
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-on-surface">
                         <div>
                           From: <span className="text-primary">{item.returnPath || '<>'}</span>
                         </div>
                         <div className="mt-0.5 text-on-surface-variant">→ {formatRecipients(item.recipients)}</div>
-                        {item.subject && <div className="mt-0.5 truncate font-sans text-on-surface">{item.subject}</div>}
+                        {item.subject ? (
+                          <div className="mt-0.5 truncate font-sans text-on-surface">{item.subject}</div>
+                        ) : (
+                          info.kind !== 'mail' && <div className="mt-0.5 font-sans text-[11px] text-on-surface-variant">{info.headline}</div>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-on-surface-variant">
                         {Math.max(1, Math.round((item.size ?? 0) / 1024))} KB
                       </td>
-                      <td className="px-4 py-3 font-mono text-[11px] text-on-surface-variant">
-                        <div>Queued: {item.createdAt || '—'}</div>
-                        <div>Next: {item.nextRetry || '—'}</div>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-on-surface-variant">
+                        <div>Queued: {formatPanelDateTime(item.createdAt, displayTz)}</div>
+                        <div>
+                          {info.timeLabel}: {formatRetrySchedule(item.nextRetry, displayTz)}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex items-center gap-2">

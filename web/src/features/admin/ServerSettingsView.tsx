@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Database,
@@ -14,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
+import { buildTimezoneOptions, formatPanelDateTime } from '@/lib/time'
 import { useViewSubTab } from '@/search'
 import {
   AlertBanner,
@@ -35,10 +36,11 @@ export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) 
   const [subTab, setSubTab] = useViewSubTab<SettingsTab>('settings', 'identity')
   const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false)
 
-  // Hostname, Branding, Default DKIM & SSL state
+  // Hostname, Branding, Timezone, Default DKIM & SSL state
   const [panelHostname, setPanelHostname] = useState('')
   const [panelBrandName, setPanelBrandName] = useState('ManekPanel')
   const [defaultDKIMSelector, setDefaultDKIMSelector] = useState('manekpanel')
+  const [serverTimezone, setServerTimezone] = useState('UTC')
   const [panelBasePath, setPanelBasePath] = useState('/manekpanel')
   const [issueHostnameSSL, setIssueHostnameSSL] = useState(true)
   const [rotateTargetSelector, setRotateTargetSelector] = useState('')
@@ -138,6 +140,9 @@ export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) 
     if (serverSettingsQ.data?.default_dkim_selector) {
       setDefaultDKIMSelector(serverSettingsQ.data.default_dkim_selector)
     }
+    if (serverSettingsQ.data?.server_timezone) {
+      setServerTimezone(serverSettingsQ.data.server_timezone)
+    }
     if (serverSettingsQ.data?.panel_base_path) {
       setPanelBasePath(serverSettingsQ.data.panel_base_path)
     }
@@ -145,8 +150,20 @@ export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) 
     serverSettingsQ.data?.panel_hostname,
     serverSettingsQ.data?.panel_brand_name,
     serverSettingsQ.data?.default_dkim_selector,
+    serverSettingsQ.data?.server_timezone,
     serverSettingsQ.data?.panel_base_path,
   ])
+
+  const tzOptions = useMemo(() => {
+    let browserTz: string | undefined
+    try {
+      browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    } catch {
+      browserTz = undefined
+    }
+    const base = buildTimezoneOptions(browserTz)
+    return serverTimezone && !base.includes(serverTimezone) ? [...base, serverTimezone] : base
+  }, [serverTimezone])
 
   useEffect(() => {
     const m = mailSettingsQ.data?.mail
@@ -192,13 +209,14 @@ export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) 
             issue_ssl: issueHostnameSSL,
             panel_brand_name: panelBrandName.trim(),
             default_dkim_selector: defaultDKIMSelector.trim().toLowerCase(),
+            server_timezone: serverTimezone.trim(),
           },
         }),
       ),
     onSuccess: (res) => {
       setHostErr('')
       setHostMsg(
-        `Saved ${res.panel_hostname} · Brand "${res.panel_brand_name}" · DKIM selector "${res.default_dkim_selector}"` +
+        `Saved ${res.panel_hostname} · Brand "${res.panel_brand_name}" · Timezone ${res.server_timezone} · DKIM "${res.default_dkim_selector}"` +
           (res.ssl_enabled ? ' · TLS active' : '') +
           (res.stalwart_sync ? ' · Mail engine synced' : ''),
       )
@@ -555,10 +573,10 @@ export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) 
           {mailErr && <AlertBanner tone="danger">{mailErr}</AlertBanner>}
           {mailMsg && <AlertBanner tone="success">{mailMsg}</AlertBanner>}
 
-          {/* Card 1: Hostname, Brand & Default DKIM */}
+          {/* Card 1: Hostname, Brand, Timezone & Default DKIM */}
           <Card
-            title="Primary Hostname, Platform Branding & Default DKIM"
-            subtitle="Sets OS hostname, Nginx HTTPS vhost, Let's Encrypt SSL, panel/webmail brand name, SMTP HELO/EHLO identity, and DKIM selector"
+            title="Primary Hostname, Branding, Timezone & Default DKIM"
+            subtitle="Sets OS hostname, system timezone, HTTPS vhost, Let's Encrypt SSL, brand name, SMTP identity, and default DKIM selector"
           >
             <form
               onSubmit={(e) => {
@@ -567,8 +585,8 @@ export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) 
               }}
               className="space-y-4"
             >
-              <div className="grid gap-4 sm:grid-cols-12 sm:items-end">
-                <div className="sm:col-span-5">
+              <div className="grid gap-4 sm:grid-cols-12 sm:items-start">
+                <div className="sm:col-span-4">
                   <Input
                     label="Primary FQDN Hostname"
                     required
@@ -578,7 +596,7 @@ export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) 
                     className="font-mono"
                   />
                 </div>
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-3">
                   <Input
                     label="Panel & Webmail Brand Name"
                     required
@@ -587,16 +605,45 @@ export function ServerSettingsView(_props: { onOpenProfile?: () => void } = {}) 
                     placeholder="ManekPanel"
                   />
                 </div>
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-2">
                   <Input
                     label="Default DKIM Selector"
                     required
                     value={defaultDKIMSelector}
                     onChange={(e) => setDefaultDKIMSelector(e.target.value.toLowerCase())}
                     placeholder="manekpanel"
-                    hint="Active selector for server & new domains"
+                    hint="Active selector for new domains"
                     className="font-mono"
                   />
+                </div>
+                <div className="space-y-1.5 sm:col-span-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-on-surface-variant">Server Timezone</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const detected = Intl.DateTimeFormat().resolvedOptions().timeZone
+                        if (detected) setServerTimezone(detected)
+                      }}
+                      className="text-[11px] font-medium text-primary hover:underline"
+                    >
+                      Detect browser TZ
+                    </button>
+                  </div>
+                  <Select
+                    value={serverTimezone}
+                    onChange={(e) => setServerTimezone(e.target.value)}
+                    className="font-mono"
+                  >
+                    {tzOptions.map((tz) => (
+                      <option key={tz} value={tz}>
+                        {tz}
+                      </option>
+                    ))}
+                  </Select>
+                  <p className="text-[11px] text-on-surface-variant">
+                    Server time: {formatPanelDateTime(new Date().toISOString(), serverTimezone)}
+                  </p>
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-4 border-t border-outline-variant pt-4">

@@ -158,6 +158,13 @@ func dispatchAdminOps(req rpc.Request) (any, bool, error) {
 	case "PanelUpdateStatus":
 		return getPanelUpdateStatus(), true, nil
 
+	case "SetServerTimezone":
+		var p rpc.ServerTimezoneParams
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return nil, true, err
+		}
+		return nil, true, setHostTimezone(p.Timezone)
+
 	default:
 		return nil, false, nil
 	}
@@ -794,4 +801,61 @@ func getPanelUpdateStatus() rpc.PanelUpdateStatusResult {
 		}
 	}
 	return res
+}
+
+var safeTimezoneRe = regexp.MustCompile(`^[A-Za-z0-9_/+\\-]{1,64}$`)
+
+func readHostTimezone() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "timedatectl", "show", "-p", "Timezone", "--value").Output(); err == nil {
+		if tz := strings.TrimSpace(string(out)); tz != "" {
+			return tz
+		}
+	}
+	if raw, err := os.ReadFile("/etc/timezone"); err == nil {
+		if tz := strings.TrimSpace(string(raw)); tz != "" {
+			return tz
+		}
+	}
+	if target, err := os.Readlink("/etc/localtime"); err == nil {
+		const prefix = "/usr/share/zoneinfo/"
+		if idx := strings.Index(target, prefix); idx >= 0 {
+			if tz := strings.TrimSpace(target[idx+len(prefix):]); tz != "" {
+				return tz
+			}
+		}
+	}
+	return "UTC"
+}
+
+func setHostTimezone(raw string) error {
+	tz := strings.TrimSpace(raw)
+	if tz == "" || strings.EqualFold(tz, "local") || strings.Contains(tz, "..") || !safeTimezoneRe.MatchString(tz) {
+		return fmt.Errorf("invalid timezone %q", raw)
+	}
+	if _, err := time.LoadLocation(tz); err != nil {
+		return fmt.Errorf("unknown timezone %q: %w", tz, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "timedatectl", "set-timezone", tz).CombinedOutput(); err == nil {
+		return nil
+	} else {
+		zonePath := filepath.Join("/usr/share/zoneinfo", tz)
+		if _, stErr := os.Stat(zonePath); stErr != nil {
+			return fmt.Errorf("timedatectl set-timezone: %v (%s)", err, strings.TrimSpace(string(out)))
+		}
+		tmpLink := "/etc/localtime.tmp"
+		_ = os.Remove(tmpLink)
+		if lErr := os.Symlink(zonePath, tmpLink); lErr != nil {
+			return fmt.Errorf("symlink timezone: %w", lErr)
+		}
+		if rErr := os.Rename(tmpLink, "/etc/localtime"); rErr != nil {
+			_ = os.Remove(tmpLink)
+			return fmt.Errorf("replace /etc/localtime: %w", rErr)
+		}
+		_ = os.WriteFile("/etc/timezone", []byte(tz+"\n"), 0o644)
+	}
+	return nil
 }

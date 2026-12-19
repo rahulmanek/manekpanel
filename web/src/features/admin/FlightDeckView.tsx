@@ -17,6 +17,8 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
+import { classifyQueuedItem } from '@/lib/mail'
+import { formatPanelTimeOnly, formatRetrySchedule, resolvePanelTimeZone } from '@/lib/time'
 import { AlertBanner, Badge, Button, Card, PageHeader, SkeletonRows } from '@/components/ui'
 import { NavTab } from '@/navigation'
 
@@ -51,6 +53,10 @@ export function FlightDeckView({
   const [cliMsg, setCliMsg] = useState('')
   const [cliErr, setCliErr] = useState('')
 
+  const authQ = useQuery({
+    queryKey: ['auth-status'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/auth/status')),
+  })
   const ovQ = useQuery({
     queryKey: ['admin-overview'],
     queryFn: async () => unwrap(await api.GET('/api/v1/admin/overview')),
@@ -145,6 +151,7 @@ export function FlightDeckView({
   })
 
   const ov = ovQ.data
+  const displayTz = resolvePanelTimeZone(authQ.data?.server_timezone, authQ.data?.user_timezone)
   const host = sysQ.data?.host
   const counts = ov?.counts
   const mail24h = ov?.mail_24h
@@ -335,39 +342,48 @@ export function FlightDeckView({
               </div>
             ) : (
               <div className="divide-y divide-outline-variant">
-                {queueSample.map((q) => (
-                  <div key={q.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container/40">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <Badge tone="danger">Queue</Badge>
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium text-on-surface">
-                          Waiting delivery <span className="font-mono text-primary">{q.id}</span> from {q.returnPath || '<>'}
-                        </div>
-                        <div className="truncate font-mono text-[11px] text-on-surface-variant">
-                          To: {Object.keys(q.recipients ?? {}).join(', ') || '—'} · Next retry: {q.nextRetry || 'pending'}
+                {queueSample.map((q) => {
+                  const info = classifyQueuedItem(q.returnPath)
+                  const rcpts = Object.keys(q.recipients ?? {}).join(', ') || '—'
+                  return (
+                    <div
+                      key={q.id}
+                      className="flex flex-col gap-2.5 px-4 py-3 hover:bg-surface-container/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                    >
+                      <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+                        <Badge tone={info.badgeTone} className="shrink-0">
+                          {info.badgeLabel}
+                        </Badge>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-medium text-on-surface">
+                            {info.headline} <span className="font-mono text-primary">{q.id}</span> from {q.returnPath || '<>'}
+                          </div>
+                          <div className="truncate font-mono text-[11px] text-on-surface-variant">
+                            To: {rcpts} · {info.timeLabel}: {formatRetrySchedule(q.nextRetry, displayTz)}
+                          </div>
                         </div>
                       </div>
+                      <div className="flex shrink-0 items-center gap-2 self-end whitespace-nowrap sm:self-center">
+                        <Button variant="secondary" size="sm" onClick={() => retryQueueMut.mutate(q.id)} disabled={retryQueueMut.isPending}>
+                          {info.kind === 'dmarc_report' || info.kind === 'tls_report' ? 'Send Now' : 'Retry Now'}
+                        </Button>
+                        <button type="button" onClick={() => onNavigate('queue')} className="text-xs font-medium text-primary hover:underline">
+                          Open Queue →
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Button variant="secondary" size="sm" onClick={() => retryQueueMut.mutate(q.id)} disabled={retryQueueMut.isPending}>
-                        Retry Now
-                      </Button>
-                      <button type="button" onClick={() => onNavigate('queue')} className="text-xs font-medium text-primary hover:underline">
-                        Open Queue →
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
 
                 {failDNS.map((dns) => (
                   <div
                     key={`${dns.domain_id}-${dns.record_type}-${dns.record_name}`}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container/40"
+                    className="flex flex-col gap-2.5 px-4 py-3 hover:bg-surface-container/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                   >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <Badge tone="warn">DNS</Badge>
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium text-on-surface">
+                    <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+                      <Badge tone="warn" className="shrink-0">DNS</Badge>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-medium text-on-surface">
                           {dns.record_type} record needs update on <span className="font-mono text-primary">{dns.domain_name}</span>
                         </div>
                         <div className="truncate font-mono text-[11px] text-on-surface-variant">
@@ -375,7 +391,7 @@ export function FlightDeckView({
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-2 self-end whitespace-nowrap sm:self-center">
                       <Button variant="secondary" size="sm" onClick={() => syncDnsMut.mutate(dns.domain_id)} disabled={syncDnsMut.isPending}>
                         Re-check
                       </Button>
@@ -391,17 +407,20 @@ export function FlightDeckView({
                 ))}
 
                 {heldItems.map((item) => (
-                  <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container/40">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <Badge tone="warn">Held</Badge>
-                      <div className="min-w-0">
+                  <div
+                    key={item.id}
+                    className="flex flex-col gap-2.5 px-4 py-3 hover:bg-surface-container/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                  >
+                    <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+                      <Badge tone="warn" className="shrink-0">Held</Badge>
+                      <div className="min-w-0 flex-1">
                         <div className="truncate text-xs font-medium text-on-surface">{item.subject || '(no subject)'}</div>
                         <div className="truncate font-mono text-[11px] text-on-surface-variant">
                           {item.from_addr} → {(item.to_addrs ?? []).join(', ')}
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-2 self-end whitespace-nowrap sm:self-center">
                       <Button variant="secondary" size="sm" onClick={() => releaseMut.mutate(item.id)} disabled={releaseMut.isPending}>
                         Release
                       </Button>
@@ -413,19 +432,24 @@ export function FlightDeckView({
                 ))}
 
                 {failedJobs.map((job) => (
-                  <div key={job.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container/40">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <Badge tone="danger">Task</Badge>
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium text-on-surface">
+                  <div
+                    key={job.id}
+                    className="flex flex-col gap-2.5 px-4 py-3 hover:bg-surface-container/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                  >
+                    <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+                      <Badge tone="danger" className="shrink-0">Task</Badge>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-medium text-on-surface">
                           {job.job_type} failed on <span className="font-mono">{job.target_label}</span>
                         </div>
                         <div className="truncate font-mono text-[11px] text-on-error-container">{job.error_text || job.current_step}</div>
                       </div>
                     </div>
-                    <Button variant="secondary" size="sm" onClick={() => retryJobMut.mutate(job.id)} disabled={retryJobMut.isPending}>
-                      <RotateCcw className="h-3 w-3" /> Retry Task
-                    </Button>
+                    <div className="shrink-0 self-end whitespace-nowrap sm:self-center">
+                      <Button variant="secondary" size="sm" onClick={() => retryJobMut.mutate(job.id)} disabled={retryJobMut.isPending}>
+                        <RotateCcw className="h-3 w-3" /> Retry Task
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -611,7 +635,7 @@ export function FlightDeckView({
                         <span className="font-mono">
                           {ev.direction} · {ev.route_used || 'direct'}
                         </span>
-                        <span className="font-mono">{new Date(ev.created_at).toLocaleTimeString()}</span>
+                        <span className="font-mono">{formatPanelTimeOnly(ev.created_at, displayTz)}</span>
                       </div>
                       <div className="truncate font-mono text-xs text-on-surface">
                         {ev.from_addr} → {(ev.to_addrs ?? []).join(', ')}

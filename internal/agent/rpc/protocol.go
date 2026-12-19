@@ -51,6 +51,7 @@ type ServiceStatus struct {
 
 type SystemStatusResult struct {
 	Hostname    string          `json:"hostname"`
+	Timezone    string          `json:"timezone,omitempty"`
 	UptimeSec   int64           `json:"uptime_sec"`
 	LoadAvg1    float64         `json:"load_avg_1"`
 	MemTotalMB  uint64          `json:"mem_total_mb"`
@@ -58,6 +59,10 @@ type SystemStatusResult struct {
 	DiskTotalGB uint64          `json:"disk_total_gb"`
 	DiskUsedGB  uint64          `json:"disk_used_gb"`
 	Services    []ServiceStatus `json:"services"`
+}
+
+type ServerTimezoneParams struct {
+	Timezone string `json:"timezone"`
 }
 
 type TailLogsResult struct {
@@ -608,4 +613,9 @@ func (c *Client) PanelUpdateStatus(ctx context.Context) (*PanelUpdateStatusResul
 		return nil, err
 	}
 	return &res, nil
+}
+
+// SetServerTimezone updates the host OS timezone via timedatectl.
+func (c *Client) SetServerTimezone(ctx context.Context, tz string) error {
+	return c.Call(ctx, "SetServerTimezone", ServerTimezoneParams{Timezone: tz}, nil)
 }

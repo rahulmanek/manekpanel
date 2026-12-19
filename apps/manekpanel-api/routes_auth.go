@@ -25,6 +25,8 @@ type AuthStatusOutput struct {
 		UIDensity          string `json:"ui_density,omitempty"`
 		PanelBrandName     string `json:"panel_brand_name"`
 		PanelHostname      string `json:"panel_hostname,omitempty"`
+		ServerTimezone     string `json:"server_timezone,omitempty"`
+		UserTimezone       string `json:"user_timezone,omitempty"`
 		WebmailBasePath    string `json:"webmail_base_path"`
 		BrandingVersion    string `json:"branding_version,omitempty"`
 		HasCustomFavicon   bool   `json:"has_custom_favicon"`
@@ -100,8 +102,12 @@ func (s *server) registerAuthRoutes() {
 			out.Body.Role = u.Role
 			out.Body.DefaultLandingTab = u.DefaultLandingTab
 			out.Body.UIDensity = u.UIDensity
+			out.Body.ServerTimezone = s.effectiveServerTimezone(ctx)
 			if dbU, gErr := s.store.Q.GetUserByID(ctx, u.ID); gErr == nil {
 				out.Body.TOTPEnabled = dbU.TotpEnabled
+				if dbU.Timezone != "" {
+					out.Body.UserTimezone = dbU.Timezone
+				}
 				if dbU.DisplayName != "" {
 					out.Body.DisplayName = dbU.DisplayName
 				}
