@@ -181,7 +181,29 @@ func main() {
 				}
 			}
 		}
-		if err := sw.SyncOutboundStrategy(ctx, senderRoutes, fallback); err != nil {
+		var systemRoute string
+		var systemSenders []string
+		if sys, sErr := store.Q.GetSystemSettings(ctx); sErr == nil {
+			if sid := db.FromPgUUID(sys.SystemMailRelayProfileID); sid != nil {
+				for _, rp := range relays {
+					if rp.ID == *sid && rp.IsActive && strings.TrimSpace(rp.Host) != "" {
+						systemRoute = rp.Name
+						host := strings.ToLower(strings.TrimSpace(sys.PanelHostname))
+						if host == "" {
+							host = strings.ToLower(strings.TrimSpace(cfg.Hostname))
+						}
+						systemSenders = []string{""}
+						if host != "" {
+							for _, local := range []string{"mailer-daemon", "noreply-dmarc", "noreply-tls", "postmaster", "root"} {
+								systemSenders = append(systemSenders, local+"@"+host)
+							}
+						}
+						break
+					}
+				}
+			}
+		}
+		if err := sw.SyncOutboundStrategyWithSystem(ctx, senderRoutes, systemRoute, systemSenders, fallback); err != nil {
 			fmt.Fprintf(os.Stderr, "sync outbound strategy: %v\n", err)
 			os.Exit(1)
 		}

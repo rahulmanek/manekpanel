@@ -230,6 +230,15 @@ ON CONFLICT (id) DO UPDATE SET
     ipv4_only_active = EXCLUDED.ipv4_only_active
 RETURNING *;
 
+-- name: UpsertSystemMailRelay :one
+INSERT INTO system_settings (
+    id, system_mail_relay_profile_id
+)
+VALUES (1, $1)
+ON CONFLICT (id) DO UPDATE SET
+    system_mail_relay_profile_id = EXCLUDED.system_mail_relay_profile_id
+RETURNING *;
+
 -- name: CreateBackgroundJob :one
 INSERT INTO background_jobs (job_type, target_id, target_label, payload_json, status, current_step, progress_pct)
 VALUES ($1, $2, $3, $4, 'pending', $5, 0)

@@ -592,7 +592,7 @@ func (q *Queries) GetFlightDeckCounts(ctx context.Context) (GetFlightDeckCountsR
 }
 
 const getSystemSettings = `-- name: GetSystemSettings :one
-SELECT id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label FROM system_settings WHERE id = 1
+SELECT id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label, system_mail_relay_profile_id FROM system_settings WHERE id = 1
 `
 
 func (q *Queries) GetSystemSettings(ctx context.Context) (SystemSetting, error) {
@@ -631,6 +631,7 @@ func (q *Queries) GetSystemSettings(ctx context.Context) (SystemSetting, error) 
 		&i.LandingHeadline,
 		&i.LandingSubheadline,
 		&i.LandingCtaLabel,
+		&i.SystemMailRelayProfileID,
 	)
 	return i, err
 }
@@ -1085,7 +1086,7 @@ ON CONFLICT (id) DO UPDATE SET
     brand_favicon_svg = CASE WHEN $1::bool THEN $2::text ELSE system_settings.brand_favicon_svg END,
     brand_logo_light_svg = CASE WHEN $3::bool THEN $4::text ELSE system_settings.brand_logo_light_svg END,
     brand_logo_dark_svg = CASE WHEN $5::bool THEN $6::text ELSE system_settings.brand_logo_dark_svg END
-RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label
+RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label, system_mail_relay_profile_id
 `
 
 type UpdatePlatformBrandingAssetsParams struct {
@@ -1140,6 +1141,7 @@ func (q *Queries) UpdatePlatformBrandingAssets(ctx context.Context, arg UpdatePl
 		&i.LandingHeadline,
 		&i.LandingSubheadline,
 		&i.LandingCtaLabel,
+		&i.SystemMailRelayProfileID,
 	)
 	return i, err
 }
@@ -1150,7 +1152,7 @@ VALUES (1, $1, $2)
 ON CONFLICT (id) DO UPDATE SET
     panel_brand_name = CASE WHEN btrim(EXCLUDED.panel_brand_name) <> '' THEN EXCLUDED.panel_brand_name ELSE system_settings.panel_brand_name END,
     default_dkim_selector = CASE WHEN btrim(EXCLUDED.default_dkim_selector) <> '' THEN EXCLUDED.default_dkim_selector ELSE system_settings.default_dkim_selector END
-RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label
+RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label, system_mail_relay_profile_id
 `
 
 type UpdatePlatformIdentitySettingsParams struct {
@@ -1194,6 +1196,7 @@ func (q *Queries) UpdatePlatformIdentitySettings(ctx context.Context, arg Update
 		&i.LandingHeadline,
 		&i.LandingSubheadline,
 		&i.LandingCtaLabel,
+		&i.SystemMailRelayProfileID,
 	)
 	return i, err
 }
@@ -1219,7 +1222,7 @@ ON CONFLICT (id) DO UPDATE SET
     landing_headline = CASE WHEN $3::bool THEN $5::text ELSE system_settings.landing_headline END,
     landing_subheadline = CASE WHEN $3::bool THEN $6::text ELSE system_settings.landing_subheadline END,
     landing_cta_label = CASE WHEN $3::bool THEN $7::text ELSE system_settings.landing_cta_label END
-RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label
+RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label, system_mail_relay_profile_id
 `
 
 type UpdatePlatformPortalSettingsParams struct {
@@ -1276,6 +1279,7 @@ func (q *Queries) UpdatePlatformPortalSettings(ctx context.Context, arg UpdatePl
 		&i.LandingHeadline,
 		&i.LandingSubheadline,
 		&i.LandingCtaLabel,
+		&i.SystemMailRelayProfileID,
 	)
 	return i, err
 }
@@ -1351,7 +1355,7 @@ VALUES (1, $1, $2)
 ON CONFLICT (id) DO UPDATE SET
     panel_hostname = EXCLUDED.panel_hostname,
     panel_admin_email = CASE WHEN EXCLUDED.panel_admin_email <> '' THEN EXCLUDED.panel_admin_email ELSE system_settings.panel_admin_email END
-RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label
+RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label, system_mail_relay_profile_id
 `
 
 type UpdateSystemHostnameParams struct {
@@ -1395,6 +1399,7 @@ func (q *Queries) UpdateSystemHostname(ctx context.Context, arg UpdateSystemHost
 		&i.LandingHeadline,
 		&i.LandingSubheadline,
 		&i.LandingCtaLabel,
+		&i.SystemMailRelayProfileID,
 	)
 	return i, err
 }
@@ -1407,7 +1412,7 @@ VALUES (1, $1, $2)
 ON CONFLICT (id) DO UPDATE SET
     outbound_ip_mode = EXCLUDED.outbound_ip_mode,
     ipv4_only_active = EXCLUDED.ipv4_only_active
-RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label
+RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label, system_mail_relay_profile_id
 `
 
 type UpsertOutboundIPSettingsParams struct {
@@ -1451,6 +1456,7 @@ func (q *Queries) UpsertOutboundIPSettings(ctx context.Context, arg UpsertOutbou
 		&i.LandingHeadline,
 		&i.LandingSubheadline,
 		&i.LandingCtaLabel,
+		&i.SystemMailRelayProfileID,
 	)
 	return i, err
 }
@@ -1465,7 +1471,7 @@ ON CONFLICT (id) DO UPDATE SET
     audit_retention_days = EXCLUDED.audit_retention_days,
     job_retention_days = EXCLUDED.job_retention_days,
     domain_trash_days = EXCLUDED.domain_trash_days
-RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label
+RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label, system_mail_relay_profile_id
 `
 
 type UpsertRetentionSettingsParams struct {
@@ -1516,6 +1522,7 @@ func (q *Queries) UpsertRetentionSettings(ctx context.Context, arg UpsertRetenti
 		&i.LandingHeadline,
 		&i.LandingSubheadline,
 		&i.LandingCtaLabel,
+		&i.SystemMailRelayProfileID,
 	)
 	return i, err
 }
@@ -1532,7 +1539,7 @@ ON CONFLICT (id) DO UPDATE SET
     fail2ban_maxretry = EXCLUDED.fail2ban_maxretry,
     fail2ban_findtime_minutes = EXCLUDED.fail2ban_findtime_minutes,
     fail2ban_bantime_minutes = EXCLUDED.fail2ban_bantime_minutes
-RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label
+RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label, system_mail_relay_profile_id
 `
 
 type UpsertSecuritySettingsParams struct {
@@ -1585,6 +1592,7 @@ func (q *Queries) UpsertSecuritySettings(ctx context.Context, arg UpsertSecurity
 		&i.LandingHeadline,
 		&i.LandingSubheadline,
 		&i.LandingCtaLabel,
+		&i.SystemMailRelayProfileID,
 	)
 	return i, err
 }
@@ -1601,7 +1609,7 @@ ON CONFLICT (id) DO UPDATE SET
     discard_threshold = EXCLUDED.discard_threshold,
     spam_trust_contacts = EXCLUDED.spam_trust_contacts,
     spam_trust_replies = EXCLUDED.spam_trust_replies
-RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label
+RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label, system_mail_relay_profile_id
 `
 
 type UpsertSpamSettingsParams struct {
@@ -1656,6 +1664,58 @@ func (q *Queries) UpsertSpamSettings(ctx context.Context, arg UpsertSpamSettings
 		&i.LandingHeadline,
 		&i.LandingSubheadline,
 		&i.LandingCtaLabel,
+		&i.SystemMailRelayProfileID,
+	)
+	return i, err
+}
+
+const upsertSystemMailRelay = `-- name: UpsertSystemMailRelay :one
+INSERT INTO system_settings (
+    id, system_mail_relay_profile_id
+)
+VALUES (1, $1)
+ON CONFLICT (id) DO UPDATE SET
+    system_mail_relay_profile_id = EXCLUDED.system_mail_relay_profile_id
+RETURNING id, panel_hostname, panel_admin_email, login_max_attempts, login_window_minutes, fail2ban_maxretry, fail2ban_findtime_minutes, fail2ban_bantime_minutes, spam_enabled, spam_threshold, reject_threshold, discard_threshold, spam_trust_contacts, spam_trust_replies, ledger_retention_days, audit_retention_days, job_retention_days, domain_trash_days, updated_at, outbound_ip_mode, ipv4_only_active, panel_brand_name, default_dkim_selector, brand_favicon_svg, brand_logo_light_svg, brand_logo_dark_svg, panel_base_path, webmail_base_path, landing_badge, landing_headline, landing_subheadline, landing_cta_label, system_mail_relay_profile_id
+`
+
+func (q *Queries) UpsertSystemMailRelay(ctx context.Context, systemMailRelayProfileID pgtype.UUID) (SystemSetting, error) {
+	row := q.db.QueryRow(ctx, upsertSystemMailRelay, systemMailRelayProfileID)
+	var i SystemSetting
+	err := row.Scan(
+		&i.ID,
+		&i.PanelHostname,
+		&i.PanelAdminEmail,
+		&i.LoginMaxAttempts,
+		&i.LoginWindowMinutes,
+		&i.Fail2banMaxretry,
+		&i.Fail2banFindtimeMinutes,
+		&i.Fail2banBantimeMinutes,
+		&i.SpamEnabled,
+		&i.SpamThreshold,
+		&i.RejectThreshold,
+		&i.DiscardThreshold,
+		&i.SpamTrustContacts,
+		&i.SpamTrustReplies,
+		&i.LedgerRetentionDays,
+		&i.AuditRetentionDays,
+		&i.JobRetentionDays,
+		&i.DomainTrashDays,
+		&i.UpdatedAt,
+		&i.OutboundIpMode,
+		&i.Ipv4OnlyActive,
+		&i.PanelBrandName,
+		&i.DefaultDkimSelector,
+		&i.BrandFaviconSvg,
+		&i.BrandLogoLightSvg,
+		&i.BrandLogoDarkSvg,
+		&i.PanelBasePath,
+		&i.WebmailBasePath,
+		&i.LandingBadge,
+		&i.LandingHeadline,
+		&i.LandingSubheadline,
+		&i.LandingCtaLabel,
+		&i.SystemMailRelayProfileID,
 	)
 	return i, err
 }

@@ -124,6 +124,7 @@ func (s *server) registerServerSettingsRoutes() {
 		if err := s.stalwart.UpdateMailServerSettings(ctx, patch); err != nil {
 			return nil, huma.Error502BadGateway("failed updating Stalwart server settings: " + err.Error())
 		}
+		s.syncStalwartOutboundRouting(ctx)
 		s.audit(ctx, &u.ID, "admin.mail_server_settings_update", "stalwart", host, in.Body)
 		return &struct{ Body MailServerSettingsStateDTO }{Body: s.buildMailServerSettingsState(ctx)}, nil
 	})

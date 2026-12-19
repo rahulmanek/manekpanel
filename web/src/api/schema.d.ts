@@ -542,6 +542,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/relays/system-mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Assign or clear the outbound relay profile used for server/system mail (bounces, DMARC/TLS reports) */
+        put: operations["admin-relays-system-mail-update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/relays/webhook-events": {
         parameters: {
             query?: never;
@@ -2396,6 +2413,7 @@ export interface components {
              */
             readonly $schema?: string;
             items: components["schemas"]["RelayProfileDTO"][] | null;
+            system_mail_relay_profile_id?: string;
         };
         "Admin-relays-providersResponse": {
             /**
@@ -2405,6 +2423,25 @@ export interface components {
              */
             readonly $schema?: string;
             items: components["schemas"]["ProviderInfo"][] | null;
+        };
+        "Admin-relays-system-mail-updateRequest": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Admin-relays-system-mail-updateRequest.json
+             */
+            readonly $schema?: string;
+            relay_profile_id?: string;
+        };
+        "Admin-relays-system-mail-updateResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Admin-relays-system-mail-updateResponse.json
+             */
+            readonly $schema?: string;
+            hostname: string;
+            system_mail_relay_profile_id: string;
         };
         "Admin-relays-testResponse": {
             /**
@@ -6478,6 +6515,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Admin-relays-providersResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-relays-system-mail-update": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Admin-relays-system-mail-updateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Admin-relays-system-mail-updateResponse"];
                 };
             };
             /** @description Error */

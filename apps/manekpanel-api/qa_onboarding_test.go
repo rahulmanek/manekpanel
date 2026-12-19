@@ -548,6 +548,7 @@ func TestV2SchemaAndOpenAPIContract(t *testing.T) {
 		"/api/v1/admin/backups/{id}/restore",
 		"/api/v1/admin/backup-capsules/export",
 		"/api/v1/admin/backup-capsules/import",
+		"/api/v1/admin/relays/system-mail",
 	} {
 		if !strings.Contains(spec, wantPath) {
 			t.Fatalf("OpenAPI spec missing V2 endpoint %s", wantPath)
@@ -677,6 +678,13 @@ func TestV2SchemaAndOpenAPIContract(t *testing.T) {
 	srv.handler().ServeHTTP(unauthNetRec, unauthNetReq)
 	if unauthNetRec.Code == http.StatusOK {
 		t.Fatalf("unauthenticated /api/v1/admin/outbound-network unexpectedly returned 200")
+	}
+	unauthSysRelayReq := httptest.NewRequest(http.MethodPut, "/api/v1/admin/relays/system-mail", strings.NewReader(`{"relay_profile_id":""}`))
+	unauthSysRelayReq.Header.Set("Content-Type", "application/json")
+	unauthSysRelayRec := httptest.NewRecorder()
+	srv.handler().ServeHTTP(unauthSysRelayRec, unauthSysRelayReq)
+	if unauthSysRelayRec.Code == http.StatusOK {
+		t.Fatalf("unauthenticated PUT /api/v1/admin/relays/system-mail unexpectedly returned 200")
 	}
 
 	// Admin-only login invariant: public web registration (/api/v1/auth/bootstrap) must not be exposed.

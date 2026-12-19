@@ -12,6 +12,7 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -955,6 +956,11 @@ func (c *Client) DestroyRelayRoute(ctx context.Context, name string) error {
 
 // SyncOutboundStrategy writes per-sender routing expressions into Stalwart's MtaOutboundStrategy.
 func (c *Client) SyncOutboundStrategy(ctx context.Context, senderRoutes map[string]string, fallbackRoute string) error {
+	return c.SyncOutboundStrategyWithSystem(ctx, senderRoutes, "", nil, fallbackRoute)
+}
+
+// SyncOutboundStrategyWithSystem writes local, server/system, and per-mailbox routing expressions into Stalwart's MtaOutboundStrategy.
+func (c *Client) SyncOutboundStrategyWithSystem(ctx context.Context, senderRoutes map[string]string, systemRoute string, systemSenders []string, fallbackRoute string) error {
 	acctID, err := c.getAdminAccountID(ctx)
 	if err != nil {
 		return err
@@ -989,7 +995,41 @@ func (c *Client) SyncOutboundStrategy(ctx context.Context, senderRoutes map[stri
 		"0": map[string]any{"if": "is_local_domain(rcpt_domain)", "then": "'local'"},
 	}
 	idx := 1
-	for sender, routeName := range senderRoutes {
+
+	// Deterministic system/server mail sender routing (bounces, DMARC/TLS-RPT, postmaster, root, empty return-path <>)
+	if strings.TrimSpace(systemRoute) != "" && len(systemSenders) > 0 {
+		safeSysRoute := SanitizeRouteName(systemRoute)
+		seen := make(map[string]struct{}, len(systemSenders))
+		sortedSys := make([]string, 0, len(systemSenders))
+		for _, s := range systemSenders {
+			clean := strings.ToLower(strings.TrimSpace(s))
+			if clean != "" && strings.ContainsAny(clean, "'\"\\\r\n\t ;()") {
+				continue
+			}
+			if _, ok := seen[clean]; ok {
+				continue
+			}
+			seen[clean] = struct{}{}
+			sortedSys = append(sortedSys, clean)
+		}
+		sort.Strings(sortedSys)
+		for _, clean := range sortedSys {
+			matches[fmt.Sprintf("%d", idx)] = map[string]any{
+				"if":   fmt.Sprintf("sender == '%s'", clean),
+				"then": fmt.Sprintf("'%s'", safeSysRoute),
+			}
+			idx++
+		}
+	}
+
+	// Deterministic per-mailbox routing overrides
+	sortedSenders := make([]string, 0, len(senderRoutes))
+	for sender := range senderRoutes {
+		sortedSenders = append(sortedSenders, sender)
+	}
+	sort.Strings(sortedSenders)
+	for _, sender := range sortedSenders {
+		routeName := senderRoutes[sender]
 		cleanSender := strings.ToLower(strings.TrimSpace(sender))
 		if cleanSender == "" || strings.ContainsAny(cleanSender, "'\"\\\r\n\t ;()") {
 			continue

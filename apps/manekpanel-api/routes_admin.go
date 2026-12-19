@@ -358,7 +358,8 @@ func (s *server) registerAdminRoutes() {
 		Cookie string `header:"Cookie"`
 	}) (*struct {
 		Body struct {
-			Items []RelayProfileDTO `json:"items"`
+			Items                    []RelayProfileDTO `json:"items"`
+			SystemMailRelayProfileID string            `json:"system_mail_relay_profile_id,omitempty"`
 		}
 	}, error) {
 		if _, err := s.requireRole(ctx, in.Cookie, "owner", "admin"); err != nil {
@@ -372,13 +373,79 @@ func (s *server) registerAdminRoutes() {
 		for _, r := range rows {
 			items = append(items, toRelayDTO(r))
 		}
+		var sysRelayID string
+		if sys, sErr := s.store.Q.GetSystemSettings(ctx); sErr == nil {
+			if sid := db.FromPgUUID(sys.SystemMailRelayProfileID); sid != nil {
+				sysRelayID = sid.String()
+			}
+		}
 		out := &struct {
 			Body struct {
-				Items []RelayProfileDTO `json:"items"`
+				Items                    []RelayProfileDTO `json:"items"`
+				SystemMailRelayProfileID string            `json:"system_mail_relay_profile_id,omitempty"`
 			}
 		}{}
 		out.Body.Items = items
+		out.Body.SystemMailRelayProfileID = sysRelayID
 		return out, nil
+	})
+
+	huma.Register(s.api, huma.Operation{
+		OperationID: "admin-relays-system-mail-update",
+		Method:      http.MethodPut,
+		Path:        "/api/v1/admin/relays/system-mail",
+		Summary:     "Assign or clear the outbound relay profile used for server/system mail (bounces, DMARC/TLS reports)",
+		Tags:        []string{"Admin"},
+	}, func(ctx context.Context, in *struct {
+		Cookie string `header:"Cookie"`
+		Body   struct {
+			RelayProfileID string `json:"relay_profile_id,omitempty"`
+		}
+	}) (*struct {
+		Body struct {
+			SystemMailRelayProfileID string `json:"system_mail_relay_profile_id"`
+			Hostname                 string `json:"hostname"`
+		}
+	}, error) {
+		u, err := s.requireRole(ctx, in.Cookie, "owner", "admin")
+		if err != nil {
+			return nil, err
+		}
+		rawID := strings.TrimSpace(in.Body.RelayProfileID)
+		var targetID *uuid.UUID
+		if rawID != "" {
+			parsed, pErr := uuid.Parse(rawID)
+			if pErr != nil {
+				return nil, huma.Error400BadRequest("invalid relay_profile_id")
+			}
+			rp, rErr := s.store.Q.GetRelayProfile(ctx, parsed)
+			if rErr != nil {
+				return nil, huma.Error404NotFound("relay profile not found")
+			}
+			if !rp.IsActive || strings.TrimSpace(rp.Host) == "" {
+				return nil, huma.Error400BadRequest("selected relay profile must be active with a valid SMTP host")
+			}
+			targetID = &parsed
+		}
+		if _, err := s.store.Q.UpsertSystemMailRelay(ctx, db.ToPgUUID(targetID)); err != nil {
+			return nil, huma.Error500InternalServerError(err.Error())
+		}
+		s.syncStalwartOutboundRouting(ctx)
+		s.audit(ctx, &u.ID, "admin.system_mail_relay_update", "system_settings", "1", map[string]any{
+			"system_mail_relay_profile_id": rawID,
+		})
+		return &struct {
+			Body struct {
+				SystemMailRelayProfileID string `json:"system_mail_relay_profile_id"`
+				Hostname                 string `json:"hostname"`
+			}
+		}{Body: struct {
+			SystemMailRelayProfileID string `json:"system_mail_relay_profile_id"`
+			Hostname                 string `json:"hostname"`
+		}{
+			SystemMailRelayProfileID: rawID,
+			Hostname:                 s.effectiveHostname(ctx),
+		}}, nil
 	})
 
 	huma.Register(s.api, huma.Operation{
@@ -1041,6 +1108,7 @@ func (s *server) syncTelemetryAndOutboundIP(ctx context.Context) {
 		mode = sys.OutboundIpMode
 	}
 	_, _, _ = s.applyOutboundIPMode(sCtx, mode)
+	s.syncStalwartOutboundRouting(sCtx)
 }
 
 type SpamSettingsDTO struct {

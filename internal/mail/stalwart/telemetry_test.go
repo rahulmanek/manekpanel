@@ -413,3 +413,73 @@ func TestMailServerSettingsGetAndUpdate(t *testing.T) {
 		t.Fatalf("unexpected pushed patch: dsnFrom=%q maxMsgSize=%q catchAll=%q remoteExpire=%q", dsnFrom, maxMsgSize, catchAll, remoteExpire)
 	}
 }
+
+func TestSyncOutboundStrategyWithSystem(t *testing.T) {
+	var capturedMatches map[string]any
+	var capturedElse string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/.well-known/jmap" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"primaryAccounts": map[string]any{"urn:ietf:params:jmap:mail": "d333333"},
+				"apiUrl":          "http://" + r.Host + "/jmap",
+			})
+			return
+		}
+		var req JMAPRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		w.Header().Set("Content-Type", "application/json")
+		resps := [][]any{}
+		for _, mc := range req.MethodCalls {
+			mName := mc[0].(string)
+			args := mc[1].(map[string]any)
+			id := mc[2].(string)
+			switch mName {
+			case "x:MtaOutboundStrategy/get":
+				resps = append(resps, []any{mName, map[string]any{"accountId": "d333333", "list": []map[string]any{{"id": "s1"}}}, id})
+			case "x:MtaOutboundStrategy/set":
+				route := args["update"].(map[string]any)["s1"].(map[string]any)["route"].(map[string]any)
+				capturedMatches = route["match"].(map[string]any)
+				capturedElse = route["else"].(string)
+				resps = append(resps, []any{mName, map[string]any{"accountId": "d333333", "updated": map[string]any{"s1": nil}}, id})
+			case "x:Action/set":
+				resps = append(resps, []any{mName, map[string]any{"accountId": "d333333", "created": map[string]any{"r": map[string]any{"id": "r1"}}}, id})
+			default:
+				resps = append(resps, []any{mName, map[string]any{"accountId": "d333333"}, id})
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"methodResponses": resps})
+	}))
+	defer srv.Close()
+
+	c := NewClient(srv.URL, "admin:pass", "", "")
+	err := c.SyncOutboundStrategyWithSystem(
+		t.Context(),
+		map[string]string{"sales@acme.test": "brevo-sales"},
+		"System Smarthost",
+		[]string{"", "mailer-daemon@post.acme.test", "noreply-dmarc@post.acme.test", "mailer-daemon@post.acme.test"},
+		"",
+	)
+	if err != nil {
+		t.Fatalf("SyncOutboundStrategyWithSystem: %v", err)
+	}
+	if capturedElse != "'mx'" {
+		t.Fatalf("expected fallback route 'mx', got %q", capturedElse)
+	}
+	// Expect: local (0), "" (1), mailer-daemon (2), noreply-dmarc (3), sales@acme.test (4)
+	if len(capturedMatches) != 5 {
+		t.Fatalf("expected 5 deterministic match rules, got %d: %+v", len(capturedMatches), capturedMatches)
+	}
+	m1 := capturedMatches["1"].(map[string]any)
+	if m1["if"] != "sender == ''" || m1["then"] != "'system_smarthost'" {
+		t.Fatalf("expected empty bounce return-path mapped to system_smarthost, got %+v", m1)
+	}
+	m3 := capturedMatches["3"].(map[string]any)
+	if m3["if"] != "sender == 'noreply-dmarc@post.acme.test'" || m3["then"] != "'system_smarthost'" {
+		t.Fatalf("expected DMARC sender mapped to system_smarthost, got %+v", m3)
+	}
+	m4 := capturedMatches["4"].(map[string]any)
+	if m4["if"] != "sender == 'sales@acme.test'" || m4["then"] != "'brevo-sales'" {
+		t.Fatalf("expected mailbox override preserved after system routes, got %+v", m4)
+	}
+}

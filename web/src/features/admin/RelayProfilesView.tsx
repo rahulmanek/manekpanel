@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   Route,
+  Server,
   Sparkles,
   Trash2,
   Webhook,
@@ -323,6 +324,32 @@ export function RelayProfilesView() {
     onError: (e) => setDelErr((e as Error).message),
   })
 
+  const sysMailMut = useMutation({
+    mutationFn: async (relayID: string) =>
+      unwrap(
+        await api.PUT('/api/v1/admin/relays/system-mail', {
+          body: { relay_profile_id: relayID },
+        }),
+      ),
+    onSuccess: (res) => {
+      const chosen = (relaysQ.data?.items ?? []).find((r) => r.id === res.system_mail_relay_profile_id)
+      setRowStatus({
+        tone: 'success',
+        text: chosen
+          ? `Server mail (bounces, DMARC & TLS reports) now routes through "${chosen.name}". Verify @${res.hostname || 'your server hostname'} as a sender in ${chosen.provider}.`
+          : 'Server mail (bounces, DMARC & TLS reports) reverted to Direct SMTP (Server IP).',
+      })
+      void qc.invalidateQueries({ queryKey: ['admin-relays'] })
+    },
+    onError: (e) => setRowStatus({ tone: 'danger', text: (e as Error).message }),
+  })
+
+  const systemMailRelayID = relaysQ.data?.system_mail_relay_profile_id ?? ''
+  const activeRelaysForSystem = useMemo(
+    () => (relaysQ.data?.items ?? []).filter((r) => r.is_active && Boolean(r.host)),
+    [relaysQ.data?.items],
+  )
+
   return (
     <div className="space-y-5 p-6">
       <PageHeader
@@ -377,6 +404,35 @@ export function RelayProfilesView() {
         <div className="space-y-4">
           {rowStatus && <AlertBanner tone={rowStatus.tone}>{rowStatus.text}</AlertBanner>}
 
+          {/* System / Server Mail Route Assignment Strip */}
+          <div className="flex flex-col gap-3 rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-on-surface">
+                <Server className="h-3.5 w-3.5 text-primary" />
+                <span>Server / System Mail Route</span>
+              </div>
+              <p className="text-[11px] text-on-surface-variant">
+                Used for bounces, DMARC/TLS reports, and system notices. Unmatched domains keep using Direct SMTP unless a Fallback Smarthost is set below.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Select
+                aria-label="Server and system mail outbound relay"
+                value={systemMailRelayID}
+                disabled={relaysQ.isLoading || sysMailMut.isPending}
+                onChange={(e) => sysMailMut.mutate(e.target.value)}
+                className="min-w-[230px]"
+              >
+                <option value="">Direct SMTP (Server IP)</option>
+                {activeRelaysForSystem.map((rp) => (
+                  <option key={rp.id} value={rp.id}>
+                    {rp.name} ({rp.provider} · {rp.host}:{rp.port})
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+
           <Card
             title={`Configured Outbound Relays (${(relaysQ.data?.items ?? []).length})`}
             subtitle="Editing a relay updates credentials, host, port, or active status across all assigned mailboxes without touching domains."
@@ -426,6 +482,7 @@ export function RelayProfilesView() {
                               <span className="font-semibold text-on-surface">{rp.name}</span>
                               <Badge tone="info">{rp.provider}</Badge>
                               {rp.is_default_smarthost && <Badge tone="warn">Fallback Smarthost</Badge>}
+                              {rp.id === systemMailRelayID && <Badge tone="primary">System Mail</Badge>}
                               <Badge tone={rp.is_active ? 'success' : 'neutral'}>
                                 {rp.is_active ? 'Active' : 'Paused'}
                               </Badge>

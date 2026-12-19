@@ -264,7 +264,9 @@ export function App() {
         />
       )}
       {tab === 'system' && canAccessTab('system', userRole) && <SystemHealthView onNavigate={navigate} />}
-      {tab === 'settings' && canAccessTab('settings', userRole) && <ServerSettingsView onOpenProfile={() => navigate('profile')} />}
+      {tab === 'settings' && canAccessTab('settings', userRole) && (
+        <ServerSettingsView onOpenProfile={() => navigate('profile')} onNavigate={navigate} />
+      )}
       {tab === 'relays' && canAccessTab('relays', userRole) && <RelayProfilesView />}
       {tab === 'spam' && canAccessTab('spam', userRole) && <SpamFilterView />}
       {tab === 'queue' && canAccessTab('queue', userRole) && (

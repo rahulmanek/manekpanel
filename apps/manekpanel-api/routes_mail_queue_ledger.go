@@ -610,6 +610,36 @@ func (s *server) registerMailQueueLedgerRoutes() {
 	})
 }
 
+func (s *server) buildSystemMailSenders(ctx context.Context) []string {
+	locals := []string{"mailer-daemon", "noreply-dmarc", "noreply-tls", "postmaster", "root"}
+	if s.stalwart != nil {
+		if ms, err := s.stalwart.GetMailServerSettings(ctx); err == nil && ms != nil {
+			for _, l := range []string{ms.DsnFromLocal, ms.DmarcFromLocal, ms.TlsRptFromLocal} {
+				if clean := strings.ToLower(strings.TrimSpace(l)); clean != "" {
+					locals = append(locals, clean)
+				}
+			}
+		}
+	}
+	host := strings.ToLower(strings.TrimSpace(s.effectiveHostname(ctx)))
+	seen := map[string]struct{}{"": {}}
+	out := []string{""} // Empty return-path (<>) used by RFC 5321 bounces/DSNs
+	if host != "" {
+		for _, local := range locals {
+			addr := strings.ToLower(strings.TrimSpace(local)) + "@" + host
+			if strings.HasPrefix(addr, "@") || strings.ContainsAny(addr, "'\"\\\r\n\t ;()") {
+				continue
+			}
+			if _, ok := seen[addr]; ok {
+				continue
+			}
+			seen[addr] = struct{}{}
+			out = append(out, addr)
+		}
+	}
+	return out
+}
+
 func (s *server) syncStalwartOutboundRouting(ctx context.Context) {
 	if s.stalwart == nil || s.store == nil {
 		return
@@ -619,11 +649,25 @@ func (s *server) syncStalwartOutboundRouting(ctx context.Context) {
 		return
 	}
 	relayNameByID := make(map[uuid.UUID]string, len(relays))
+	activeRelayNameByID := make(map[uuid.UUID]string, len(relays))
 	var fallback string
 	for _, rp := range relays {
 		relayNameByID[rp.ID] = rp.Name
+		if rp.IsActive && strings.TrimSpace(rp.Host) != "" {
+			activeRelayNameByID[rp.ID] = rp.Name
+		}
 		if rp.IsDefaultSmarthost && rp.IsActive {
 			fallback = rp.Name
+		}
+	}
+	var systemRoute string
+	var systemSenders []string
+	if sys, sErr := s.store.Q.GetSystemSettings(ctx); sErr == nil {
+		if sid := db.FromPgUUID(sys.SystemMailRelayProfileID); sid != nil {
+			if name, ok := activeRelayNameByID[*sid]; ok {
+				systemRoute = name
+				systemSenders = s.buildSystemMailSenders(ctx)
+			}
 		}
 	}
 	mbs, err := s.store.Q.ListMailboxes(ctx)
@@ -634,13 +678,16 @@ func (s *server) syncStalwartOutboundRouting(ctx context.Context) {
 	for _, mb := range mbs {
 		if mb.OutboundMode == "relay" {
 			if rid := db.FromPgUUID(mb.RelayProfileID); rid != nil {
-				if name, ok := relayNameByID[*rid]; ok {
+				if name, ok := activeRelayNameByID[*rid]; ok {
 					senderRoutes[mb.Email] = name
+				} else if name, ok := relayNameByID[*rid]; ok && name != "" {
+					// Disabled relay intentionally falls back cleanly instead of pointing to a removed route.
+					continue
 				}
 			}
 		}
 	}
-	_ = s.stalwart.SyncOutboundStrategy(ctx, senderRoutes, fallback)
+	_ = s.stalwart.SyncOutboundStrategyWithSystem(ctx, senderRoutes, systemRoute, systemSenders, fallback)
 }
 
 func (s *server) domainUsesBrevo(ctx context.Context, domainID uuid.UUID) bool {
