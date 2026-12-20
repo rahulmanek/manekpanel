@@ -256,7 +256,7 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
       setPortalMsg(`Saved admin panel path "${cleanBase}/".`)
       void qc.invalidateQueries({ queryKey: ['admin-server-settings'] })
       if (cleanBase && curPath !== cleanBase) {
-        window.location.href = `${cleanBase}/#/settings`
+        window.location.href = `${cleanBase}/settings/general`
       }
     },
     onError: (e) => {

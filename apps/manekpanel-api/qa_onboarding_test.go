@@ -1213,6 +1213,13 @@ func TestDynamicPlatformIdentityAndRuntimeContracts(t *testing.T) {
 	if spaRec.Code != http.StatusOK || !strings.Contains(spaRec.Body.String(), "root") || !strings.Contains(spaRec.Header().Get("X-Robots-Tag"), "noindex") || !strings.Contains(spaRec.Body.String(), `name="robots" content="noindex`) {
 		t.Fatalf("expected embedded noindex React SPA HTML at /manekpanel/, got %d X-Robots-Tag=%q", spaRec.Code, spaRec.Header().Get("X-Robots-Tag"))
 	}
+	if !strings.Contains(spaRec.Body.String(), `<base href="/manekpanel/" />`) {
+		t.Fatalf("expected dynamic <base href=\"/manekpanel/\" /> on /manekpanel/, got:\n%s", spaRec.Body.String())
+	}
+	nestedRec := doReq(http.MethodGet, "/manekpanel/settings/delivery", "", "")
+	if nestedRec.Code != http.StatusOK || !strings.Contains(nestedRec.Header().Get("X-Robots-Tag"), "noindex") || !strings.Contains(nestedRec.Body.String(), `<base href="/manekpanel/" />`) {
+		t.Fatalf("expected nested SPA route /manekpanel/settings/delivery to return 200 noindex with base href, got %d", nestedRec.Code)
+	}
 
 	badPortalRec := doReq(http.MethodPut, "/api/v1/admin/portal-settings", `{"panel_base_path":"/mail"}`, ownerSess)
 	if badPortalRec.Code != http.StatusBadRequest {
@@ -1227,8 +1234,12 @@ func TestDynamicPlatformIdentityAndRuntimeContracts(t *testing.T) {
 		t.Fatalf("expected old /manekpanel/ to return 404 after switching to /console-99, got %d", oldPanelRec.Code)
 	}
 	newPanelRec := doReq(http.MethodGet, "/console-99/", "", "")
-	if newPanelRec.Code != http.StatusOK || !strings.Contains(newPanelRec.Body.String(), "root") {
-		t.Fatalf("expected new /console-99/ SPA mount to return 200, got %d", newPanelRec.Code)
+	if newPanelRec.Code != http.StatusOK || !strings.Contains(newPanelRec.Body.String(), "root") || !strings.Contains(newPanelRec.Body.String(), `<base href="/console-99/" />`) {
+		t.Fatalf("expected new /console-99/ SPA mount with dynamic base href to return 200, got %d", newPanelRec.Code)
+	}
+	newNestedRec := doReq(http.MethodGet, "/console-99/settings/delivery", "", "")
+	if newNestedRec.Code != http.StatusOK || !strings.Contains(newNestedRec.Body.String(), `<base href="/console-99/" />`) {
+		t.Fatalf("expected nested /console-99/settings/delivery SPA fallback with dynamic base href, got %d", newNestedRec.Code)
 	}
 	rootUpdated := doReq(http.MethodGet, "/", "", "")
 	if rootUpdated.Code != http.StatusOK || !strings.Contains(rootUpdated.Body.String(), "Fast, reliable mail") || !strings.Contains(rootUpdated.Body.String(), "Open Webmail") || !strings.Contains(rootUpdated.Body.String(), `rel="canonical"`) || !strings.Contains(rootUpdated.Body.String(), `property="og:title"`) {

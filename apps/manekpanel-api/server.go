@@ -498,9 +498,13 @@ func (s *server) registerStaticUI() {
 			http.NotFound(w, r)
 			return
 		}
+		htmlDoc := string(raw)
+		if !strings.Contains(htmlDoc, "<base ") && strings.Contains(htmlDoc, "<head>") {
+			htmlDoc = strings.Replace(htmlDoc, "<head>", "<head>\n    <base href=\""+panelBase+"/\" />", 1)
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(raw)
+		_, _ = w.Write([]byte(htmlDoc))
 	})
 }
 

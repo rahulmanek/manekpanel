@@ -69,7 +69,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'settings', label: 'Server Settings', group: 'Server & Security', keywords: ['hostname', 'brand', 'branding', 'logo', 'favicon', 'svg', 'whitelabel', 'dkim', 'spf', 'dmarc', 'bounce', 'dsn', 'mta', 'limits', 'tls', 'ipv4', 'ipv6', 'port25', 'telemetry', 'timezone', 'retention', 'update', 'upgrade', 'version'], roles: ADMIN_ROLES },
   { id: 'ops', label: 'Server Console', group: 'Server & Security', keywords: ['terminal', 'pty', 'cron', 'nodes'], roles: OWNER_ONLY },
 
-  // User profile page (accessible from the sidebar footer, Search, and #/profile)
+  // User profile page (accessible from the sidebar footer, Search, and /profile)
   { id: 'profile', label: 'Profile & Security', group: 'Server & Security', keywords: ['profile', 'account', 'password', '2fa', 'totp', 'sessions', 'devices', 'preferences', 'timezone', 'notifications'], roles: ALL_ROLES, railHidden: true },
 ]
 
@@ -96,21 +96,9 @@ export function defaultTabForRole(role?: string, preferred?: string): NavTab {
   return 'domains'
 }
 
-export function hasExplicitHashTab(): boolean {
-  if (typeof window === 'undefined') return false
-  const raw = window.location.hash.replace(/^#\/?/, '').trim()
-  return NAV_ITEMS.some((item) => item.id === raw)
-}
-
 export const NAV_GROUPS: NavGroup[] = [
   'Mail Monitor',
   'Domains & Hosting',
   'Mail Controls & Import',
   'Server & Security',
 ]
-
-export function parseTabFromHash(): NavTab {
-  const raw = window.location.hash.replace(/^#\/?/, '').trim()
-  const found = NAV_ITEMS.find((item) => item.id === raw)
-  return found ? found.id : 'overview'
-}

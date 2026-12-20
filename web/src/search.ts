@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { ROUTE_CHANGE_EVENT, navigateTo, parseRoute } from '@/lib/router'
 import type { NavTab } from '@/navigation'
 
 export interface DeepFocusPayload {
@@ -55,10 +56,10 @@ export function scrollAndHighlightTarget(targetSlug?: string): void {
 
 export function dispatchDeepNavigate(
   payload: DeepFocusPayload,
-  onNavigate: (tab: NavTab) => void,
+  _onNavigate?: (tab: NavTab) => void,
 ): void {
   pendingFocus = { ...payload, ts: Date.now() }
-  onNavigate(payload.tab)
+  navigateTo(payload.tab, payload.subTab)
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent<DeepFocusPayload>(DEEP_FOCUS_EVENT, { detail: payload }))
   }
@@ -72,16 +73,38 @@ export function useViewSubTab<T extends string>(tabId: NavTab, initial: T): [T, 
     if (pendingFocus && pendingFocus.tab === tabId && pendingFocus.subTab && Date.now() - pendingFocus.ts < 3000) {
       return pendingFocus.subTab as T
     }
+    const route = parseRoute()
+    if (route.tab === tabId && route.subTab) {
+      return route.subTab as T
+    }
     return initial
   })
+
+  const setSubTab = useCallback(
+    (next: T) => {
+      setValue(next)
+      navigateTo(tabId, next)
+    },
+    [tabId],
+  )
 
   useEffect(() => {
     if (pendingFocus && pendingFocus.tab === tabId && Date.now() - pendingFocus.ts < 3000) {
       const target = pendingFocus.targetSlug
       const sub = pendingFocus.subTab as T | undefined
       pendingFocus = null
-      if (sub) setValue(sub)
+      if (sub) {
+        setValue(sub)
+        navigateTo(tabId, sub, true)
+      }
       if (target) scrollAndHighlightTarget(target)
+    }
+
+    const syncFromURL = () => {
+      const route = parseRoute()
+      if (route.tab === tabId && route.subTab) {
+        setValue(route.subTab as T)
+      }
     }
 
     const onDeepFocus = (e: Event) => {
@@ -90,14 +113,21 @@ export function useViewSubTab<T extends string>(tabId: NavTab, initial: T): [T, 
       pendingFocus = null
       if (detail.subTab) {
         setValue(detail.subTab as T)
+        navigateTo(tabId, detail.subTab, true)
       }
       if (detail.targetSlug) {
         scrollAndHighlightTarget(detail.targetSlug)
       }
     }
     window.addEventListener(DEEP_FOCUS_EVENT, onDeepFocus)
-    return () => window.removeEventListener(DEEP_FOCUS_EVENT, onDeepFocus)
+    window.addEventListener('popstate', syncFromURL)
+    window.addEventListener(ROUTE_CHANGE_EVENT, syncFromURL)
+    return () => {
+      window.removeEventListener(DEEP_FOCUS_EVENT, onDeepFocus)
+      window.removeEventListener('popstate', syncFromURL)
+      window.removeEventListener(ROUTE_CHANGE_EVENT, syncFromURL)
+    }
   }, [tabId])
 
-  return [value, setValue]
+  return [value, setSubTab]
 }
