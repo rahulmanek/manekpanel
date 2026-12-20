@@ -160,8 +160,8 @@ export function QuarantineView() {
                 <div
                   key={item.id}
                   onClick={() => setSelectedID(item.id)}
-                  className={`cursor-pointer px-4 py-3 transition ${
-                    selectedID === item.id ? 'border-l-2 border-primary bg-surface-container' : 'hover:bg-surface-container/60'
+                  className={`cursor-pointer border-l-2 px-4 py-3 transition ${
+                    selectedID === item.id ? 'border-l-primary bg-surface-container' : 'border-l-transparent hover:bg-surface-container/60'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">

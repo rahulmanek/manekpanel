@@ -844,6 +844,8 @@ function VisualRuleList({
   onEdit,
   onDelete,
   disabled = false,
+  embedded = false,
+  emptyAction,
 }: {
   rules: RuleDTO[]
   onReorder: (ids: string[]) => void
@@ -851,6 +853,8 @@ function VisualRuleList({
   onEdit: (r: RuleDTO) => void
   onDelete: (r: RuleDTO) => void
   disabled?: boolean
+  embedded?: boolean
+  emptyAction?: React.ReactNode
 }) {
   const move = (idx: number, delta: -1 | 1) => {
     const next = [...rules]
@@ -862,16 +866,23 @@ function VisualRuleList({
 
   if (rules.length === 0) {
     return (
-      <EmptyState
-        icon={ShieldAlert}
-        title="No rules in this direction yet"
-        description="Add rules to filter messages by sender, domain, headers, IP/CIDR, attachment type, or spam score."
-      />
+      <div className={embedded ? 'p-5' : ''}>
+        <EmptyState
+          icon={ShieldAlert}
+          title="No rules in this direction yet"
+          description="Add rules to filter messages by sender, domain, headers, IP/CIDR, attachment type, or spam score."
+          action={emptyAction}
+        />
+      </div>
     )
   }
 
   return (
-    <div className="divide-y divide-outline-variant rounded border border-outline-variant bg-surface-container-lowest">
+    <div
+      className={`divide-y divide-outline-variant ${
+        embedded ? '' : 'rounded border border-outline-variant bg-surface-container-lowest'
+      }`}
+    >
       {rules.map((r, idx) => (
         <div
           key={r.id}
@@ -1042,7 +1053,7 @@ function PoliciesTab() {
   })
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
+    <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
       <Card
         title={`Policies (${policiesQ.data?.items?.length ?? 0})`}
         className="lg:col-span-4"
@@ -1091,18 +1102,22 @@ function PoliciesTab() {
                     setSelectedID(p.id)
                     setEditingRule(null)
                   }}
-                  className={`flex cursor-pointer items-center justify-between gap-2 px-4 py-3 transition ${
-                    isSel ? 'border-l-2 border-primary bg-surface-container' : 'hover:bg-surface-container/60'
+                  className={`flex cursor-pointer items-center justify-between gap-2 border-l-2 px-4 py-3 transition ${
+                    isSel ? 'border-l-primary bg-surface-container' : 'border-l-transparent hover:bg-surface-container/60'
                   }`}
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-semibold text-on-surface">{p.name}</div>
                     <div className="mt-1 flex gap-1.5">
-                      <Badge tone="info">{p.rule_count} rules</Badge>
-                      <Badge tone="neutral">{p.mailbox_count} accounts</Badge>
+                      <Badge tone="info">
+                        {p.rule_count} {p.rule_count === 1 ? 'rule' : 'rules'}
+                      </Badge>
+                      <Badge tone="neutral">
+                        {p.mailbox_count} {p.mailbox_count === 1 ? 'account' : 'accounts'}
+                      </Badge>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1">
                     <Button
                       variant="ghost"
                       size="sm"
@@ -1144,6 +1159,7 @@ function PoliciesTab() {
         className="lg:col-span-8"
         title={activePolicy ? activePolicy.name : 'Policy Rules'}
         subtitle={activePolicy?.description || 'Ordered priority list'}
+        noPadding
         action={
           activePolicy && (
             <>
@@ -1179,16 +1195,18 @@ function PoliciesTab() {
         }
       >
         {err && (
-          <div className="mb-3">
+          <div className="border-b border-outline-variant p-4">
             <AlertBanner tone="danger">{err}</AlertBanner>
           </div>
         )}
         {!activePolicy ? (
-          <EmptyState icon={ShieldAlert} title="Select a policy" description="Choose or create a policy on the left to build ordered mail filter rules." />
+          <div className="p-5">
+            <EmptyState icon={ShieldAlert} title="Select a policy" description="Choose or create a policy on the left to build ordered mail filter rules." />
+          </div>
         ) : (
-          <div className="space-y-4">
+          <div>
             {(activePolicy.mailboxes?.length ?? 0) > 0 && (
-              <div className="rounded border border-outline-variant bg-surface-container px-3 py-2 text-xs text-on-surface-variant">
+              <div className="border-b border-outline-variant bg-surface-container/40 px-4 py-2 text-xs text-on-surface-variant">
                 Used by: <span className="font-mono text-on-surface">{activePolicy.mailboxes?.join(', ')}</span>
               </div>
             )}
@@ -1196,6 +1214,31 @@ function PoliciesTab() {
             <VisualRuleList
               rules={rulesQ.data?.items ?? []}
               disabled={isReadOnly}
+              embedded
+              emptyAction={
+                activePolicy.rule_count > 0 ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setDirection(direction === 'inbound' ? 'outbound' : 'inbound')
+                      setEditingRule(null)
+                    }}
+                  >
+                    View {direction === 'inbound' ? 'Outgoing' : 'Incoming'} Rules →
+                  </Button>
+                ) : !isReadOnly ? (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setEditingRule(null)
+                      setDrawerOpen(true)
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add {direction === 'inbound' ? 'Incoming' : 'Outgoing'} Rule
+                  </Button>
+                ) : undefined
+              }
               onReorder={(ids) => reorderMut.mutate(ids)}
               onToggleActive={(r) => toggleRuleMut.mutate(r)}
               onEdit={(r) => {
@@ -1481,7 +1524,7 @@ function AccountFiltersTab() {
         </span>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
         <div className="space-y-5 lg:col-span-7">
           <Card title="Assigned Policies (Priority Order)" subtitle="Evaluated from top to bottom; use arrows to reorder">
             <div className="space-y-3">
@@ -1527,7 +1570,7 @@ function AccountFiltersTab() {
                     <option value="">Select policy to assign...</option>
                     {unassigned.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} ({p.rule_count} rules)
+                        {p.name} ({p.rule_count} {p.rule_count === 1 ? 'rule' : 'rules'})
                       </option>
                     ))}
                   </select>
@@ -1546,6 +1589,7 @@ function AccountFiltersTab() {
 
           <Card
             title={`Custom Account Rules (${(acctRulesQ.data?.items ?? []).length})`}
+            noPadding
             action={
               <>
                 <div className="inline-flex rounded border border-outline-variant bg-surface-container-lowest p-0.5 text-xs">
@@ -1581,6 +1625,7 @@ function AccountFiltersTab() {
             <VisualRuleList
               rules={acctRulesQ.data?.items ?? []}
               disabled={isReadOnly}
+              embedded
               onReorder={(ids) => reorderAcctMut.mutate(ids)}
               onToggleActive={(r) => toggleAcctRuleMut.mutate(r)}
               onEdit={(r) => {
