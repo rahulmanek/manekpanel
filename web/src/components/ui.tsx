@@ -33,27 +33,97 @@ export function Card({
   )
 }
 
+export function PageTabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: ReadonlyArray<{
+    id: T
+    label: React.ReactNode
+    icon?: React.ReactNode
+    tone?: 'primary' | 'danger'
+  }>
+  value: T
+  onChange: (next: T) => void
+}) {
+  return (
+    <div
+      role="tablist"
+      className="inline-flex flex-wrap items-center gap-0.5 rounded border border-outline-variant bg-surface-container p-0.5 text-xs"
+    >
+      {tabs.map((tab) => {
+        const active = value === tab.id
+        const activeClass =
+          tab.tone === 'danger'
+            ? 'bg-error font-semibold text-on-error'
+            : 'bg-primary font-semibold text-on-primary'
+        return (
+          <button
+            key={tab.id}
+            role="tab"
+            type="button"
+            aria-selected={active}
+            onClick={() => onChange(tab.id)}
+            className={`inline-flex items-center gap-1.5 rounded-sm px-3 py-1 font-medium transition ${
+              active ? activeClass : 'text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            {tab.icon}
+            {tab.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export function SettingsSection({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="grid gap-5 p-5 lg:grid-cols-12">
+      <div className="space-y-1 lg:col-span-4">
+        <h4 className="text-[13px] font-semibold text-on-surface">{title}</h4>
+        <p className="text-xs leading-relaxed text-on-surface-variant">{description}</p>
+      </div>
+      <div className="space-y-4 lg:col-span-8">{children}</div>
+    </div>
+  )
+}
+
 export function PageHeader({
   title,
   subtitle,
   meta,
+  tabs,
   actions,
 }: {
   title: string
   subtitle?: string
   meta?: React.ReactNode
+  tabs?: React.ReactNode
   actions?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-outline-variant pb-4">
-      <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-xl font-semibold tracking-tight text-on-surface">{title}</h1>
-          {meta}
+    <div className="space-y-3 border-b border-outline-variant pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-on-surface">{title}</h1>
+            {meta}
+          </div>
+          {subtitle && <p className="text-xs text-on-surface-variant">{subtitle}</p>}
         </div>
-        {subtitle && <p className="text-xs text-on-surface-variant">{subtitle}</p>}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {tabs && <div className="flex flex-wrap items-center">{tabs}</div>}
     </div>
   )
 }

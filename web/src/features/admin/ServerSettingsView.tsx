@@ -28,7 +28,9 @@ import {
   Input,
   Modal,
   PageHeader,
+  PageTabs,
   Select,
+  SettingsSection,
   SkeletonRows,
 } from '@/components/ui'
 
@@ -526,6 +528,18 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
       <PageHeader
         title="Server Settings"
         subtitle="Core server identity, branding, mail DNS, delivery limits, and updates"
+        tabs={
+          <PageTabs<SettingsTab>
+            value={subTab}
+            onChange={setSubTab}
+            tabs={[
+              { id: 'identity', label: 'General' },
+              { id: 'dns', label: 'Mail Identity & DNS' },
+              { id: 'mta', label: 'Delivery & Limits' },
+              { id: 'retention', label: 'Updates & Retention' },
+            ]}
+          />
+        }
         actions={
           subTab === 'dns' ? (
             <Button
@@ -552,184 +566,147 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
         }
       />
 
-      {/* Clean Underline Tab Bar */}
-      <div className="flex flex-wrap gap-1 border-b border-outline-variant">
-        {(
-          [
-            ['identity', 'General'],
-            ['dns', 'Mail Identity & DNS'],
-            ['mta', 'Delivery & Limits'],
-            ['retention', 'Updates & Retention'],
-          ] as const
-        ).map(([tabID, label]) => (
-          <button
-            key={tabID}
-            type="button"
-            onClick={() => setSubTab(tabID)}
-            className={`-mb-px border-b-2 px-4 py-2 text-xs font-medium transition ${
-              subTab === tabID
-                ? 'border-primary font-semibold text-primary'
-                : 'border-transparent text-on-surface-variant hover:border-outline hover:text-on-surface'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
       {/* TAB 1: GENERAL (Server Basics, URL Path & White-Label Brand) */}
       {subTab === 'identity' && (
-        <div className="max-w-5xl divide-y divide-outline-variant rounded-xl border border-outline-variant bg-surface-container-low">
-          {/* Section 1: Server Hostname, Timezone & SSL */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              saveHostMut.mutate()
-            }}
-            className="grid gap-6 p-6 lg:grid-cols-12"
-          >
-            <div className="space-y-1 lg:col-span-4">
-              <h3 className="text-sm font-semibold text-on-surface">Server Identity &amp; Clock</h3>
-              <p className="text-xs leading-relaxed text-on-surface-variant">
-                Primary FQDN hostname, HTTPS certificate, brand title, and OS timezone used across logs and queues.
-              </p>
-            </div>
-            <div className="space-y-4 lg:col-span-8">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input
-                  label="Primary Hostname (FQDN)"
-                  required
-                  value={panelHostname}
-                  onChange={(e) => setPanelHostname(e.target.value)}
-                  placeholder="post.example.com"
-                  className="font-mono"
-                />
-                <Input
-                  label="Panel & Webmail Brand Name"
-                  required
-                  value={panelBrandName}
-                  onChange={(e) => setPanelBrandName(e.target.value)}
-                  placeholder="ManekPanel"
-                />
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-on-surface-variant">Server Timezone</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const detected = Intl.DateTimeFormat().resolvedOptions().timeZone
-                        if (detected) setServerTimezone(detected)
-                      }}
-                      className="text-[11px] font-medium text-primary hover:underline"
-                    >
-                      Use browser TZ
-                    </button>
-                  </div>
-                  <Select
-                    value={serverTimezone}
-                    onChange={(e) => setServerTimezone(e.target.value)}
-                    className="font-mono"
-                  >
-                    {tzOptions.map((tz) => (
-                      <option key={tz} value={tz}>
-                        {tz}
-                      </option>
-                    ))}
-                  </Select>
-                  <p className="text-[11px] text-on-surface-variant">
-                    Now: {formatPanelDateTime(new Date().toISOString(), serverTimezone)}
-                  </p>
-                </div>
-
-                <Input
-                  label="Default DKIM Selector"
-                  required
-                  value={defaultDKIMSelector}
-                  onChange={(e) => setDefaultDKIMSelector(e.target.value.toLowerCase())}
-                  placeholder="manekpanel"
-                  hint="Inherited by new domains"
-                  className="font-mono"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-on-surface-variant">
-                  <input
-                    type="checkbox"
-                    checked={issueHostnameSSL}
-                    onChange={(e) => setIssueHostnameSSL(e.target.checked)}
-                    className="rounded border-outline-variant bg-surface-container-lowest text-primary"
-                  />
-                  <span>Issue Let&apos;s Encrypt SSL &amp; sync Mail TLS on apply</span>
-                </label>
-                <Button type="submit" size="sm" disabled={saveHostMut.isPending}>
-                  <Globe className="h-3.5 w-3.5" /> {saveHostMut.isPending ? 'Applying...' : 'Save Server Identity'}
-                </Button>
-              </div>
-              {hostErr && <AlertBanner tone="danger">{hostErr}</AlertBanner>}
-              {hostMsg && <AlertBanner tone="success">{hostMsg}</AlertBanner>}
-            </div>
-          </form>
-
-          {/* Section 2: Admin Panel Path */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              savePortalMut.mutate()
-            }}
-            className="grid gap-6 p-6 lg:grid-cols-12"
-          >
-            <div className="space-y-1 lg:col-span-4">
-              <h3 className="text-sm font-semibold text-on-surface">Admin Panel URL</h3>
-              <p className="text-xs leading-relaxed text-on-surface-variant">
-                Serves the admin console at a custom path while root <code className="font-mono">/</code> stays public with Webmail at{' '}
-                <code className="font-mono">{serverSettingsQ.data?.webmail_base_path || '/mail'}/</code>.
-              </p>
-            </div>
-            <div className="space-y-3 lg:col-span-8">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <div className="flex-1">
+        <Card noPadding>
+          <div className="divide-y divide-outline-variant">
+            {/* Section 1: Server Hostname, Timezone & SSL */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                saveHostMut.mutate()
+              }}
+            >
+              <SettingsSection
+                title="Server Identity & Clock"
+                description="Primary FQDN hostname, HTTPS certificate, brand title, and OS timezone used across logs and queues."
+              >
+                <div className="grid gap-4 sm:grid-cols-2">
                   <Input
-                    label="Path Slug"
+                    label="Primary Hostname (FQDN)"
                     required
-                    value={panelBasePath}
-                    onChange={(e) => setPanelBasePath(e.target.value.toLowerCase())}
-                    placeholder="/manekpanel"
-                    hint={`https://${activeHost}${panelBasePath || '/manekpanel'}/`}
+                    value={panelHostname}
+                    onChange={(e) => setPanelHostname(e.target.value)}
+                    placeholder="post.example.com"
+                    className="font-mono"
+                  />
+                  <Input
+                    label="Panel & Webmail Brand Name"
+                    required
+                    value={panelBrandName}
+                    onChange={(e) => setPanelBrandName(e.target.value)}
+                    placeholder="ManekPanel"
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-on-surface-variant">Server Timezone</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const detected = Intl.DateTimeFormat().resolvedOptions().timeZone
+                          if (detected) setServerTimezone(detected)
+                        }}
+                        className="text-[11px] font-medium text-primary hover:underline"
+                      >
+                        Use browser TZ
+                      </button>
+                    </div>
+                    <Select
+                      value={serverTimezone}
+                      onChange={(e) => setServerTimezone(e.target.value)}
+                      className="font-mono"
+                    >
+                      {tzOptions.map((tz) => (
+                        <option key={tz} value={tz}>
+                          {tz}
+                        </option>
+                      ))}
+                    </Select>
+                    <p className="text-[11px] text-on-surface-variant">
+                      Now: {formatPanelDateTime(new Date().toISOString(), serverTimezone)}
+                    </p>
+                  </div>
+
+                  <Input
+                    label="Default DKIM Selector"
+                    required
+                    value={defaultDKIMSelector}
+                    onChange={(e) => setDefaultDKIMSelector(e.target.value.toLowerCase())}
+                    placeholder="manekpanel"
+                    hint="Inherited by new domains"
                     className="font-mono"
                   />
                 </div>
-                <div className="flex shrink-0 items-center gap-2 pb-5">
-                  <a
-                    href="/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-8 items-center gap-1.5 rounded border border-outline-variant bg-surface-container px-2.5 text-xs font-medium text-on-surface hover:border-primary/60 hover:text-primary"
-                  >
-                    Preview / <ArrowUpRight className="h-3.5 w-3.5" />
-                  </a>
-                  <Button type="submit" size="sm" disabled={savePortalMut.isPending}>
-                    <Sliders className="h-3.5 w-3.5" /> {savePortalMut.isPending ? 'Saving...' : 'Save Path'}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-on-surface-variant">
+                    <input
+                      type="checkbox"
+                      checked={issueHostnameSSL}
+                      onChange={(e) => setIssueHostnameSSL(e.target.checked)}
+                      className="rounded border-outline-variant bg-surface-container-lowest text-primary"
+                    />
+                    <span>Issue Let&apos;s Encrypt SSL &amp; sync Mail TLS on apply</span>
+                  </label>
+                  <Button type="submit" size="sm" disabled={saveHostMut.isPending}>
+                    <Globe className="h-3.5 w-3.5" /> {saveHostMut.isPending ? 'Applying...' : 'Save Server Identity'}
                   </Button>
                 </div>
-              </div>
-              {portalErr && <AlertBanner tone="danger">{portalErr}</AlertBanner>}
-              {portalMsg && <AlertBanner tone="success">{portalMsg}</AlertBanner>}
-            </div>
-          </form>
+                {hostErr && <AlertBanner tone="danger">{hostErr}</AlertBanner>}
+                {hostMsg && <AlertBanner tone="success">{hostMsg}</AlertBanner>}
+              </SettingsSection>
+            </form>
 
-          {/* Section 3: White-Label Logos & Favicon */}
-          <div className="grid gap-6 p-6 lg:grid-cols-12">
-            <div className="space-y-1 lg:col-span-4">
-              <h3 className="text-sm font-semibold text-on-surface">Logos &amp; Favicon</h3>
-              <p className="text-xs leading-relaxed text-on-surface-variant">
-                Optional custom SVG marks (&lt; 128 KB) applied to login, sidebar, browser tab, and Webmail.
-              </p>
-            </div>
-            <div className="space-y-3 lg:col-span-8">
+            {/* Section 2: Admin Panel Path */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                savePortalMut.mutate()
+              }}
+            >
+              <SettingsSection
+                title="Admin Panel URL"
+                description={`Serves the admin console at a custom path while / stays public with Webmail at ${serverSettingsQ.data?.webmail_base_path || '/mail'}/.`}
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                  <div className="flex-1">
+                    <Input
+                      label="Path Slug"
+                      required
+                      value={panelBasePath}
+                      onChange={(e) => setPanelBasePath(e.target.value.toLowerCase())}
+                      placeholder="/manekpanel"
+                      hint={`https://${activeHost}${panelBasePath || '/manekpanel'}/`}
+                      className="font-mono"
+                    />
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2 sm:pb-5">
+                    <a
+                      href="/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-8 items-center gap-1.5 rounded border border-outline-variant bg-surface-container px-2.5 text-xs font-medium text-on-surface hover:border-primary/60 hover:text-primary"
+                    >
+                      Preview / <ArrowUpRight className="h-3.5 w-3.5" />
+                    </a>
+                    <Button type="submit" size="sm" disabled={savePortalMut.isPending}>
+                      <Sliders className="h-3.5 w-3.5" /> {savePortalMut.isPending ? 'Saving...' : 'Save Path'}
+                    </Button>
+                  </div>
+                </div>
+                {portalErr && <AlertBanner tone="danger">{portalErr}</AlertBanner>}
+                {portalMsg && <AlertBanner tone="success">{portalMsg}</AlertBanner>}
+              </SettingsSection>
+            </form>
+
+            {/* Section 3: White-Label Logos & Favicon */}
+            <SettingsSection
+              title="Logos & Favicon"
+              description="Optional custom SVG marks (< 128 KB) applied to login, sidebar, browser tab, and Webmail."
+            >
               <div className="grid gap-3 sm:grid-cols-3">
                 {[
                   {
@@ -759,7 +736,7 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
                 ].map((item) => (
                   <div
                     key={item.key}
-                    className="flex flex-col gap-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest p-3"
+                    className="flex flex-col gap-2.5 rounded border border-outline-variant bg-surface-container-lowest p-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-on-surface">
@@ -806,9 +783,9 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
               </div>
               {brandErr && <AlertBanner tone="danger">{brandErr}</AlertBanner>}
               {brandMsg && <AlertBanner tone="success">{brandMsg}</AlertBanner>}
-            </div>
+            </SettingsSection>
           </div>
-        </div>
+        </Card>
       )}
 
       {/* TAB 2: MAIL IDENTITY & DNS (Live DNS Checks, System Senders & Public Records) */}

@@ -32,6 +32,7 @@ import {
   EmptyState,
   Input,
   PageHeader,
+  PageTabs,
   PasswordInput,
   Select,
   SkeletonRows,
@@ -355,6 +356,16 @@ export function RelayProfilesView() {
       <PageHeader
         title="Outbound Relays & Webhooks"
         subtitle="SMTP relay providers and live delivery webhook callbacks"
+        tabs={
+          <PageTabs<RelaySubTab>
+            value={subTab}
+            onChange={setSubTab}
+            tabs={[
+              { id: 'profiles', label: 'Relay Profiles', icon: <Route className="h-3.5 w-3.5" /> },
+              { id: 'webhooks', label: 'Provider Webhooks', icon: <Webhook className="h-3.5 w-3.5" /> },
+            ]}
+          />
+        }
         actions={
           subTab === 'profiles' ? (
             <Button size="sm" onClick={openCreateDrawer}>
@@ -372,32 +383,6 @@ export function RelayProfilesView() {
           )
         }
       />
-
-      {/* Explicit Section Switcher */}
-      <div className="flex flex-wrap gap-2 border-b border-outline-variant pb-3">
-        <button
-          type="button"
-          onClick={() => setSubTab('profiles')}
-          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition ${
-            subTab === 'profiles'
-              ? 'bg-primary text-on-primary'
-              : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
-          }`}
-        >
-          <Route className="h-3.5 w-3.5" /> Relay Profiles
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab('webhooks')}
-          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition ${
-            subTab === 'webhooks'
-              ? 'bg-primary text-on-primary'
-              : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
-          }`}
-        >
-          <Webhook className="h-3.5 w-3.5" /> Provider Webhooks
-        </button>
-      </div>
 
       {/* TAB 1: RELAY PROFILES */}
       {subTab === 'profiles' && (

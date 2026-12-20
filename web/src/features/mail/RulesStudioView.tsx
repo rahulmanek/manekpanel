@@ -36,6 +36,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  PageTabs,
   Select,
   SkeletonRows,
 } from '@/components/ui'
@@ -266,27 +267,15 @@ export function RulesStudioView() {
       <PageHeader
         title="Email Filters & Policies"
         subtitle="Rules run from top to bottom. The first matching stopping rule wins."
-        meta={
-          <div className="inline-flex rounded border border-outline-variant bg-surface-container p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setSubTab('policies')}
-              className={`rounded-sm px-3 py-1 font-medium transition ${
-                subTab === 'policies' ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Policies (Global Templates)
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('accounts')}
-              className={`rounded-sm px-3 py-1 font-medium transition ${
-                subTab === 'accounts' ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Account Filters &amp; Simulator
-            </button>
-          </div>
+        tabs={
+          <PageTabs<SubTab>
+            value={subTab}
+            onChange={setSubTab}
+            tabs={[
+              { id: 'policies', label: 'Policies (Global Templates)' },
+              { id: 'accounts', label: 'Account Filters & Simulator' },
+            ]}
+          />
         }
       />
 

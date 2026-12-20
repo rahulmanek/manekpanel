@@ -35,6 +35,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  PageTabs,
   PasswordInput,
   type QRMatrix,
   Select,
@@ -429,32 +430,21 @@ export function ProfileView({ onNavigate }: { onNavigate: (tab: NavTab) => void 
   const roleTone = p.role === 'owner' ? 'primary' : p.role === 'admin' ? 'info' : 'neutral'
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
+    <div className="space-y-5 p-6">
       <PageHeader
         title="Profile & Security"
         subtitle="Manage your account details, preferences, 2FA security, and active device sessions"
-        meta={
-          <div className="inline-flex flex-wrap rounded border border-outline-variant bg-surface-container p-0.5 text-xs">
-            {(
-              [
-                ['identity', 'Identity & Preferences'],
-                ['security', 'Security & 2FA'],
-                ['sessions', `Sessions (${p.active_sessions_count})`],
-                ['activity', 'Activity & Mail Access'],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setSubTab(id)}
-                className={`rounded-sm px-3 py-1 font-medium transition ${
-                  subTab === id ? 'bg-primary font-semibold text-on-primary' : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+        tabs={
+          <PageTabs<ProfileSubTab>
+            value={subTab}
+            onChange={setSubTab}
+            tabs={[
+              { id: 'identity', label: 'Identity & Preferences' },
+              { id: 'security', label: 'Security & 2FA' },
+              { id: 'sessions', label: `Sessions (${p.active_sessions_count})` },
+              { id: 'activity', label: 'Activity & Mail Access' },
+            ]}
+          />
         }
         actions={
           <Button

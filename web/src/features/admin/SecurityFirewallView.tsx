@@ -14,6 +14,7 @@ import {
   EmptyState,
   Input,
   PageHeader,
+  PageTabs,
   Select,
   SkeletonRows,
 } from '@/components/ui'
@@ -177,36 +178,16 @@ export function SecurityFirewallView() {
       <PageHeader
         title="Firewall & Bans"
         subtitle="Login rate limits, network firewall rules (required server ports stay open automatically), and blocked IPs"
-        meta={
-          <div className="inline-flex rounded border border-outline-variant bg-surface-container p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setSubTab('limits')}
-              className={`rounded-sm px-3 py-1 font-medium transition ${
-                subTab === 'limits' ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Brute-Force &amp; Rate Limits
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('nft')}
-              className={`rounded-sm px-3 py-1 font-medium transition ${
-                subTab === 'nft' ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Firewall Rules ({(fwQ.data?.rules ?? []).length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('f2b')}
-              className={`rounded-sm px-3 py-1 font-medium transition ${
-                subTab === 'f2b' ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Fail2ban Jails ({totalBanned})
-            </button>
-          </div>
+        tabs={
+          <PageTabs<'limits' | 'nft' | 'f2b'>
+            value={subTab}
+            onChange={setSubTab}
+            tabs={[
+              { id: 'limits', label: 'Brute-Force & Rate Limits' },
+              { id: 'nft', label: `Firewall Rules (${(fwQ.data?.rules ?? []).length})` },
+              { id: 'f2b', label: `Fail2ban Jails (${totalBanned})` },
+            ]}
+          />
         }
         actions={
           subTab === 'nft' ? (

@@ -34,6 +34,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  PageTabs,
   PasswordInput,
   Select,
   SkeletonRows,
@@ -337,27 +338,15 @@ export function FileManagerView({
       <PageHeader
         title="Files & SFTP"
         subtitle="Browse website directories, edit code files, manage zip archives, and configure SFTP logins"
-        meta={
-          <div className="inline-flex rounded border border-outline-variant bg-surface-container p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setSubTab('files')}
-              className={`inline-flex items-center gap-1.5 rounded-sm px-3 py-1 font-medium transition ${
-                subTab === 'files' ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              <FolderOpen className="h-3.5 w-3.5" /> File Browser &amp; Code Editor
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('sftp')}
-              className={`inline-flex items-center gap-1.5 rounded-sm px-3 py-1 font-medium transition ${
-                subTab === 'sftp' ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              <KeyRound className="h-3.5 w-3.5" /> SFTP Accounts (Port 2022)
-            </button>
-          </div>
+        tabs={
+          <PageTabs<'files' | 'sftp'>
+            value={subTab}
+            onChange={setSubTab}
+            tabs={[
+              { id: 'files', label: 'File Browser & Code Editor', icon: <FolderOpen className="h-3.5 w-3.5" /> },
+              { id: 'sftp', label: 'SFTP Accounts (Port 2022)', icon: <KeyRound className="h-3.5 w-3.5" /> },
+            ]}
+          />
         }
         actions={
           subTab === 'files' ? (

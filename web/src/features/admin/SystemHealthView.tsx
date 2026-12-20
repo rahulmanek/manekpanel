@@ -16,6 +16,7 @@ import {
   Button,
   Card,
   PageHeader,
+  PageTabs,
   SkeletonRows,
 } from '@/components/ui'
 
@@ -90,27 +91,16 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
       <PageHeader
         title="Server Health & Logs"
         subtitle="Live CPU, memory, and disk telemetry, service controls, logs, audit trail, and background jobs"
-        meta={
-          <div className="inline-flex flex-wrap rounded border border-outline-variant bg-surface-container p-0.5 text-xs">
-            {(
-              [
-                ['services', 'Overview & Services'],
-                ['logs', 'Logs & Audit'],
-                ['jobs', `Background Jobs (${(jobsQ.data?.items ?? []).length})`],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setSubTab(id)}
-                className={`rounded-sm px-3 py-1 font-medium transition ${
-                  subTab === id ? 'bg-primary text-on-primary font-semibold' : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+        tabs={
+          <PageTabs<'services' | 'logs' | 'jobs'>
+            value={subTab}
+            onChange={setSubTab}
+            tabs={[
+              { id: 'services', label: 'Overview & Services' },
+              { id: 'logs', label: 'Logs & Audit' },
+              { id: 'jobs', label: `Background Jobs (${(jobsQ.data?.items ?? []).length})` },
+            ]}
+          />
         }
         actions={
           onNavigate && (

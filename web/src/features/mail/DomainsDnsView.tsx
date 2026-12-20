@@ -30,6 +30,7 @@ import {
   EmptyState,
   Input,
   PageHeader,
+  PageTabs,
   PasswordInput,
   Select,
   SkeletonRows,
@@ -323,31 +324,15 @@ export function DomainsDnsView({
       <PageHeader
         title="Domains Hub"
         subtitle="Manage DNS records, mail routing, mailboxes, website hosting, files, and logs per domain"
-        meta={
-          <div className="inline-flex rounded border border-outline-variant bg-surface-container p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setDomainTab('active')}
-              className={`rounded-sm px-2.5 py-1 font-medium transition ${
-                domainTab === 'active'
-                  ? 'bg-primary text-on-primary font-semibold'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Active ({domains.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setDomainTab('trash')}
-              className={`rounded-sm px-2.5 py-1 font-medium transition ${
-                domainTab === 'trash'
-                  ? 'bg-error text-on-error font-semibold'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Trash ({(trashedQ.data?.items ?? []).length})
-            </button>
-          </div>
+        tabs={
+          <PageTabs<'active' | 'trash'>
+            value={domainTab}
+            onChange={setDomainTab}
+            tabs={[
+              { id: 'active', label: `Active (${domains.length})` },
+              { id: 'trash', label: `Trash (${(trashedQ.data?.items ?? []).length})`, tone: 'danger' },
+            ]}
+          />
         }
         actions={
           <Button
