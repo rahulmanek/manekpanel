@@ -13,6 +13,7 @@ import {
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
 import { pgStr } from '@/lib/pg'
+import { formatPanelDateTime } from '@/lib/time'
 import {
   AlertBanner,
   Badge,
@@ -253,11 +254,13 @@ export function DomainWebsiteTab({
 
 export function DomainActivityTab({
   domain,
+  timeZone = 'UTC',
   onOpenFiles,
   onOpenDatabases,
   onOpenLedger,
 }: {
   domain: DomainDTO
+  timeZone?: string
   onOpenFiles?: (path?: string) => void
   onOpenDatabases?: (domainID?: string) => void
   onOpenLedger?: (query?: string) => void
@@ -352,13 +355,36 @@ export function DomainActivityTab({
         ) : (
           <div className="divide-y divide-outline-variant text-xs">
             {logs.map((entry) => (
-              <div key={entry.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+              <div
+                key={entry.id}
+                onClick={() => onOpenLedger?.(`@${domain.name}`)}
+                role={onOpenLedger ? 'button' : undefined}
+                tabIndex={onOpenLedger ? 0 : undefined}
+                onKeyDown={
+                  onOpenLedger
+                    ? (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          onOpenLedger(`@${domain.name}`)
+                        }
+                      }
+                    : undefined
+                }
+                className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 ${
+                  onOpenLedger ? 'cursor-pointer transition hover:bg-surface-container/40' : ''
+                }`}
+              >
                 <div className="min-w-0">
-                  <div className="truncate font-mono text-on-surface">
-                    {entry.from_addr || '(bounce)'} → {(entry.to_addrs ?? []).join(', ')}
+                  <div className="flex items-center gap-1.5 font-mono text-on-surface">
+                    <span className="shrink-0 rounded bg-surface-container px-1 py-0.5 text-[10px] uppercase text-on-surface-variant">
+                      {entry.direction === 'system' ? 'sys' : entry.direction === 'outbound' ? 'out' : 'in'}
+                    </span>
+                    <span className="truncate">
+                      {entry.from_addr || '(bounce)'} → {(entry.to_addrs ?? []).join(', ')}
+                    </span>
                   </div>
-                  <div className="truncate text-[11px] text-on-surface-variant">
-                    {entry.subject || '(no subject)'} · {new Date(entry.created_at).toLocaleString()}
+                  <div className="mt-0.5 truncate text-[11px] text-on-surface-variant">
+                    {entry.subject || '(no subject)'} · {formatPanelDateTime(entry.created_at, timeZone)}
                   </div>
                 </div>
                 <Badge
