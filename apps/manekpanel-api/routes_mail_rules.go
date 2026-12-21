@@ -321,9 +321,22 @@ func (s *server) registerMailRuleRoutes() {
 		if err != nil {
 			return nil, huma.Error500InternalServerError(err.Error())
 		}
+		ruleCounts := map[uuid.UUID]int{}
+		if rcs, rcErr := s.store.Q.CountRulesByPolicy(ctx); rcErr == nil {
+			for _, rc := range rcs {
+				if p := db.FromPgUUID(rc.PolicyID); p != nil {
+					ruleCounts[*p] = int(rc.RuleCount)
+				}
+			}
+		}
 		items := make([]PolicyDTO, 0, len(rows))
 		for _, r := range rows {
-			items = append(items, PolicyDTO{ID: r.ID.String(), Name: r.Name, Description: r.Description})
+			items = append(items, PolicyDTO{
+				ID:          r.ID.String(),
+				Name:        r.Name,
+				Description: r.Description,
+				RuleCount:   ruleCounts[r.ID],
+			})
 		}
 		return &struct {
 			Body struct {

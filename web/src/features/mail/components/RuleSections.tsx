@@ -140,8 +140,6 @@ export function VisualRuleList({
   disabled = false,
   reordering = false,
   emptyLabel,
-  emptyAddLabel,
-  onEmptyAdd,
 }: {
   rules: RuleDTO[]
   onReorder: (ids: string[]) => void
@@ -152,8 +150,6 @@ export function VisualRuleList({
   disabled?: boolean
   reordering?: boolean
   emptyLabel: string
-  emptyAddLabel?: string
-  onEmptyAdd?: () => void
 }) {
   const move = (idx: number, delta: -1 | 1) => {
     if (reordering) return
@@ -166,17 +162,8 @@ export function VisualRuleList({
 
   if (rules.length === 0) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-on-surface-variant">
-        <span>{emptyLabel}</span>
-        {onEmptyAdd && emptyAddLabel && !disabled && (
-          <button
-            type="button"
-            onClick={onEmptyAdd}
-            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-          >
-            <Plus className="h-3 w-3" /> {emptyAddLabel}
-          </button>
-        )}
+      <div className="px-4 py-2.5 text-xs text-on-surface-variant">
+        {emptyLabel}
       </div>
     )
   }
@@ -302,7 +289,6 @@ export function DualDirectionRuleSections({
     hint: string
     items: RuleDTO[]
     emptyLabel: string
-    addLabel: string
   }> = [
     {
       dir: 'inbound',
@@ -310,7 +296,6 @@ export function DualDirectionRuleSections({
       hint: 'Mail arriving before inbox delivery',
       items: inbound,
       emptyLabel: 'No incoming rules yet — mail continues to the next step',
-      addLabel: 'Add Incoming Rule',
     },
     {
       dir: 'outbound',
@@ -318,7 +303,6 @@ export function DualDirectionRuleSections({
       hint: 'Mail sent before external relay or MX delivery',
       items: outbound,
       emptyLabel: 'No outgoing rules yet — mail continues to the next step',
-      addLabel: 'Add Outgoing Rule',
     },
   ]
 
@@ -347,8 +331,6 @@ export function DualDirectionRuleSections({
             disabled={disabled}
             reordering={reordering}
             emptyLabel={sec.emptyLabel}
-            emptyAddLabel={sec.addLabel}
-            onEmptyAdd={() => onAdd(sec.dir)}
             onReorder={onReorder}
             onToggleActive={onToggleActive}
             onDuplicate={onDuplicate}
@@ -363,6 +345,7 @@ export function DualDirectionRuleSections({
 
 export function ExpandablePolicyRulesRow({
   policy,
+  ruleCountOverride,
   index,
   disabled,
   canMoveUp,
@@ -373,6 +356,7 @@ export function ExpandablePolicyRulesRow({
   onOpenPolicy,
 }: {
   policy: PolicyDTO
+  ruleCountOverride?: number
   index: number
   disabled: boolean
   canMoveUp: boolean
@@ -396,6 +380,9 @@ export function ExpandablePolicyRulesRow({
   })
 
   const previewRules = rulesQ.data?.items ?? []
+  const displayRuleCount = rulesQ.data
+    ? previewRules.length
+    : policy.rule_count || ruleCountOverride || 0
 
   return (
     <div>
@@ -413,7 +400,7 @@ export function ExpandablePolicyRulesRow({
           <span className="font-mono text-xs font-semibold text-primary">#{index + 1}</span>
           <span className="truncate text-xs font-semibold text-on-surface">{policy.name}</span>
           <Badge tone="info">
-            {policy.rule_count} {policy.rule_count === 1 ? 'rule' : 'rules'}
+            {displayRuleCount} {displayRuleCount === 1 ? 'rule' : 'rules'}
           </Badge>
         </button>
 
@@ -440,33 +427,30 @@ export function ExpandablePolicyRulesRow({
           ) : previewRules.length === 0 ? (
             <p className="text-[11px] text-on-surface-variant">No rules inside this policy yet.</p>
           ) : (
-            <div className="space-y-1.5">
+            <div className="divide-y divide-outline-variant/50 rounded border border-outline-variant/60 bg-surface-container-lowest">
               {previewRules.map((pr) => {
                 const act = pr.actions?.[0]
                 const detail = formatActionDetail(act)
                 return (
-                  <div
-                    key={pr.id}
-                    className={`flex flex-wrap items-center justify-between gap-2 text-[11px] ${!pr.is_active ? 'opacity-55' : ''}`}
-                  >
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span className="rounded bg-surface-container-high px-1.5 py-0.5 font-mono text-[10px] uppercase text-on-surface-variant">
-                        {pr.direction === 'outbound' ? 'out' : 'in'}
+                  <div key={pr.id} className={`px-3 py-2 text-[11px] ${!pr.is_active ? 'opacity-55' : ''}`}>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded bg-surface-container-high px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-on-surface-variant">
+                        {pr.direction === 'outbound' ? 'OUT' : 'IN'}
                       </span>
-                      <span className="font-medium text-on-surface">{pr.name}</span>
-                      {!pr.is_active && <Badge tone="neutral">Paused</Badge>}
-                      <span className="truncate font-mono text-on-surface-variant">{formatRuleConditionsRaw(pr)}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-on-surface">{pr.name}</span>
                       <Badge tone={actionTone(act?.type)}>{actionLabel(act?.type)}</Badge>
                       {detail && <span className="font-mono text-on-surface">{detail}</span>}
+                      {!pr.is_active && <Badge tone="neutral">Paused</Badge>}
                     </div>
+                    <p className="mt-1 break-words pl-7 font-mono text-[11px] text-on-surface-variant [overflow-wrap:anywhere]">
+                      {formatRuleConditionsRaw(pr)}
+                    </p>
                   </div>
                 )
               })}
             </div>
           )}
-          <div className="mt-2 border-t border-outline-variant/50 pt-1.5 text-right">
+          <div className="mt-2 text-right">
             <button type="button" onClick={onOpenPolicy} className="text-[11px] font-medium text-primary hover:underline">
               Edit {policy.name} in Policies →
             </button>

@@ -1561,6 +1561,7 @@ function AccountFiltersTab({
                     <ExpandablePolicyRulesRow
                       key={p.id}
                       policy={p}
+                      ruleCountOverride={allPolicies.find((ap) => ap.id === p.id)?.rule_count}
                       index={idx}
                       disabled={isReadOnly}
                       canMoveUp={idx > 0}
@@ -1590,7 +1591,7 @@ function AccountFiltersTab({
                     <Button
                       type="button"
                       size="sm"
-                      variant="secondary"
+                      variant={attachPolicyID ? 'primary' : 'secondary'}
                       disabled={!attachPolicyID || setPoliciesMut.isPending}
                       onClick={() => setPoliciesMut.mutate([...attached.map((p) => p.id), attachPolicyID])}
                     >
