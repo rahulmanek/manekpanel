@@ -123,7 +123,7 @@ export function formatActionDetail(act?: components['schemas']['Action']): strin
 export function formatRuleConditionsRaw(r: RuleDTO): string {
   return (r.conditions ?? [])
     .map((c) => {
-      if (c.field === 'all_messages') return 'all_messages *'
+      if (c.field === 'all_messages') return 'All Messages'
       const val = c.field === 'size_bytes' ? `${Math.round(Number(c.value) / 1024)} KB` : c.value
       return `${c.field}${c.header_name ? `(${c.header_name})` : ''} ${c.operator} "${val}"`
     })
@@ -432,6 +432,9 @@ export function ExpandablePolicyRulesRow({
 
       {expanded && (
         <div className="border-t border-outline-variant/60 bg-surface-container/40 px-4 py-2.5">
+          {policy.description && (
+            <p className="mb-2 text-[11px] text-on-surface-variant">{policy.description}</p>
+          )}
           {rulesQ.isLoading ? (
             <p className="text-[11px] text-on-surface-variant">Loading policy rules...</p>
           ) : previewRules.length === 0 ? (
@@ -442,12 +445,16 @@ export function ExpandablePolicyRulesRow({
                 const act = pr.actions?.[0]
                 const detail = formatActionDetail(act)
                 return (
-                  <div key={pr.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div
+                    key={pr.id}
+                    className={`flex flex-wrap items-center justify-between gap-2 text-[11px] ${!pr.is_active ? 'opacity-55' : ''}`}
+                  >
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <span className="rounded bg-surface-container-high px-1.5 py-0.5 font-mono text-[10px] uppercase text-on-surface-variant">
                         {pr.direction === 'outbound' ? 'out' : 'in'}
                       </span>
                       <span className="font-medium text-on-surface">{pr.name}</span>
+                      {!pr.is_active && <Badge tone="neutral">Paused</Badge>}
                       <span className="truncate font-mono text-on-surface-variant">{formatRuleConditionsRaw(pr)}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
