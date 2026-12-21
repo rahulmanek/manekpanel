@@ -1016,15 +1016,17 @@ func (e *Engine) syncOneMailboxWithHooks(ctx context.Context, sftpCli *sftp.Clie
 	}
 
 	var (
-		syncedCount  int32
-		skippedCount int32
-		failedCount  int32
-		lastMsgErr   string
-		batchFolders []string
-		batchKeys    []string
-		batchHashes  []string
-		lastProgress = time.Now()
-		lastLiveTick = time.Now()
+		syncedCount    int32
+		skippedCount   int32
+		failedCount    int32
+		totalReadDur   time.Duration
+		totalAppendDur time.Duration
+		lastMsgErr     string
+		batchFolders   []string
+		batchKeys      []string
+		batchHashes    []string
+		lastProgress   = time.Now()
+		lastLiveTick   = time.Now()
 	)
 	flushBatch := func() {
 		if len(batchKeys) == 0 {
@@ -1077,6 +1079,7 @@ func (e *Engine) syncOneMailboxWithHooks(ctx context.Context, sftpCli *sftp.Clie
 				continue
 			}
 			sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+			var prefetchJobs, largeJobs []maildirReadJob
 			for _, fe := range entries {
 				if fe.IsDir() || ctx.Err() != nil {
 					continue
@@ -1097,46 +1100,58 @@ func (e *Engine) syncOneMailboxWithHooks(ctx context.Context, sftpCli *sftp.Clie
 					}
 					continue
 				}
+				job := maildirReadJob{
+					name:     fe.Name(),
+					baseKey:  baseKey,
+					flags:    flags,
+					fullFile: JoinClean(subPath, fe.Name()),
+					modTime:  fe.ModTime(),
+					dedupKey: dedupKey,
+				}
+				if fe.Size() > maildirLargeFileBytes {
+					largeJobs = append(largeJobs, job)
+				} else {
+					prefetchJobs = append(prefetchJobs, job)
+				}
+			}
 
-				fullFile := JoinClean(subPath, fe.Name())
-				normBytes, msgID, hdrDate, err := readAndPrepareMessage(sftpCli, fullFile)
-				if err != nil {
+			handlePrefetched := func(res prefetchedMaildirMsg) {
+				if ctx.Err() != nil {
+					return
+				}
+				if res.err != nil {
 					failedCount++
 					folderCur++
-					lastMsgErr = fmt.Sprintf("%s: %v", fe.Name(), err)
-					continue
+					lastMsgErr = fmt.Sprintf("%s: %v", res.job.name, res.err)
+					return
 				}
-				internalDate := hdrDate
-				if internalDate.IsZero() {
-					internalDate = fe.ModTime()
-				}
-				if internalDate.IsZero() {
-					internalDate = time.Now()
-				}
+				totalReadDur += res.readDur
 
+				appendStart := time.Now()
 				var appendErr error
 				for attempt := 0; attempt < 3; attempt++ {
-					appendErr = appendIMAPMessage(imapCli, targetFolder, flags, internalDate, normBytes)
+					appendErr = appendIMAPMessage(imapCli, targetFolder, res.job.flags, res.internalDate, res.normBytes)
 					if appendErr == nil {
 						break
 					}
 					time.Sleep(time.Duration(attempt+1) * 300 * time.Millisecond)
 				}
+				totalAppendDur += time.Since(appendStart)
 				if appendErr != nil {
 					failedCount++
 					folderCur++
-					lastMsgErr = fmt.Sprintf("%s -> %s: %v", fe.Name(), targetFolder, appendErr)
-					continue
+					lastMsgErr = fmt.Sprintf("%s -> %s: %v", res.job.name, targetFolder, appendErr)
+					return
 				}
 
-				syncedSet[dedupKey] = true
+				syncedSet[res.job.dedupKey] = true
 				syncedCount++
 				folderNew++
 				folderCur++
-				bytesDone += int64(len(normBytes))
-				sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(msgID))))
+				bytesDone += int64(len(res.normBytes))
+				sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(res.msgID))))
 				batchFolders = append(batchFolders, f.MaildirRel)
-				batchKeys = append(batchKeys, baseKey)
+				batchKeys = append(batchKeys, res.job.baseKey)
 				batchHashes = append(batchHashes, hex.EncodeToString(sum[:16]))
 
 				if len(batchKeys) >= 50 {
@@ -1158,6 +1173,28 @@ func (e *Engine) syncOneMailboxWithHooks(ctx context.Context, sftpCli *sftp.Clie
 						FailedMsgCount:  failedCount,
 					})
 				}
+			}
+
+			readMsg := func(j maildirReadJob) ([]byte, string, time.Time, error) {
+				return readAndPrepareMessage(sftpCli, j.fullFile)
+			}
+
+			if len(prefetchJobs) > 0 && ctx.Err() == nil {
+				resCh, stop := streamPrefetchedMessages(ctx, prefetchJobs, maildirPrefetchWorkers, readMsg)
+				for res := range resCh {
+					handlePrefetched(res)
+					if ctx.Err() != nil {
+						break
+					}
+				}
+				stop()
+			}
+
+			for _, j := range largeJobs {
+				if ctx.Err() != nil {
+					break
+				}
+				handlePrefetched(fetchOneMaildirJob(j, readMsg))
 			}
 		}
 		if folderNew > 0 || (f.MsgCount > 0 && folderSkip > 0) {
@@ -1256,7 +1293,13 @@ func (e *Engine) syncOneMailboxWithHooks(ctx context.Context, sftpCli *sftp.Clie
 		}
 	}
 	if finalMbStatus == "completed" {
-		e.Telemetry.AddEvent(runID, "ok", "parity", fmt.Sprintf("Completed %s — %s", mb.Email, finalMbStep))
+		timingNote := ""
+		if syncedCount > 0 {
+			avgReadMs := (totalReadDur / time.Duration(syncedCount)).Milliseconds()
+			avgAppendMs := (totalAppendDur / time.Duration(syncedCount)).Milliseconds()
+			timingNote = fmt.Sprintf(" (avg fetch %dms, save %dms)", avgReadMs, avgAppendMs)
+		}
+		e.Telemetry.AddEvent(runID, "ok", "parity", fmt.Sprintf("Completed %s — %s%s", mb.Email, finalMbStep, timingNote))
 	} else {
 		e.Telemetry.AddEvent(runID, "error", "parity", fmt.Sprintf("Failed %s — %s", mb.Email, finalMbStep))
 	}
@@ -1389,6 +1432,112 @@ func resolveStalwartTargetFolder(f MaildirFolder, targetByRole map[string]string
 		}
 	}
 	return f.IMAPName
+}
+
+const (
+	maildirPrefetchWorkers = 6
+	maildirLargeFileBytes  = 4 * 1024 * 1024
+)
+
+type maildirReadJob struct {
+	name     string
+	baseKey  string
+	flags    []imap.Flag
+	fullFile string
+	modTime  time.Time
+	dedupKey string
+}
+
+type prefetchedMaildirMsg struct {
+	job          maildirReadJob
+	normBytes    []byte
+	msgID        string
+	internalDate time.Time
+	readDur      time.Duration
+	err          error
+}
+
+func fetchOneMaildirJob(j maildirReadJob, readFn func(maildirReadJob) ([]byte, string, time.Time, error)) prefetchedMaildirMsg {
+	start := time.Now()
+	normBytes, msgID, hdrDate, err := readFn(j)
+	readDur := time.Since(start)
+	if err != nil {
+		return prefetchedMaildirMsg{job: j, readDur: readDur, err: err}
+	}
+	internalDate := hdrDate
+	if internalDate.IsZero() {
+		internalDate = j.modTime
+	}
+	if internalDate.IsZero() {
+		internalDate = time.Now()
+	}
+	return prefetchedMaildirMsg{
+		job:          j,
+		normBytes:    normBytes,
+		msgID:        msgID,
+		internalDate: internalDate,
+		readDur:      readDur,
+	}
+}
+
+func streamPrefetchedMessages(
+	ctx context.Context,
+	jobs []maildirReadJob,
+	workers int,
+	readFn func(maildirReadJob) ([]byte, string, time.Time, error),
+) (<-chan prefetchedMaildirMsg, func()) {
+	if workers < 1 {
+		workers = 1
+	}
+	if len(jobs) < workers {
+		workers = len(jobs)
+	}
+	pCtx, cancel := context.WithCancel(ctx)
+	jobCh := make(chan maildirReadJob)
+	resCh := make(chan prefetchedMaildirMsg)
+	closedCh := make(chan struct{})
+
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobCh {
+				if pCtx.Err() != nil {
+					return
+				}
+				res := fetchOneMaildirJob(j, readFn)
+				select {
+				case resCh <- res:
+				case <-pCtx.Done():
+					return
+				}
+			}
+		}()
+	}
+
+	go func() {
+		defer close(jobCh)
+		for _, j := range jobs {
+			select {
+			case jobCh <- j:
+			case <-pCtx.Done():
+				return
+			}
+		}
+	}()
+
+	go func() {
+		wg.Wait()
+		close(resCh)
+		close(closedCh)
+	}()
+
+	stop := func() {
+		cancel()
+		<-closedCh
+	}
+	return resCh, stop
 }
 
 func readAndPrepareMessage(sftpCli *sftp.Client, remoteFile string) ([]byte, string, time.Time, error) {

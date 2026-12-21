@@ -5,8 +5,11 @@ import (
 	"compress/gzip"
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -313,4 +316,94 @@ func TestRefreshFolderParityFlagsNewSourceMail(t *testing.T) {
 	if got[1].TargetFolder != "Sent Items" || !got[1].Matched {
 		t.Fatalf("expected Sent Items parity to remain matched, got %+v", got[1])
 	}
+}
+
+func TestStreamPrefetchedMessages(t *testing.T) {
+	t.Run("preserves every message, error, fallback date, and overlaps reads", func(t *testing.T) {
+		const total = 18
+		jobs := make([]maildirReadJob, total)
+		fallback := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
+		for i := 0; i < total; i++ {
+			jobs[i] = maildirReadJob{
+				name:     fmt.Sprintf("msg-%d", i),
+				baseKey:  fmt.Sprintf("base-%d", i),
+				fullFile: fmt.Sprintf("/mail/%d", i),
+				modTime:  fallback,
+				dedupKey: fmt.Sprintf("|base-%d", i),
+			}
+		}
+
+		var inFlight atomic.Int32
+		var maxInFlight atomic.Int32
+		hdrTime := time.Date(2024, 6, 7, 8, 9, 10, 0, time.UTC)
+
+		resCh, stop := streamPrefetchedMessages(context.Background(), jobs, 6, func(j maildirReadJob) ([]byte, string, time.Time, error) {
+			cur := inFlight.Add(1)
+			for {
+				prev := maxInFlight.Load()
+				if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			defer inFlight.Add(-1)
+			time.Sleep(12 * time.Millisecond)
+
+			if j.baseKey == "base-5" {
+				return nil, "", time.Time{}, errors.New("read failed")
+			}
+			if j.baseKey == "base-7" {
+				return []byte("body-7"), "<id-7@test>", time.Time{}, nil
+			}
+			return []byte("body-" + j.baseKey), "<" + j.baseKey + "@test>", hdrTime, nil
+		})
+		defer stop()
+
+		seen := make(map[string]prefetchedMaildirMsg, total)
+		for res := range resCh {
+			if _, dup := seen[res.job.baseKey]; dup {
+				t.Fatalf("duplicate message result for %s", res.job.baseKey)
+			}
+			seen[res.job.baseKey] = res
+		}
+		if len(seen) != total {
+			t.Fatalf("expected %d results, got %d", total, len(seen))
+		}
+		if maxInFlight.Load() < 2 {
+			t.Fatalf("expected concurrent prefetching (maxInFlight >= 2), got %d", maxInFlight.Load())
+		}
+		if seen["base-5"].err == nil {
+			t.Fatalf("expected read error for base-5")
+		}
+		if !seen["base-7"].internalDate.Equal(fallback) {
+			t.Fatalf("expected fallback modTime %v for base-7, got %v", fallback, seen["base-7"].internalDate)
+		}
+		if !seen["base-0"].internalDate.Equal(hdrTime) {
+			t.Fatalf("expected header date %v for base-0, got %v", hdrTime, seen["base-0"].internalDate)
+		}
+	})
+
+	t.Run("stops cleanly on cancellation without hanging", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		jobs := make([]maildirReadJob, 50)
+		for i := range jobs {
+			jobs[i] = maildirReadJob{name: fmt.Sprintf("m-%d", i), baseKey: fmt.Sprintf("k-%d", i)}
+		}
+		resCh, stop := streamPrefetchedMessages(ctx, jobs, 6, func(j maildirReadJob) ([]byte, string, time.Time, error) {
+			time.Sleep(15 * time.Millisecond)
+			return []byte("x"), "", time.Now(), nil
+		})
+		// Read one item then cancel immediately without draining the rest.
+		<-resCh
+		cancel()
+		done := make(chan struct{})
+		go func() {
+			stop()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("streamPrefetchedMessages stop() blocked after cancel")
+		}
+	})
 }
