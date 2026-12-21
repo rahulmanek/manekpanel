@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Copy,
   FlaskConical,
+  Globe,
   Mail,
   Pencil,
   Plus,
@@ -1272,6 +1273,7 @@ function AccountFiltersTab({
   const isReadOnly = role === 'readonly'
 
   const [mailboxSearch, setMailboxSearch] = useState('')
+  const [domainFilter, setDomainFilter] = useState<string>('all')
   const [attachPolicyID, setAttachPolicyID] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [customDir, setCustomDir] = useState<Direction>('inbound')
@@ -1295,11 +1297,42 @@ function AccountFiltersTab({
   })
   const allMbs = mbsQ.data?.items ?? []
 
+  const domainOptions = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const m of allMbs) {
+      const dom = m.email.includes('@') ? m.email.split('@')[1].toLowerCase() : 'other'
+      counts.set(dom, (counts.get(dom) ?? 0) + 1)
+    }
+    return Array.from(counts.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([domain, count]) => ({ domain, count }))
+  }, [allMbs])
+
   const filteredMbs = useMemo(() => {
     const q = mailboxSearch.trim().toLowerCase()
-    if (!q) return allMbs
-    return allMbs.filter((m) => m.email.toLowerCase().includes(q))
-  }, [allMbs, mailboxSearch])
+    return allMbs.filter((m) => {
+      const dom = m.email.includes('@') ? m.email.split('@')[1].toLowerCase() : 'other'
+      if (domainFilter !== 'all' && dom !== domainFilter) return false
+      if (q && !m.email.toLowerCase().includes(q)) return false
+      return true
+    })
+  }, [allMbs, domainFilter, mailboxSearch])
+
+  const groupedMbs = useMemo(() => {
+    const groups = new Map<string, MailboxDTO[]>()
+    for (const m of filteredMbs) {
+      const dom = m.email.includes('@') ? m.email.split('@')[1].toLowerCase() : 'other'
+      const list = groups.get(dom)
+      if (list) list.push(m)
+      else groups.set(dom, [m])
+    }
+    return Array.from(groups.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([domain, items]) => ({
+        domain,
+        items: [...items].sort((a, b) => a.email.localeCompare(b.email)),
+      }))
+  }, [filteredMbs])
 
   const spamQ = useQuery({
     queryKey: ['admin-spam'],
@@ -1309,7 +1342,11 @@ function AccountFiltersTab({
   const spamEnabled = Boolean(spamQ.data?.enabled)
 
   const activeMB =
-    allMbs.find((m) => m.id === selectedMailboxID) ?? filteredMbs[0] ?? allMbs[0] ?? null
+    filteredMbs.find((m) => m.id === selectedMailboxID) ??
+    allMbs.find((m) => m.id === selectedMailboxID) ??
+    filteredMbs[0] ??
+    allMbs[0] ??
+    null
 
   const policiesQ = useQuery({
     queryKey: ['mail-policies'],
@@ -1475,13 +1512,38 @@ function AccountFiltersTab({
 
   return (
     <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-      {/* Left Rail — Mailboxes */}
+      {/* Left Rail — Domain Filter + Grouped Mailboxes */}
       <Card
-        title={`Mailboxes (${allMbs.length})`}
+        title={`Mailboxes (${filteredMbs.length}${domainFilter !== 'all' ? ` · ${domainFilter}` : ''})`}
         className="lg:col-span-4 lg:sticky lg:top-6"
         noPadding
       >
-        <div className="border-b border-outline-variant bg-surface-container px-3 py-2">
+        <div className="space-y-2 border-b border-outline-variant bg-surface-container px-3 py-2.5">
+          {domainOptions.length > 1 && (
+            <select
+              value={domainFilter}
+              onChange={(e) => {
+                const nextDom = e.target.value
+                setDomainFilter(nextDom)
+                setEditingRule(null)
+                if (nextDom !== 'all') {
+                  const firstInDom = allMbs
+                    .filter((m) => (m.email.split('@')[1] ?? '').toLowerCase() === nextDom)
+                    .sort((a, b) => a.email.localeCompare(b.email))[0]
+                  if (firstInDom) onSelectMailboxID(firstInDom.id)
+                }
+              }}
+              aria-label="Filter mailboxes by domain"
+              className="w-full rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 font-mono text-xs text-on-surface focus:border-primary focus:outline-none"
+            >
+              <option value="all">All Domains ({allMbs.length})</option>
+              {domainOptions.map((d) => (
+                <option key={d.domain} value={d.domain}>
+                  {d.domain} ({d.count})
+                </option>
+              ))}
+            </select>
+          )}
           <div className="relative">
             <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
             <input
@@ -1496,37 +1558,61 @@ function AccountFiltersTab({
 
         {mbsQ.isLoading ? (
           <div className="p-4 text-xs text-on-surface-variant">Loading mailboxes...</div>
-        ) : filteredMbs.length === 0 ? (
+        ) : groupedMbs.length === 0 ? (
           <div className="p-6 text-center text-xs text-on-surface-variant">No matching mailboxes</div>
         ) : (
-          <div className="max-h-[calc(100vh-16rem)] divide-y divide-outline-variant overflow-y-auto">
-            {filteredMbs.map((m) => {
-              const isSel = activeMB?.id === m.id
-              const pCount = policyCountByEmail.get(m.email.toLowerCase()) ?? 0
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => {
-                    onSelectMailboxID(m.id)
-                    setEditingRule(null)
-                  }}
-                  className={`flex w-full items-center justify-between gap-2 border-l-2 px-4 py-2.5 text-left transition ${
-                    isSel ? 'border-l-primary bg-surface-container' : 'border-l-transparent hover:bg-surface-container/60'
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Mail className={`h-3.5 w-3.5 shrink-0 ${isSel ? 'text-primary' : 'text-on-surface-variant'}`} />
-                    <span className="truncate font-mono text-xs font-medium text-on-surface">{m.email}</span>
-                  </span>
-                  {pCount > 0 && (
-                    <span className="shrink-0 rounded bg-surface-container-high px-1.5 py-0.5 font-mono text-[10px] text-on-surface-variant">
-                      {pCount} {pCount === 1 ? 'policy' : 'policies'}
+          <div className="max-h-[calc(100vh-18rem)] divide-y divide-outline-variant overflow-y-auto">
+            {groupedMbs.map((grp) => (
+              <div key={grp.domain}>
+                {domainFilter === 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDomainFilter(grp.domain)
+                      if (grp.items[0]) onSelectMailboxID(grp.items[0].id)
+                    }}
+                    className="flex w-full items-center justify-between bg-surface-container/60 px-3.5 py-1.5 text-left transition hover:bg-surface-container"
+                    title={`Show only ${grp.domain}`}
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] font-semibold text-on-surface-variant">
+                      <Globe className="h-3 w-3 shrink-0 text-primary/80" />
+                      <span className="truncate">{grp.domain}</span>
                     </span>
-                  )}
-                </button>
-              )
-            })}
+                    <span className="font-mono text-[10px] text-outline">{grp.items.length}</span>
+                  </button>
+                )}
+                <div className="divide-y divide-outline-variant/50">
+                  {grp.items.map((m) => {
+                    const isSel = activeMB?.id === m.id
+                    const pCount = policyCountByEmail.get(m.email.toLowerCase()) ?? 0
+                    const localPart = m.email.includes('@') ? m.email.split('@')[0] : m.email
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          onSelectMailboxID(m.id)
+                          setEditingRule(null)
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 border-l-2 py-2 pr-3.5 pl-4 text-left transition ${
+                          isSel ? 'border-l-primary bg-surface-container' : 'border-l-transparent hover:bg-surface-container/50'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <Mail className={`h-3.5 w-3.5 shrink-0 ${isSel ? 'text-primary' : 'text-on-surface-variant'}`} />
+                          <span className="truncate font-mono text-xs font-medium text-on-surface">{localPart}</span>
+                        </span>
+                        {pCount > 0 && (
+                          <span className="shrink-0 rounded bg-surface-container-high px-1.5 py-0.5 font-mono text-[10px] text-on-surface-variant">
+                            {pCount} {pCount === 1 ? 'policy' : 'policies'}
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </Card>
