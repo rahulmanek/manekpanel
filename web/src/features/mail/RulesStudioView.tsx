@@ -567,7 +567,7 @@ function RuleBuilderDrawer({
 
                   <div className="rounded-lg border border-outline-variant bg-surface-container-low p-3">
                     <div className="grid gap-2.5 sm:grid-cols-12 sm:items-start">
-                      <div className={isCatchAll ? 'sm:col-span-11' : 'sm:col-span-4'}>
+                      <div className={isCatchAll ? (conditions.length > 1 ? 'sm:col-span-11' : 'sm:col-span-12') : 'sm:col-span-4'}>
                         <Select label="Field" value={c.field} onChange={(e) => updateCond(idx, { field: e.target.value })}>
                           {FIELD_OPTIONS.filter((f) => f.value !== 'spam_score' || spamEnabled || c.field === 'spam_score').map(
                             (f) => (
@@ -1579,12 +1579,16 @@ function AccountFiltersTab({
                 {domainFilter === 'all' && (
                   <button
                     type="button"
+                    disabled={domainOptions.length <= 1}
                     onClick={() => {
+                      if (domainOptions.length <= 1) return
                       setDomainFilter(grp.domain)
                       if (grp.items[0]) onSelectMailboxID(grp.items[0].id)
                     }}
-                    className="flex w-full items-center justify-between bg-surface-container/60 px-3.5 py-1.5 text-left transition hover:bg-surface-container"
-                    title={`Show only ${grp.domain}`}
+                    className={`flex w-full items-center justify-between bg-surface-container/60 px-3.5 py-1.5 text-left transition ${
+                      domainOptions.length > 1 ? 'hover:bg-surface-container' : 'cursor-default'
+                    }`}
+                    title={domainOptions.length > 1 ? `Show only ${grp.domain}` : grp.domain}
                   >
                     <span className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] font-semibold text-on-surface-variant">
                       <Globe className="h-3 w-3 shrink-0 text-primary/80" />
