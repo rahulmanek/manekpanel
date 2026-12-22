@@ -208,8 +208,18 @@ SELECT q.id, q.ledger_id, l.mailbox_id, l.domain_id, l.domain_name, l.direction,
 FROM quarantine_items q
 JOIN mail_ledger l ON l.id = q.ledger_id
 WHERE ($1::text = '' OR q.status = $1)
+  AND (sqlc.arg('direction')::text = '' OR l.direction = sqlc.arg('direction'))
+  AND (sqlc.arg('q')::text = '' OR l.search_text ILIKE '%' || lower(sqlc.arg('q')) || '%' ESCAPE '\')
 ORDER BY q.created_at DESC
 LIMIT $2 OFFSET $3;
+
+-- name: CountQuarantineItems :one
+SELECT COUNT(*)::bigint
+FROM quarantine_items q
+JOIN mail_ledger l ON l.id = q.ledger_id
+WHERE ($1::text = '' OR q.status = $1)
+  AND (sqlc.arg('direction')::text = '' OR l.direction = sqlc.arg('direction'))
+  AND (sqlc.arg('q')::text = '' OR l.search_text ILIKE '%' || lower(sqlc.arg('q')) || '%' ESCAPE '\');
 
 -- name: ListQuarantineItemsByTenant :many
 SELECT q.id, q.ledger_id, l.mailbox_id, l.domain_id, l.domain_name, l.direction, l.rule_id,
@@ -218,9 +228,22 @@ SELECT q.id, q.ledger_id, l.mailbox_id, l.domain_id, l.domain_name, l.direction,
 FROM quarantine_items q
 JOIN mail_ledger l ON l.id = q.ledger_id
 JOIN domains d ON d.id = l.domain_id
-WHERE d.tenant_id = $1 AND ($2::text = '' OR q.status = $2)
+WHERE d.tenant_id = $1
+  AND ($2::text = '' OR q.status = $2)
+  AND (sqlc.arg('direction')::text = '' OR l.direction = sqlc.arg('direction'))
+  AND (sqlc.arg('q')::text = '' OR l.search_text ILIKE '%' || lower(sqlc.arg('q')) || '%' ESCAPE '\')
 ORDER BY q.created_at DESC
 LIMIT $3 OFFSET $4;
+
+-- name: CountQuarantineItemsByTenant :one
+SELECT COUNT(*)::bigint
+FROM quarantine_items q
+JOIN mail_ledger l ON l.id = q.ledger_id
+JOIN domains d ON d.id = l.domain_id
+WHERE d.tenant_id = $1
+  AND ($2::text = '' OR q.status = $2)
+  AND (sqlc.arg('direction')::text = '' OR l.direction = sqlc.arg('direction'))
+  AND (sqlc.arg('q')::text = '' OR l.search_text ILIKE '%' || lower(sqlc.arg('q')) || '%' ESCAPE '\');
 
 -- name: GetQuarantineItem :one
 SELECT q.id, q.ledger_id, l.mailbox_id, l.domain_id, l.domain_name, l.direction, l.rule_id,

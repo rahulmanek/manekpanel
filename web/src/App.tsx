@@ -239,7 +239,14 @@ export function App() {
         />
       )}
       {tab === 'rules' && canAccessTab('rules', userRole) && <RulesStudioView />}
-      {tab === 'quarantine' && canAccessTab('quarantine', userRole) && <QuarantineView />}
+      {tab === 'quarantine' && canAccessTab('quarantine', userRole) && (
+        <QuarantineView
+          onInspectLedger={(id) => {
+            setFocusedLedgerID(id)
+            navigate('ledger')
+          }}
+        />
+      )}
       {tab === 'ledger' && canAccessTab('ledger', userRole) && (
         <LedgerView
           initialSelectedID={focusedLedgerID}

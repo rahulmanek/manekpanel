@@ -136,29 +136,54 @@ func (s *server) registerMailQueueLedgerRoutes() {
 		Summary:     "List quarantined emails awaiting approval or review",
 		Tags:        []string{"Quarantine"},
 	}, func(ctx context.Context, in *struct {
-		Cookie string `header:"Cookie"`
-		Status string `query:"status" default:"pending"`
-		Limit  int32  `query:"limit" default:"50"`
-		Offset int32  `query:"offset" default:"0"`
+		Cookie    string `header:"Cookie"`
+		Status    string `query:"status" default:"pending"`
+		Direction string `query:"direction,omitempty"`
+		Query     string `query:"q,omitempty"`
+		Limit     int32  `query:"limit" default:"25"`
+		Offset    int32  `query:"offset" default:"0"`
 	}) (*struct {
 		Body struct {
-			Items []QuarantineItemDTO `json:"items"`
+			Items  []QuarantineItemDTO `json:"items"`
+			Total  int64               `json:"total"`
+			Limit  int32               `json:"limit"`
+			Offset int32               `json:"offset"`
 		}
 	}, error) {
 		u, err := s.requireRole(ctx, in.Cookie, "owner", "admin", "tenant", "readonly")
 		if err != nil {
 			return nil, err
 		}
+		limit := in.Limit
+		if limit < 1 {
+			limit = 25
+		} else if limit > 200 {
+			limit = 200
+		}
+		offset := in.Offset
+		if offset < 0 {
+			offset = 0
+		}
+		q := db.EscapeLike(in.Query)
+		dir := strings.TrimSpace(strings.ToLower(in.Direction))
 		items := []QuarantineItemDTO{}
+		var total int64
 		if u.isGlobalAdmin() {
 			rows, lErr := s.store.Q.ListQuarantineItems(ctx, db.ListQuarantineItemsParams{
-				Column1: in.Status,
-				Limit:   in.Limit,
-				Offset:  in.Offset,
+				Column1:   in.Status,
+				Direction: dir,
+				Q:         q,
+				Limit:     limit,
+				Offset:    offset,
 			})
 			if lErr != nil {
 				return nil, huma.Error500InternalServerError(lErr.Error())
 			}
+			total, _ = s.store.Q.CountQuarantineItems(ctx, db.CountQuarantineItemsParams{
+				Column1:   in.Status,
+				Direction: dir,
+				Q:         q,
+			})
 			items = make([]QuarantineItemDTO, 0, len(rows))
 			for _, r := range rows {
 				items = append(items, mapQuarantineDTO(
@@ -169,14 +194,22 @@ func (s *server) registerMailQueueLedgerRoutes() {
 			}
 		} else {
 			rows, lErr := s.store.Q.ListQuarantineItemsByTenant(ctx, db.ListQuarantineItemsByTenantParams{
-				TenantID: u.TenantID,
-				Column2:  in.Status,
-				Limit:    in.Limit,
-				Offset:   in.Offset,
+				TenantID:  u.TenantID,
+				Column2:   in.Status,
+				Direction: dir,
+				Q:         q,
+				Limit:     limit,
+				Offset:    offset,
 			})
 			if lErr != nil {
 				return nil, huma.Error500InternalServerError(lErr.Error())
 			}
+			total, _ = s.store.Q.CountQuarantineItemsByTenant(ctx, db.CountQuarantineItemsByTenantParams{
+				TenantID:  u.TenantID,
+				Column2:   in.Status,
+				Direction: dir,
+				Q:         q,
+			})
 			items = make([]QuarantineItemDTO, 0, len(rows))
 			for _, r := range rows {
 				items = append(items, mapQuarantineDTO(
@@ -188,11 +221,17 @@ func (s *server) registerMailQueueLedgerRoutes() {
 		}
 		return &struct {
 			Body struct {
-				Items []QuarantineItemDTO `json:"items"`
+				Items  []QuarantineItemDTO `json:"items"`
+				Total  int64               `json:"total"`
+				Limit  int32               `json:"limit"`
+				Offset int32               `json:"offset"`
 			}
 		}{Body: struct {
-			Items []QuarantineItemDTO `json:"items"`
-		}{Items: items}}, nil
+			Items  []QuarantineItemDTO `json:"items"`
+			Total  int64               `json:"total"`
+			Limit  int32               `json:"limit"`
+			Offset int32               `json:"offset"`
+		}{Items: items, Total: total, Limit: limit, Offset: offset}}, nil
 	})
 
 	huma.Register(s.api, huma.Operation{

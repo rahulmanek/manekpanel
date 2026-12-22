@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -12,17 +12,22 @@ import {
   RotateCw,
   ScrollText,
   Search,
+  ShieldAlert,
+  X,
   XCircle,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import { formatPanelDateTime, formatPanelShortDateTime, formatPanelTimeOnly, getShortTimeZoneLabel, resolvePanelTimeZone } from '@/lib/time'
-import { AlertBanner, Badge, Button, Card, Drawer, EmptyState, PageHeader, Pagination, SkeletonRows } from '@/components/ui'
+import { AlertBanner, Badge, Button, Card, CopyChip, Drawer, EmptyState, PageHeader, Pagination, SkeletonRows } from '@/components/ui'
 import type { NavTab } from '@/navigation'
 
 type TrafficMode = 'mailbox_all' | 'mailbox_in' | 'mailbox_out' | 'server' | 'all'
 type SummaryKey = 'all' | 'delivered' | 'relayed' | 'queued' | 'bounced' | 'blocked'
 
-const STATUS_PILLS: Array<{ value: string; label: string; summaryKey: SummaryKey }> = [
+const VALID_TRAFFIC = new Set<TrafficMode>(['mailbox_all', 'mailbox_in', 'mailbox_out', 'server', 'all'])
+const VALID_PAGE_SIZES = new Set([25, 50, 100, 200])
+
+const STATUS_TABS: Array<{ value: string; label: string; summaryKey: SummaryKey }> = [
   { value: '', label: 'All', summaryKey: 'all' },
   { value: 'delivered,released', label: 'Delivered', summaryKey: 'delivered' },
   { value: 'relayed', label: 'Relayed', summaryKey: 'relayed' },
@@ -35,6 +40,8 @@ const STATUS_PILLS: Array<{ value: string; label: string; summaryKey: SummaryKey
   },
 ]
 
+const VALID_STATUS_VALUES = new Set(STATUS_TABS.map((t) => t.value))
+
 const TIMEFRAME_OPTIONS: Array<{ value: string; label: string }> = [
   { value: '', label: 'All Time' },
   { value: '1', label: 'Last 1h' },
@@ -42,6 +49,61 @@ const TIMEFRAME_OPTIONS: Array<{ value: string; label: string }> = [
   { value: '168', label: 'Last 7 Days' },
   { value: '720', label: 'Last 30 Days' },
 ]
+
+const VALID_TIMEFRAMES = new Set(TIMEFRAME_OPTIONS.map((t) => t.value))
+
+const STATUS_LABELS: Record<string, string> = {
+  delivered: 'Delivered',
+  released: 'Released',
+  relayed: 'Relayed',
+  deferred: 'Retrying',
+  queued: 'Queued',
+  delivering: 'Sending',
+  accepted: 'Accepted',
+  bounced: 'Bounced',
+  partial: 'Partial',
+  quarantined: 'Quarantined',
+  blocked: 'Blocked',
+  discarded: 'Discarded',
+  rate_limited: 'Rate Limited',
+  rejected_quarantine: 'Rejected',
+  spam_complaint: 'Spam Report',
+}
+
+function formatStatusLabel(st: string): string {
+  return STATUS_LABELS[st] ?? st.replace(/_/g, ' ')
+}
+
+function readInitialLedgerURL(initialQuery?: string | null) {
+  if (typeof window === 'undefined' || initialQuery) {
+    return {
+      traffic: 'mailbox_all' as TrafficMode,
+      domain: '',
+      route: '',
+      since: '',
+      status: '',
+      q: initialQuery ?? '',
+      page: 1,
+      size: 25,
+    }
+  }
+  const sp = new URLSearchParams(window.location.search)
+  const rawTraffic = (sp.get('traffic') ?? 'mailbox_all') as TrafficMode
+  const rawStatus = sp.get('status') ?? ''
+  const rawSince = sp.get('since') ?? ''
+  const rawPage = Number(sp.get('page') ?? '1')
+  const rawSize = Number(sp.get('size') ?? '25')
+  return {
+    traffic: VALID_TRAFFIC.has(rawTraffic) ? rawTraffic : 'mailbox_all',
+    domain: (sp.get('domain') ?? '').trim(),
+    route: (sp.get('route') ?? '').trim(),
+    since: VALID_TIMEFRAMES.has(rawSince) ? rawSince : '',
+    status: VALID_STATUS_VALUES.has(rawStatus) ? rawStatus : '',
+    q: sp.get('q') ?? '',
+    page: Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1,
+    size: VALID_PAGE_SIZES.has(rawSize) ? rawSize : 25,
+  }
+}
 
 function nodeIcon(status: string) {
   switch (status) {
@@ -81,6 +143,8 @@ function actionTabLabel(tab?: string) {
       return 'Check Domains & DNS'
     case 'queue':
       return 'Open Mail Queue'
+    case 'quarantine':
+      return 'Open Quarantine'
     default:
       return 'Inspect Settings'
   }
@@ -115,15 +179,16 @@ export function LedgerView({
   const displayTz = resolvePanelTimeZone(authQ.data?.server_timezone, authQ.data?.user_timezone)
   const shortTzLabel = useMemo(() => getShortTimeZoneLabel(displayTz), [displayTz])
 
-  const [traffic, setTraffic] = useState<TrafficMode>('mailbox_all')
-  const [domainFilter, setDomainFilter] = useState('')
-  const [routeFilter, setRouteFilter] = useState('')
-  const [sinceHours, setSinceHours] = useState('')
-  const [status, setStatus] = useState('')
-  const [inputQuery, setInputQuery] = useState(initialQuery ?? '')
-  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery ?? '')
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(25)
+  const initialURL = useMemo(() => readInitialLedgerURL(initialQuery), [])
+  const [traffic, setTraffic] = useState<TrafficMode>(initialURL.traffic)
+  const [domainFilter, setDomainFilter] = useState(initialURL.domain)
+  const [routeFilter, setRouteFilter] = useState(initialURL.route)
+  const [sinceHours, setSinceHours] = useState(initialURL.since)
+  const [status, setStatus] = useState(initialURL.status)
+  const [inputQuery, setInputQuery] = useState(initialURL.q)
+  const [debouncedQuery, setDebouncedQuery] = useState(initialURL.q.trim())
+  const [page, setPage] = useState(initialURL.page)
+  const [pageSize, setPageSize] = useState(initialURL.size)
   const [selectedID, setSelectedID] = useState<string | null>(initialSelectedID ?? null)
   const [sseState, setSseState] = useState<'connecting' | 'connected' | 'reconnecting'>('connecting')
 
@@ -147,7 +212,10 @@ export function LedgerView({
   useEffect(() => {
     if (initialQuery) {
       setInputQuery(initialQuery)
-      setDebouncedQuery(initialQuery)
+      setDebouncedQuery(initialQuery.trim())
+      setDomainFilter('')
+      setStatus('')
+      setPage(1)
       onClearInitialQuery?.()
     }
   }, [initialQuery, onClearInitialQuery])
@@ -177,9 +245,35 @@ export function LedgerView({
     }
   }, [isGlobalAdmin, traffic])
 
+  const didMountFiltersRef = useRef(false)
   useEffect(() => {
+    if (!didMountFiltersRef.current) {
+      didMountFiltersRef.current = true
+      return
+    }
     setPage(1)
   }, [effectiveDirections, domainFilter, routeFilter, sinceHours, status, debouncedQuery, pageSize])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const url = new URL(window.location.href)
+    const setOrDel = (key: string, val: string, def = '') => {
+      if (val && val !== def) url.searchParams.set(key, val)
+      else url.searchParams.delete(key)
+    }
+    setOrDel('traffic', traffic, 'mailbox_all')
+    setOrDel('domain', domainFilter)
+    setOrDel('route', routeFilter)
+    setOrDel('since', sinceHours)
+    setOrDel('status', status)
+    setOrDel('q', debouncedQuery)
+    setOrDel('page', String(page), '1')
+    setOrDel('size', String(pageSize), '25')
+    const next = url.pathname + url.search + url.hash
+    if (window.location.pathname + window.location.search + window.location.hash !== next) {
+      window.history.replaceState(null, '', next)
+    }
+  }, [traffic, domainFilter, routeFilter, sinceHours, status, debouncedQuery, page, pageSize])
 
   const ledgerQ = useQuery({
     queryKey: [
@@ -303,7 +397,7 @@ export function LedgerView({
     <div className="space-y-4 p-6">
       <PageHeader
         title="Track Delivery"
-        subtitle="Live transaction log of delivered, relayed, queued, bounced, and blocked messages"
+        subtitle="Live transaction trace of delivered, relayed, queued, bounced, and blocked messages"
         meta={
           <Badge tone={sseState === 'connected' ? 'success' : sseState === 'connecting' ? 'warn' : 'danger'}>
             <Radio className={`h-3 w-3 ${sseState === 'connected' ? 'animate-pulse' : ''}`} />
@@ -322,18 +416,73 @@ export function LedgerView({
         }
       />
 
-      {/* Unified Filter Strip */}
-      <div className="space-y-3 rounded border border-outline-variant bg-surface-container-low p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[240px] flex-1">
+      <Card noPadding>
+        {/* Underline Status Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant px-4">
+          <div className="-mb-px flex flex-wrap items-center gap-1 overflow-x-auto">
+            {STATUS_TABS.map((tab) => {
+              const count = summary ? summary[tab.summaryKey] : undefined
+              const active = status === tab.value
+              return (
+                <button
+                  key={tab.label}
+                  type="button"
+                  onClick={() => setStatus(tab.value)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium transition ${
+                    active
+                      ? 'border-primary text-primary'
+                      : 'border-transparent text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {count !== undefined && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                        active ? 'bg-primary/15 text-primary' : 'bg-surface-container text-on-surface-variant'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="inline-flex shrink-0 items-center gap-1 py-1.5 text-xs font-medium text-on-surface-variant hover:text-primary"
+            >
+              <RotateCcw className="h-3 w-3" /> Reset filters
+            </button>
+          )}
+        </div>
+
+        {/* Integrated Filter Strip */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface-container-low/60 px-4 py-2.5">
+          <div className="relative min-w-[230px] flex-1">
             <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
             <input
               value={inputQuery}
               onChange={(e) => setInputQuery(e.target.value)}
               placeholder="Search sender, recipient, subject, error, Queue ID, Message-ID..."
               aria-label="Search mail ledger"
-              className="w-full rounded border border-outline-variant bg-surface-container-lowest py-1.5 pr-3 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+              className="w-full rounded border border-outline-variant bg-surface-container-lowest py-1.5 pr-7 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
             />
+            {inputQuery && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setInputQuery('')
+                  setDebouncedQuery('')
+                }}
+                className="absolute top-2 right-2 rounded p-0.5 text-on-surface-variant hover:text-on-surface"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
           <select
@@ -399,61 +548,19 @@ export function LedgerView({
               </option>
             ))}
           </select>
-
-          {hasActiveFilters && (
-            <Button size="sm" variant="ghost" onClick={resetAllFilters}>
-              <RotateCcw className="h-3.5 w-3.5" /> Reset
-            </Button>
-          )}
         </div>
 
-        {/* 1-Click Status Strip with Real Filtered Counts */}
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-outline-variant/60 pt-2.5">
-          {STATUS_PILLS.map((pill) => {
-            const count = summary ? summary[pill.summaryKey] : undefined
-            const active = status === pill.value
-            return (
-              <button
-                key={pill.label}
-                type="button"
-                onClick={() => setStatus(pill.value)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                  active
-                    ? 'border-primary bg-primary/15 text-primary'
-                    : 'border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                <span>{pill.label}</span>
-                {count !== undefined && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
-                      active ? 'bg-primary/20 text-primary' : 'bg-surface-container text-on-surface-variant'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                )}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      <Card
-        title={`Delivery Log (${total})`}
-        subtitle="Click any row to inspect the step-by-step delivery timeline and diagnostics"
-        noPadding
-      >
+        {/* Ledger Table */}
         {ledgerQ.isLoading ? (
           <div className="p-4">
-            <SkeletonRows count={5} />
+            <SkeletonRows count={6} />
           </div>
         ) : ledgerQ.isError ? (
           <div className="p-4">
             <AlertBanner tone="danger">{(ledgerQ.error as Error).message}</AlertBanner>
           </div>
         ) : rows.length === 0 ? (
-          <div className="p-5">
+          <div className="p-6">
             <EmptyState
               icon={ScrollText}
               title="No matching mail transactions"
@@ -473,7 +580,7 @@ export function LedgerView({
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className={`overflow-x-auto transition-opacity ${ledgerQ.isPlaceholderData && ledgerQ.isFetching ? 'opacity-65' : ''}`}>
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
                   <tr>
@@ -499,17 +606,17 @@ export function LedgerView({
                           selectedID === row.id ? 'bg-surface-container' : 'hover:bg-surface-container/60'
                         }`}
                       >
-                        <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-on-surface-variant">
+                        <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] tabular-nums text-on-surface-variant">
                           {formatPanelShortDateTime(row.created_at, displayTz)}
                         </td>
                         <td
-                          className="max-w-[180px] truncate px-4 py-2.5 font-mono text-[11px] text-on-surface"
+                          className="max-w-[240px] truncate px-4 py-2.5 font-mono text-[11px] text-on-surface"
                           title={row.from_addr || '(bounce)'}
                         >
                           {row.from_addr || '(bounce)'}
                         </td>
                         <td
-                          className="max-w-[200px] px-4 py-2.5 font-mono text-[11px] text-on-surface"
+                          className="max-w-[240px] px-4 py-2.5 font-mono text-[11px] text-on-surface"
                           title={rcpts.join(', ')}
                         >
                           <div className="flex items-center gap-1.5">
@@ -521,7 +628,7 @@ export function LedgerView({
                             )}
                           </div>
                         </td>
-                        <td className="max-w-sm px-4 py-2.5">
+                        <td className="max-w-md px-4 py-2.5">
                           <div className="truncate font-medium text-on-surface">{row.subject || '(no subject)'}</div>
                           {row.reason && (
                             <div className="truncate font-mono text-[11px] text-on-surface-variant" title={row.reason}>
@@ -537,8 +644,8 @@ export function LedgerView({
                         <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-primary">
                           {row.route_used || 'direct'}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-2.5 text-right">
-                          <Badge tone={toneFor(row.final_status)}>{row.final_status}</Badge>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-right" title={row.final_status}>
+                          <Badge tone={toneFor(row.final_status)}>{formatStatusLabel(row.final_status)}</Badge>
                         </td>
                       </tr>
                     )
@@ -577,21 +684,54 @@ export function LedgerView({
         ) : (
           <div className="space-y-5">
             {eventsQ.data?.entry && (
-              <div className="space-y-2 rounded border border-outline-variant bg-surface-container-low p-3.5 font-mono text-xs text-on-surface-variant">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-on-surface">
-                    {eventsQ.data.entry.from_addr || '(bounce)'} → {(eventsQ.data.entry.to_addrs ?? []).join(', ')}
+              <div className="space-y-2.5 rounded border border-outline-variant bg-surface-container-low p-3.5 text-xs text-on-surface-variant">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-1 font-mono text-[11px]">
+                    <div className="truncate text-on-surface" title={eventsQ.data.entry.from_addr || '(bounce)'}>
+                      <span className="text-on-surface-variant">From: </span>
+                      <span className="font-semibold">{eventsQ.data.entry.from_addr || '(bounce)'}</span>
+                    </div>
+                    <div className="break-all text-on-surface">
+                      <span className="text-on-surface-variant">To: </span>
+                      {(eventsQ.data.entry.to_addrs ?? []).join(', ') || '—'}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Badge tone={eventsQ.data.entry.direction === 'system' ? 'warn' : eventsQ.data.entry.direction === 'inbound' ? 'info' : 'neutral'}>
+                      {directionLabel(eventsQ.data.entry.direction)}
+                    </Badge>
+                    <Badge tone={toneFor(eventsQ.data.entry.final_status)}>
+                      {formatStatusLabel(eventsQ.data.entry.final_status)}
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-outline-variant/60 pt-2 font-mono text-[11px]">
+                  <span>
+                    <span className="text-on-surface">Recorded:</span>{' '}
+                    {formatPanelDateTime(eventsQ.data.entry.created_at, displayTz, { includeSeconds: true })}
                   </span>
-                  <Badge tone={toneFor(eventsQ.data.entry.final_status)}>{eventsQ.data.entry.final_status}</Badge>
+                  <span>
+                    <span className="text-on-surface">Route:</span> {eventsQ.data.entry.route_used || 'direct'}
+                  </span>
                 </div>
-                <div className="text-[11px]">
-                  <span className="text-on-surface">Route:</span> {eventsQ.data.entry.route_used || 'direct'} ·{' '}
-                  <span className="text-on-surface">Queue ID:</span> {eventsQ.data.entry.stalwart_queue_id || '—'}
+
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                  {eventsQ.data.entry.stalwart_queue_id && (
+                    <span className="inline-flex items-center gap-1">
+                      <span className="text-on-surface">Queue ID:</span>
+                      <CopyChip value={eventsQ.data.entry.stalwart_queue_id} label={eventsQ.data.entry.stalwart_queue_id} />
+                    </span>
+                  )}
+                  {eventsQ.data.entry.message_id && (
+                    <span className="inline-flex max-w-full items-center gap-1 truncate">
+                      <span className="text-on-surface">Message-ID:</span>
+                      <CopyChip value={eventsQ.data.entry.message_id} label={eventsQ.data.entry.message_id} />
+                    </span>
+                  )}
                 </div>
-                <div className="truncate text-[11px]">
-                  <span className="text-on-surface">Message-ID:</span> {eventsQ.data.entry.message_id || '—'}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1 font-sans">
+
+                <div className="flex flex-wrap items-center gap-2 pt-0.5 font-sans">
                   {eventsQ.data.entry.from_addr && (
                     <button
                       type="button"
@@ -619,6 +759,18 @@ export function LedgerView({
                       className="inline-flex items-center gap-1 rounded border border-outline-variant bg-surface-container-lowest px-2 py-0.5 text-[11px] font-medium text-on-surface hover:border-primary/60 hover:text-primary"
                     >
                       <Filter className="h-3 w-3" /> Filter {eventsQ.data.entry.domain_name}
+                    </button>
+                  )}
+                  {eventsQ.data.entry.final_status === 'quarantined' && onNavigate && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedID(null)
+                        onNavigate('quarantine')
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning hover:bg-warning/20"
+                    >
+                      <ShieldAlert className="h-3 w-3" /> Open Quarantine →
                     </button>
                   )}
                 </div>
@@ -713,7 +865,7 @@ export function LedgerView({
                         <span className="font-mono font-medium text-on-surface">{r.recipient_email}</span>
                         <div className="flex items-center gap-1.5">
                           {r.smtp_code > 0 && <Badge tone="neutral">SMTP {r.smtp_code}</Badge>}
-                          <Badge tone={toneFor(r.status)}>{r.status}</Badge>
+                          <Badge tone={toneFor(r.status)}>{formatStatusLabel(r.status)}</Badge>
                         </div>
                       </div>
                       {(r.mx_host || r.remote_ip || r.latency_ms > 0) && (
@@ -742,7 +894,7 @@ export function LedgerView({
                     <div key={ev.id} className="rounded border border-outline-variant bg-surface-container-lowest p-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono font-semibold text-primary">{ev.stage}</span>
-                        <Badge tone={toneFor(ev.status)}>{ev.status}</Badge>
+                        <Badge tone={toneFor(ev.status)}>{formatStatusLabel(ev.status)}</Badge>
                       </div>
                       <p className="mt-0.5 font-mono text-[10px] text-on-surface-variant">
                         {formatPanelDateTime(ev.occurred_at, displayTz, { includeSeconds: true })}

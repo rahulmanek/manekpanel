@@ -116,6 +116,58 @@ func (q *Queries) CountLedgerEntriesByTenant(ctx context.Context, arg CountLedge
 	return column_1, err
 }
 
+const countQuarantineItems = `-- name: CountQuarantineItems :one
+SELECT COUNT(*)::bigint
+FROM quarantine_items q
+JOIN mail_ledger l ON l.id = q.ledger_id
+WHERE ($1::text = '' OR q.status = $1)
+  AND ($2::text = '' OR l.direction = $2)
+  AND ($3::text = '' OR l.search_text ILIKE '%' || lower($3) || '%' ESCAPE '\')
+`
+
+type CountQuarantineItemsParams struct {
+	Column1   string `json:"column_1"`
+	Direction string `json:"direction"`
+	Q         string `json:"q"`
+}
+
+func (q *Queries) CountQuarantineItems(ctx context.Context, arg CountQuarantineItemsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countQuarantineItems, arg.Column1, arg.Direction, arg.Q)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countQuarantineItemsByTenant = `-- name: CountQuarantineItemsByTenant :one
+SELECT COUNT(*)::bigint
+FROM quarantine_items q
+JOIN mail_ledger l ON l.id = q.ledger_id
+JOIN domains d ON d.id = l.domain_id
+WHERE d.tenant_id = $1
+  AND ($2::text = '' OR q.status = $2)
+  AND ($3::text = '' OR l.direction = $3)
+  AND ($4::text = '' OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\')
+`
+
+type CountQuarantineItemsByTenantParams struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	Column2   string    `json:"column_2"`
+	Direction string    `json:"direction"`
+	Q         string    `json:"q"`
+}
+
+func (q *Queries) CountQuarantineItemsByTenant(ctx context.Context, arg CountQuarantineItemsByTenantParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countQuarantineItemsByTenant,
+		arg.TenantID,
+		arg.Column2,
+		arg.Direction,
+		arg.Q,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createLedgerEntry = `-- name: CreateLedgerEntry :one
 INSERT INTO mail_ledger (
     message_id, stalwart_queue_id, mailbox_id, mailbox_email, domain_id, domain_name,
@@ -1046,14 +1098,18 @@ SELECT q.id, q.ledger_id, l.mailbox_id, l.domain_id, l.domain_name, l.direction,
 FROM quarantine_items q
 JOIN mail_ledger l ON l.id = q.ledger_id
 WHERE ($1::text = '' OR q.status = $1)
+  AND ($4::text = '' OR l.direction = $4)
+  AND ($5::text = '' OR l.search_text ILIKE '%' || lower($5) || '%' ESCAPE '\')
 ORDER BY q.created_at DESC
 LIMIT $2 OFFSET $3
 `
 
 type ListQuarantineItemsParams struct {
-	Column1 string `json:"column_1"`
-	Limit   int32  `json:"limit"`
-	Offset  int32  `json:"offset"`
+	Column1   string `json:"column_1"`
+	Limit     int32  `json:"limit"`
+	Offset    int32  `json:"offset"`
+	Direction string `json:"direction"`
+	Q         string `json:"q"`
 }
 
 type ListQuarantineItemsRow struct {
@@ -1076,7 +1132,13 @@ type ListQuarantineItemsRow struct {
 }
 
 func (q *Queries) ListQuarantineItems(ctx context.Context, arg ListQuarantineItemsParams) ([]ListQuarantineItemsRow, error) {
-	rows, err := q.db.Query(ctx, listQuarantineItems, arg.Column1, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listQuarantineItems,
+		arg.Column1,
+		arg.Limit,
+		arg.Offset,
+		arg.Direction,
+		arg.Q,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1119,16 +1181,21 @@ SELECT q.id, q.ledger_id, l.mailbox_id, l.domain_id, l.domain_name, l.direction,
 FROM quarantine_items q
 JOIN mail_ledger l ON l.id = q.ledger_id
 JOIN domains d ON d.id = l.domain_id
-WHERE d.tenant_id = $1 AND ($2::text = '' OR q.status = $2)
+WHERE d.tenant_id = $1
+  AND ($2::text = '' OR q.status = $2)
+  AND ($5::text = '' OR l.direction = $5)
+  AND ($6::text = '' OR l.search_text ILIKE '%' || lower($6) || '%' ESCAPE '\')
 ORDER BY q.created_at DESC
 LIMIT $3 OFFSET $4
 `
 
 type ListQuarantineItemsByTenantParams struct {
-	TenantID uuid.UUID `json:"tenant_id"`
-	Column2  string    `json:"column_2"`
-	Limit    int32     `json:"limit"`
-	Offset   int32     `json:"offset"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	Column2   string    `json:"column_2"`
+	Limit     int32     `json:"limit"`
+	Offset    int32     `json:"offset"`
+	Direction string    `json:"direction"`
+	Q         string    `json:"q"`
 }
 
 type ListQuarantineItemsByTenantRow struct {
@@ -1156,6 +1223,8 @@ func (q *Queries) ListQuarantineItemsByTenant(ctx context.Context, arg ListQuara
 		arg.Column2,
 		arg.Limit,
 		arg.Offset,
+		arg.Direction,
+		arg.Q,
 	)
 	if err != nil {
 		return nil, err

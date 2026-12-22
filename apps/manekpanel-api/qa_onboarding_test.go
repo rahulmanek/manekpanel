@@ -2198,6 +2198,11 @@ func (r *retentionTestDB) QueryRow(_ context.Context, sql string, args ...any) p
 			*(dest[0].(*int64)) = 137
 			return nil
 		})
+	case strings.Contains(sql, "name: CountQuarantineItems"):
+		return qaFnRow(func(dest ...any) error {
+			*(dest[0].(*int64)) = 12
+			return nil
+		})
 	case strings.Contains(sql, "name: GetLedgerSummaryCounts"):
 		return qaFnRow(func(dest ...any) error {
 			*(dest[0].(*int64)) = 137
@@ -2362,6 +2367,15 @@ func TestLedgerPaginationAndZeroRetention(t *testing.T) {
 	bodyStr := recPage.Body.String()
 	if !strings.Contains(bodyStr, `"total":137`) || !strings.Contains(bodyStr, `"limit":25`) || !strings.Contains(bodyStr, `"offset":50`) || !strings.Contains(bodyStr, `"delivered":120`) {
 		t.Fatalf("expected paginated response with total=137, limit=25, offset=50, summary, got: %s", bodyStr)
+	}
+
+	reqQ := httptest.NewRequest(http.MethodGet, "/api/v1/mail/quarantine?status=pending&direction=inbound&limit=25&offset=0", nil)
+	reqQ.Host = cfg.Hostname
+	reqQ.Header.Set("Cookie", "panel_session=owner-tok")
+	recQ := httptest.NewRecorder()
+	srvAPI.handler().ServeHTTP(recQ, reqQ)
+	if recQ.Code != http.StatusOK || !strings.Contains(recQ.Body.String(), `"total":12`) || !strings.Contains(recQ.Body.String(), `"limit":25`) {
+		t.Fatalf("expected paginated quarantine response with total=12, limit=25, got %d: %s", recQ.Code, recQ.Body.String())
 	}
 }
 

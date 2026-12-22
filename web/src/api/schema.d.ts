@@ -3953,6 +3953,12 @@ export interface components {
              */
             readonly $schema?: string;
             items: components["schemas"]["QuarantineItemDTO"][] | null;
+            /** Format: int32 */
+            limit: number;
+            /** Format: int32 */
+            offset: number;
+            /** Format: int64 */
+            total: number;
         };
         "Mail-quarantine-previewResponse": {
             /**
@@ -9038,6 +9044,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string;
+                direction?: string;
+                q?: string;
                 limit?: number;
                 offset?: number;
             };
