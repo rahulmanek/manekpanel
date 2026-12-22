@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { AlertCircle, Check, CheckCircle2, Copy, Eye, EyeOff, Info, Sparkles, X } from 'lucide-react'
+import { AlertCircle, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, Eye, EyeOff, Info, Sparkles, X } from 'lucide-react'
 import { toSearchTargetId } from '@/search'
 
 export function Card({
@@ -624,6 +624,127 @@ export function TotpQrSvg({ matrix, label = '2FA Authenticator QR Code' }: { mat
           ),
         )}
       </svg>
+    </div>
+  )
+}
+
+function buildPaginationItems(currentPage: number, totalPages: number): Array<number | 'ellipsis-left' | 'ellipsis-right'> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1)
+  }
+  const items: Array<number | 'ellipsis-left' | 'ellipsis-right'> = [1]
+  const start = Math.max(2, currentPage - 1)
+  const end = Math.min(totalPages - 1, currentPage + 1)
+  if (start > 2) items.push('ellipsis-left')
+  for (let p = start; p <= end; p++) {
+    items.push(p)
+  }
+  if (end < totalPages - 1) items.push('ellipsis-right')
+  items.push(totalPages)
+  return items
+}
+
+export function Pagination({
+  page,
+  pageSize,
+  total,
+  onPageChange,
+  onPageSizeChange,
+  pageSizeOptions = [25, 50, 100, 200],
+  itemLabel = 'records',
+  disabled = false,
+}: {
+  page: number
+  pageSize: number
+  total: number
+  onPageChange: (nextPage: number) => void
+  onPageSizeChange?: (nextSize: number) => void
+  pageSizeOptions?: number[]
+  itemLabel?: string
+  disabled?: boolean
+}) {
+  const safeSize = Math.max(1, pageSize)
+  const totalPages = Math.max(1, Math.ceil(total / safeSize))
+  const current = Math.min(Math.max(1, page), totalPages)
+  const from = total === 0 ? 0 : (current - 1) * safeSize + 1
+  const to = total === 0 ? 0 : Math.min(total, current * safeSize)
+  const pageItems = buildPaginationItems(current, totalPages)
+
+  if (total === 0) return null
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant bg-surface-container/60 px-4 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center gap-3 text-on-surface-variant">
+        <span className="font-mono text-[11px]">
+          Showing <strong className="text-on-surface">{from}</strong>–<strong className="text-on-surface">{to}</strong> of{' '}
+          <strong className="text-on-surface">{total}</strong> {itemLabel}
+        </span>
+        {onPageSizeChange && (
+          <label className="inline-flex items-center gap-1.5 text-[11px]">
+            <span>Rows</span>
+            <select
+              aria-label="Rows per page"
+              value={safeSize}
+              disabled={disabled}
+              onChange={(e) => onPageSizeChange(Number(e.target.value))}
+              className="rounded border border-outline-variant bg-surface-container-lowest px-2 py-1 font-mono text-[11px] text-on-surface focus:border-primary focus:outline-none disabled:opacity-50"
+            >
+              {pageSizeOptions.map((sz) => (
+                <option key={sz} value={sz}>
+                  {sz}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+
+      <nav aria-label="Pagination" className="flex flex-wrap items-center gap-1">
+        <button
+          type="button"
+          aria-label="Previous page"
+          disabled={disabled || current <= 1}
+          onClick={() => onPageChange(current - 1)}
+          className="inline-flex h-7 items-center gap-1 rounded border border-outline-variant bg-surface-container-lowest px-2 font-mono text-[11px] text-on-surface transition hover:border-primary/60 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Prev</span>
+        </button>
+
+        {pageItems.map((it) =>
+          typeof it === 'string' ? (
+            <span key={it} className="px-1.5 font-mono text-[11px] text-on-surface-variant" aria-hidden="true">
+              …
+            </span>
+          ) : (
+            <button
+              key={it}
+              type="button"
+              aria-current={it === current ? 'page' : undefined}
+              disabled={disabled}
+              onClick={() => onPageChange(it)}
+              className={`inline-flex h-7 min-w-[28px] items-center justify-center rounded border px-2 font-mono text-[11px] transition ${
+                it === current
+                  ? 'border-primary bg-primary font-semibold text-on-primary'
+                  : 'border-outline-variant bg-surface-container-lowest text-on-surface hover:border-primary/60'
+              }`}
+            >
+              {it}
+            </button>
+          ),
+        )}
+
+        <button
+          type="button"
+          aria-label="Next page"
+          disabled={disabled || current >= totalPages}
+          onClick={() => onPageChange(current + 1)}
+          className="inline-flex h-7 items-center gap-1 rounded border border-outline-variant bg-surface-container-lowest px-2 font-mono text-[11px] text-on-surface transition hover:border-primary/60 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <span className="hidden sm:inline">Next</span>
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </nav>
     </div>
   )
 }

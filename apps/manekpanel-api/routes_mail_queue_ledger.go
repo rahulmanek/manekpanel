@@ -380,43 +380,81 @@ func (s *server) registerMailQueueLedgerRoutes() {
 		Offset    int32  `query:"offset" default:"0"`
 	}) (*struct {
 		Body struct {
-			Items []db.MailLedger `json:"items"`
+			Items  []db.MailLedger `json:"items"`
+			Total  int64           `json:"total"`
+			Limit  int32           `json:"limit"`
+			Offset int32           `json:"offset"`
 		}
 	}, error) {
 		u, err := s.requireRole(ctx, in.Cookie, "owner", "admin", "tenant", "readonly")
 		if err != nil {
 			return nil, err
 		}
+		limit := in.Limit
+		if limit < 1 {
+			limit = 50
+		} else if limit > 200 {
+			limit = 200
+		}
+		offset := in.Offset
+		if offset < 0 {
+			offset = 0
+		}
 		q := db.EscapeLike(in.Query)
 		var rows []db.MailLedger
+		var total int64
 		if u.isGlobalAdmin() {
 			rows, err = s.store.Q.ListLedgerEntries(ctx, db.ListLedgerEntriesParams{
 				Column1: in.Direction,
 				Column2: in.Status,
 				Column3: q,
-				Limit:   in.Limit,
-				Offset:  in.Offset,
+				Limit:   limit,
+				Offset:  offset,
 			})
+			if err == nil {
+				total, err = s.store.Q.CountLedgerEntries(ctx, db.CountLedgerEntriesParams{
+					Column1: in.Direction,
+					Column2: in.Status,
+					Column3: q,
+				})
+			}
 		} else {
 			rows, err = s.store.Q.ListLedgerEntriesByTenant(ctx, db.ListLedgerEntriesByTenantParams{
 				TenantID: u.TenantID,
 				Column2:  in.Direction,
 				Column3:  in.Status,
 				Column4:  q,
-				Limit:    in.Limit,
-				Offset:   in.Offset,
+				Limit:    limit,
+				Offset:   offset,
 			})
+			if err == nil {
+				total, err = s.store.Q.CountLedgerEntriesByTenant(ctx, db.CountLedgerEntriesByTenantParams{
+					TenantID: u.TenantID,
+					Column2:  in.Direction,
+					Column3:  in.Status,
+					Column4:  q,
+				})
+			}
 		}
 		if err != nil {
 			return nil, huma.Error500InternalServerError(err.Error())
 		}
+		if rows == nil {
+			rows = []db.MailLedger{}
+		}
 		return &struct {
 			Body struct {
-				Items []db.MailLedger `json:"items"`
+				Items  []db.MailLedger `json:"items"`
+				Total  int64           `json:"total"`
+				Limit  int32           `json:"limit"`
+				Offset int32           `json:"offset"`
 			}
 		}{Body: struct {
-			Items []db.MailLedger `json:"items"`
-		}{Items: rows}}, nil
+			Items  []db.MailLedger `json:"items"`
+			Total  int64           `json:"total"`
+			Limit  int32           `json:"limit"`
+			Offset int32           `json:"offset"`
+		}{Items: rows, Total: total, Limit: limit, Offset: offset}}, nil
 	})
 
 	huma.Register(s.api, huma.Operation{

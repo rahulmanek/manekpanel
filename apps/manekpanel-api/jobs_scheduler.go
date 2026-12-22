@@ -302,10 +302,8 @@ func (s *server) runScheduledMaintenance(ctx context.Context) {
 	mCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
-	trashDays := int32(7)
-	ledgerDays := int32(90)
-	auditDays := int32(90)
-	jobDays := int32(30)
+	// 0 disables auto-pruning (manual cleanup only).
+	var trashDays, ledgerDays, auditDays, jobDays int32
 	if sys, err := s.store.Q.GetSystemSettings(mCtx); err == nil {
 		if sys.DomainTrashDays > 0 {
 			trashDays = sys.DomainTrashDays
@@ -322,31 +320,38 @@ func (s *server) runScheduledMaintenance(ctx context.Context) {
 	}
 
 	// 1. Purge domains sitting in Trash past configured grace window.
-	if expired, err := s.store.Q.ListExpiredTrashedDomains(mCtx, trashDays); err == nil {
-		for _, dom := range expired {
-			_ = s.executeDomainPurge(mCtx, dom.ID, nil, DomainPurgeOptions{
-				DeleteLedger: true,
-			})
-		}
-	}
-
-	// 2. Clean expired non-pending quarantine .eml blobs on disk BEFORE deleting DB pointers.
-	if expQuar, err := s.store.Q.ListExpiredQuarantineItems(mCtx, ledgerDays); err == nil {
-		for _, qi := range expQuar {
-			if err := s.deleteQuarantineBlobSafe(mCtx, qi.RawEmlPath); err == nil {
-				_ = s.store.Q.DeleteQuarantineItemByID(mCtx, qi.ID)
+	if trashDays > 0 {
+		if expired, err := s.store.Q.ListExpiredTrashedDomains(mCtx, trashDays); err == nil {
+			for _, dom := range expired {
+				_ = s.executeDomainPurge(mCtx, dom.ID, nil, DomainPurgeOptions{
+					DeleteLedger: true,
+				})
 			}
 		}
 	}
 
-	// 3. Prune expired transient tables and aged telemetry per configured retention policy.
+	// 2. Clean expired non-pending quarantine .eml blobs and aged mail ledger only when enabled (> 0 days).
+	if ledgerDays > 0 {
+		if expQuar, err := s.store.Q.ListExpiredQuarantineItems(mCtx, ledgerDays); err == nil {
+			for _, qi := range expQuar {
+				if err := s.deleteQuarantineBlobSafe(mCtx, qi.RawEmlPath); err == nil {
+					_ = s.store.Q.DeleteQuarantineItemByID(mCtx, qi.ID)
+				}
+			}
+		}
+		_ = s.store.Q.PruneOldLedger(mCtx, ledgerDays)
+	}
+
+	// 3. Prune expired auth sessions, rate-limit buckets, and configured logs (> 0 days only).
 	_ = s.store.Q.PruneOldMailTelemetry(mCtx)
-	_ = s.store.Q.PruneOldAutoresponderLogs(mCtx)
 	_ = s.store.Q.PruneExpiredSessions(mCtx)
-	_ = s.store.Q.PruneOldLedger(mCtx, ledgerDays)
-	_ = s.store.Q.PruneOldAuditLogs(mCtx, auditDays)
-	_ = s.store.Q.PruneOldBackgroundJobs(mCtx, jobDays)
-	_ = s.store.Q.PruneOldBackupRuns(mCtx, jobDays)
+	if auditDays > 0 {
+		_ = s.store.Q.PruneOldAuditLogs(mCtx, auditDays)
+	}
+	if jobDays > 0 {
+		_ = s.store.Q.PruneOldBackgroundJobs(mCtx, jobDays)
+		_ = s.store.Q.PruneOldBackupRuns(mCtx, jobDays)
+	}
 	s.syncTelemetryAndOutboundIP(mCtx)
 }
 

@@ -965,6 +965,11 @@ func (q *qaDynamicDB) QueryRow(_ context.Context, sql string, args ...any) pgx.R
 			*(dest[14].(*bool)) = dom.MtaStsEnabled
 			return nil
 		})
+	case strings.Contains(sql, "name: CountLedgerEntries"):
+		return qaFnRow(func(dest ...any) error {
+			*(dest[0].(*int64)) = 0
+			return nil
+		})
 	default:
 		return qaFnRow(func(...any) error { return pgx.ErrNoRows })
 	}
@@ -2161,4 +2166,224 @@ func TestSystemTelemetryClassification(t *testing.T) {
 	if isSystemTelemetryEvent(userEv) {
 		t.Fatalf("regular user mailbox event must not classify as system telemetry")
 	}
+}
+
+type retentionTestDB struct {
+	mu       sync.Mutex
+	settings db.SystemSetting
+	sqlLog   []string
+}
+
+func (r *retentionTestDB) Exec(_ context.Context, sql string, _ ...any) (pgconn.CommandTag, error) {
+	r.mu.Lock()
+	r.sqlLog = append(r.sqlLog, sql)
+	r.mu.Unlock()
+	return pgconn.CommandTag{}, nil
+}
+
+func (r *retentionTestDB) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
+	r.mu.Lock()
+	r.sqlLog = append(r.sqlLog, sql)
+	r.mu.Unlock()
+	return qaEmptyRows{}, nil
+}
+
+func (r *retentionTestDB) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sqlLog = append(r.sqlLog, sql)
+	switch {
+	case strings.Contains(sql, "name: CountLedgerEntries"):
+		return qaFnRow(func(dest ...any) error {
+			*(dest[0].(*int64)) = 137
+			return nil
+		})
+	case strings.Contains(sql, "name: UpsertRetentionSettings"):
+		r.settings.LedgerRetentionDays = args[0].(int32)
+		r.settings.AuditRetentionDays = args[1].(int32)
+		r.settings.JobRetentionDays = args[2].(int32)
+		r.settings.DomainTrashDays = args[3].(int32)
+		return qaFnRow(r.scanSettings)
+	case strings.Contains(sql, "name: GetSystemSettings"):
+		return qaFnRow(r.scanSettings)
+	default:
+		return qaFnRow(func(...any) error { return pgx.ErrNoRows })
+	}
+}
+
+func (r *retentionTestDB) scanSettings(dest ...any) error {
+	*(dest[0].(*int32)) = r.settings.ID
+	*(dest[1].(*string)) = r.settings.PanelHostname
+	*(dest[2].(*string)) = r.settings.PanelAdminEmail
+	*(dest[3].(*int32)) = r.settings.LoginMaxAttempts
+	*(dest[4].(*int32)) = r.settings.LoginWindowMinutes
+	*(dest[5].(*int32)) = r.settings.Fail2banMaxretry
+	*(dest[6].(*int32)) = r.settings.Fail2banFindtimeMinutes
+	*(dest[7].(*int32)) = r.settings.Fail2banBantimeMinutes
+	*(dest[8].(*bool)) = r.settings.SpamEnabled
+	*(dest[9].(*float64)) = r.settings.SpamThreshold
+	*(dest[10].(*float64)) = r.settings.RejectThreshold
+	*(dest[11].(*float64)) = r.settings.DiscardThreshold
+	*(dest[12].(*bool)) = r.settings.SpamTrustContacts
+	*(dest[13].(*bool)) = r.settings.SpamTrustReplies
+	*(dest[14].(*int32)) = r.settings.LedgerRetentionDays
+	*(dest[15].(*int32)) = r.settings.AuditRetentionDays
+	*(dest[16].(*int32)) = r.settings.JobRetentionDays
+	*(dest[17].(*int32)) = r.settings.DomainTrashDays
+	*(dest[18].(*time.Time)) = r.settings.UpdatedAt
+	*(dest[19].(*string)) = r.settings.OutboundIpMode
+	*(dest[20].(*bool)) = r.settings.Ipv4OnlyActive
+	*(dest[21].(*string)) = r.settings.PanelBrandName
+	*(dest[22].(*string)) = r.settings.DefaultDkimSelector
+	*(dest[23].(*string)) = r.settings.BrandFaviconSvg
+	*(dest[24].(*string)) = r.settings.BrandLogoLightSvg
+	*(dest[25].(*string)) = r.settings.BrandLogoDarkSvg
+	*(dest[26].(*string)) = r.settings.PanelBasePath
+	*(dest[27].(*string)) = r.settings.WebmailBasePath
+	*(dest[28].(*string)) = r.settings.LandingBadge
+	*(dest[29].(*string)) = r.settings.LandingHeadline
+	*(dest[30].(*string)) = r.settings.LandingSubheadline
+	*(dest[31].(*string)) = r.settings.LandingCtaLabel
+	*(dest[32].(*pgtype.UUID)) = r.settings.SystemMailRelayProfileID
+	return nil
+}
+
+func TestLedgerPaginationAndZeroRetention(t *testing.T) {
+	box, err := crypto.NewEphemeralBox()
+	if err != nil {
+		t.Fatalf("NewEphemeralBox: %v", err)
+	}
+	mockDB := &retentionTestDB{
+		settings: db.SystemSetting{
+			ID:                  1,
+			LedgerRetentionDays: 0,
+			AuditRetentionDays:  0,
+			JobRetentionDays:    0,
+			DomainTrashDays:     0,
+			OutboundIpMode:      "auto",
+			PanelBrandName:      "ManekPanel",
+			DefaultDkimSelector: "manekpanel",
+			PanelBasePath:       "/manekpanel",
+			WebmailBasePath:     "/mail",
+		},
+	}
+	sessions := &qaDynamicDB{
+		settings: mockDB.settings,
+		sessions: map[string]db.GetSessionByTokenHashRow{
+			crypto.HashSHA256Hex("owner-tok"): {
+				ID:        uuid.New(),
+				UserID:    uuid.New(),
+				TokenHash: crypto.HashSHA256Hex("owner-tok"),
+				UserEmail: "owner@example.com",
+				UserRole:  "owner",
+				ExpiresAt: time.Now().Add(time.Hour),
+			},
+		},
+		domains: map[string]db.CreateDomainRow{},
+	}
+
+	cfg := config.Load()
+	cfg.Hostname = "panel.example.test"
+	cfg.AllowDevDefaults = true
+
+	// 1. Scheduled maintenance with all 0s must NOT run any PruneOldLedger / Audit / Jobs / Trash queries.
+	srv := newServer(cfg, &db.Store{Q: db.New(mockDB)}, box, nil, nil, nil)
+	srv.runScheduledMaintenance(context.Background())
+
+	joinedZero := strings.Join(mockDB.sqlLog, "\n")
+	for _, forbidden := range []string{
+		"PruneOldLedger",
+		"PruneOldAuditLogs",
+		"PruneOldBackgroundJobs",
+		"PruneOldBackupRuns",
+		"ListExpiredTrashedDomains",
+		"ListExpiredQuarantineItems",
+	} {
+		if strings.Contains(joinedZero, forbidden) {
+			t.Fatalf("expected 0-day retention to skip %s, but SQL was executed", forbidden)
+		}
+	}
+
+	// 2. Enabling only LedgerRetentionDays=45 prunes ledger while still skipping audit/jobs/trash.
+	mockDB.sqlLog = nil
+	mockDB.settings.LedgerRetentionDays = 45
+	srv.runScheduledMaintenance(context.Background())
+	joined45 := strings.Join(mockDB.sqlLog, "\n")
+	if !strings.Contains(joined45, "PruneOldLedger") {
+		t.Fatalf("expected LedgerRetentionDays=45 to invoke PruneOldLedger")
+	}
+	if strings.Contains(joined45, "PruneOldAuditLogs") || strings.Contains(joined45, "ListExpiredTrashedDomains") {
+		t.Fatalf("expected 0-day audit/trash to remain skipped when only ledger=45")
+	}
+
+	// 3. Test PUT /api/v1/admin/retention-settings accepts 0 and rejects negative, and GET /mail/ledger returns total/limit/offset.
+	srvAPI := newServer(cfg, &db.Store{Q: db.New(&combinedLedgerRetentionDB{retentionTestDB: mockDB, sessions: sessions.sessions})}, box, nil, nil, nil)
+
+	reqZero := httptest.NewRequest(http.MethodPut, "/api/v1/admin/retention-settings", strings.NewReader(`{"ledger_retention_days":0,"audit_retention_days":0,"job_retention_days":0,"domain_trash_days":0}`))
+	reqZero.Host = cfg.Hostname
+	reqZero.Header.Set("Content-Type", "application/json")
+	reqZero.Header.Set("Cookie", "panel_session=owner-tok; panel_csrf=csrf1")
+	reqZero.Header.Set("X-CSRF-Token", "csrf1")
+	recZero := httptest.NewRecorder()
+	srvAPI.handler().ServeHTTP(recZero, reqZero)
+	if recZero.Code != http.StatusOK || !strings.Contains(recZero.Body.String(), `"ledger_retention_days":0`) {
+		t.Fatalf("expected retention=0 update 200 OK, got %d: %s", recZero.Code, recZero.Body.String())
+	}
+
+	reqNeg := httptest.NewRequest(http.MethodPut, "/api/v1/admin/retention-settings", strings.NewReader(`{"ledger_retention_days":-1,"audit_retention_days":0,"job_retention_days":0,"domain_trash_days":0}`))
+	reqNeg.Host = cfg.Hostname
+	reqNeg.Header.Set("Content-Type", "application/json")
+	reqNeg.Header.Set("Cookie", "panel_session=owner-tok; panel_csrf=csrf1")
+	reqNeg.Header.Set("X-CSRF-Token", "csrf1")
+	recNeg := httptest.NewRecorder()
+	srvAPI.handler().ServeHTTP(recNeg, reqNeg)
+	if recNeg.Code == http.StatusOK {
+		t.Fatalf("expected negative retention_days to be rejected, got 200")
+	}
+
+	reqPage := httptest.NewRequest(http.MethodGet, "/api/v1/mail/ledger?limit=25&offset=50", nil)
+	reqPage.Host = cfg.Hostname
+	reqPage.Header.Set("Cookie", "panel_session=owner-tok")
+	recPage := httptest.NewRecorder()
+	srvAPI.handler().ServeHTTP(recPage, reqPage)
+	if recPage.Code != http.StatusOK {
+		t.Fatalf("expected /api/v1/mail/ledger 200, got %d: %s", recPage.Code, recPage.Body.String())
+	}
+	bodyStr := recPage.Body.String()
+	if !strings.Contains(bodyStr, `"total":137`) || !strings.Contains(bodyStr, `"limit":25`) || !strings.Contains(bodyStr, `"offset":50`) {
+		t.Fatalf("expected paginated response with total=137, limit=25, offset=50, got: %s", bodyStr)
+	}
+}
+
+type combinedLedgerRetentionDB struct {
+	*retentionTestDB
+	sessions map[string]db.GetSessionByTokenHashRow
+}
+
+func (c *combinedLedgerRetentionDB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if strings.Contains(sql, "FROM sessions s") {
+		tokHash := args[0].(string)
+		sess, ok := c.sessions[tokHash]
+		if !ok {
+			return qaFnRow(func(...any) error { return pgx.ErrNoRows })
+		}
+		return qaFnRow(func(dest ...any) error {
+			*(dest[0].(*uuid.UUID)) = sess.ID
+			*(dest[1].(*uuid.UUID)) = sess.UserID
+			*(dest[2].(*string)) = sess.TokenHash
+			*(dest[3].(*string)) = sess.IpAddr
+			*(dest[4].(*string)) = sess.UserAgent
+			*(dest[5].(*time.Time)) = sess.ExpiresAt
+			*(dest[6].(*time.Time)) = sess.CreatedAt
+			*(dest[7].(*string)) = sess.UserEmail
+			*(dest[8].(*string)) = sess.UserRole
+			*(dest[9].(*bool)) = sess.TotpEnabled
+			*(dest[10].(*pgtype.UUID)) = sess.UserTenantID
+			*(dest[11].(*string)) = sess.UserDisplayName
+			*(dest[12].(*string)) = sess.UserDefaultLandingTab
+			*(dest[13].(*string)) = sess.UserUiDensity
+			return nil
+		})
+	}
+	return c.retentionTestDB.QueryRow(ctx, sql, args...)
 }

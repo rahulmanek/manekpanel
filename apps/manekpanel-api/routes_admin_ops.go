@@ -702,10 +702,10 @@ func (s *server) registerAdminOpsRoutes() {
 				DomainTrashDays     int32 `json:"domain_trash_days"`
 			}
 		}{}
-		out.Body.LedgerRetentionDays = 90
-		out.Body.AuditRetentionDays = 90
-		out.Body.JobRetentionDays = 30
-		out.Body.DomainTrashDays = 7
+		out.Body.LedgerRetentionDays = 0
+		out.Body.AuditRetentionDays = 0
+		out.Body.JobRetentionDays = 0
+		out.Body.DomainTrashDays = 0
 		if st, err := s.store.Q.GetSystemSettings(ctx); err == nil {
 			out.Body.LedgerRetentionDays = st.LedgerRetentionDays
 			out.Body.AuditRetentionDays = st.AuditRetentionDays
@@ -724,10 +724,10 @@ func (s *server) registerAdminOpsRoutes() {
 	}, func(ctx context.Context, in *struct {
 		Cookie string `header:"Cookie"`
 		Body   struct {
-			LedgerRetentionDays int32 `json:"ledger_retention_days" minimum:"7" maximum:"3650"`
-			AuditRetentionDays  int32 `json:"audit_retention_days" minimum:"7" maximum:"3650"`
-			JobRetentionDays    int32 `json:"job_retention_days" minimum:"1" maximum:"365"`
-			DomainTrashDays     int32 `json:"domain_trash_days" minimum:"1" maximum:"90"`
+			LedgerRetentionDays int32 `json:"ledger_retention_days" minimum:"0" maximum:"3650"`
+			AuditRetentionDays  int32 `json:"audit_retention_days" minimum:"0" maximum:"3650"`
+			JobRetentionDays    int32 `json:"job_retention_days" minimum:"0" maximum:"365"`
+			DomainTrashDays     int32 `json:"domain_trash_days" minimum:"0" maximum:"90"`
 		}
 	}) (*struct {
 		Body struct {

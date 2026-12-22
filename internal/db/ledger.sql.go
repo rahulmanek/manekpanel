@@ -34,6 +34,54 @@ func (q *Queries) CountLedgerByDomainMatch(ctx context.Context, arg CountLedgerB
 	return column_1, err
 }
 
+const countLedgerEntries = `-- name: CountLedgerEntries :one
+SELECT COUNT(*)::bigint FROM mail_ledger
+WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
+  AND ($2::text = '' OR final_status = $2)
+  AND ($3::text = '' OR search_text ILIKE '%' || lower($3) || '%' ESCAPE '\')
+`
+
+type CountLedgerEntriesParams struct {
+	Column1 string `json:"column_1"`
+	Column2 string `json:"column_2"`
+	Column3 string `json:"column_3"`
+}
+
+func (q *Queries) CountLedgerEntries(ctx context.Context, arg CountLedgerEntriesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countLedgerEntries, arg.Column1, arg.Column2, arg.Column3)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countLedgerEntriesByTenant = `-- name: CountLedgerEntriesByTenant :one
+SELECT COUNT(*)::bigint FROM mail_ledger l
+JOIN domains d ON d.id = l.domain_id
+WHERE d.tenant_id = $1
+  AND ($2::text = '' OR l.direction = ANY(string_to_array($2, ',')))
+  AND ($3::text = '' OR l.final_status = $3)
+  AND ($4::text = '' OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\')
+`
+
+type CountLedgerEntriesByTenantParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	Column2  string    `json:"column_2"`
+	Column3  string    `json:"column_3"`
+	Column4  string    `json:"column_4"`
+}
+
+func (q *Queries) CountLedgerEntriesByTenant(ctx context.Context, arg CountLedgerEntriesByTenantParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countLedgerEntriesByTenant,
+		arg.TenantID,
+		arg.Column2,
+		arg.Column3,
+		arg.Column4,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createLedgerEntry = `-- name: CreateLedgerEntry :one
 INSERT INTO mail_ledger (
     message_id, stalwart_queue_id, mailbox_id, mailbox_email, domain_id, domain_name,

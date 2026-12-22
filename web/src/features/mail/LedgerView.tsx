@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   ArrowRight,
@@ -12,8 +12,8 @@ import {
   XCircle,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
-import { formatPanelDateTime, resolvePanelTimeZone } from '@/lib/time'
-import { AlertBanner, Badge, Button, Card, Drawer, EmptyState, PageHeader, SkeletonRows } from '@/components/ui'
+import { formatPanelDateTime, formatPanelTimeOnly, resolvePanelTimeZone } from '@/lib/time'
+import { AlertBanner, Badge, Button, Card, Drawer, EmptyState, PageHeader, Pagination, SkeletonRows } from '@/components/ui'
 import type { NavTab } from '@/navigation'
 
 const QUICK_STATUS_FILTERS: Array<{ value: string; label: string }> = [
@@ -97,6 +97,8 @@ export function LedgerView({
   const [status, setStatus] = useState('')
   const [inputQuery, setInputQuery] = useState(initialQuery ?? '')
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery ?? '')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
   const [selectedID, setSelectedID] = useState<string | null>(initialSelectedID ?? null)
   const [sseState, setSseState] = useState<'connecting' | 'connected' | 'reconnecting'>('connecting')
 
@@ -133,8 +135,13 @@ export function LedgerView({
     return parts.join(',') || 'system'
   })()
 
+  useEffect(() => {
+    setPage(1)
+  }, [effectiveDirections, status, debouncedQuery, pageSize])
+
   const ledgerQ = useQuery({
-    queryKey: ['mail-ledger', effectiveDirections, status, debouncedQuery],
+    queryKey: ['mail-ledger', effectiveDirections, status, debouncedQuery, page, pageSize],
+    placeholderData: keepPreviousData,
     queryFn: async () =>
       unwrap(
         await api.GET('/api/v1/mail/ledger', {
@@ -143,6 +150,8 @@ export function LedgerView({
               direction: effectiveDirections,
               status: status || undefined,
               q: debouncedQuery || undefined,
+              limit: pageSize,
+              offset: (page - 1) * pageSize,
             },
           },
         }),
@@ -280,7 +289,7 @@ export function LedgerView({
       </div>
 
       <Card
-        title={`Delivery Log (${(ledgerQ.data?.items ?? []).length})`}
+        title={`Delivery Log (${ledgerQ.data?.total ?? (ledgerQ.data?.items ?? []).length})`}
         subtitle="Click any message row to inspect its step-by-step delivery timeline"
         noPadding
       >
@@ -301,52 +310,66 @@ export function LedgerView({
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
-                <tr>
-                  <th className="px-4 py-2.5">Time</th>
-                  <th className="px-4 py-2.5">Direction / Verdict</th>
-                  <th className="px-4 py-2.5">From → To</th>
-                  <th className="px-4 py-2.5">Subject &amp; Live Reason</th>
-                  <th className="px-4 py-2.5">Route</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant">
-                {(ledgerQ.data?.items ?? []).map((row) => (
-                  <tr
-                    key={row.id}
-                    onClick={() => setSelectedID(row.id)}
-                    className={`cursor-pointer transition ${
-                      selectedID === row.id ? 'bg-surface-container' : 'hover:bg-surface-container/60'
-                    }`}
-                  >
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-on-surface-variant">
-                      {formatPanelDateTime(row.created_at, displayTz)}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <Badge tone={row.direction === 'system' ? 'warn' : row.direction === 'inbound' ? 'info' : 'neutral'}>
-                          {row.direction === 'system' ? 'server' : row.direction}
-                        </Badge>
-                        <Badge tone={toneFor(row.final_status)}>{row.final_status}</Badge>
-                      </div>
-                    </td>
-                    <td className="max-w-xs truncate px-4 py-3 font-mono text-[11px] text-on-surface">
-                      {row.from_addr} → {(row.to_addrs ?? []).join(', ')}
-                    </td>
-                    <td className="max-w-md px-4 py-3">
-                      <div className="truncate font-medium text-on-surface">{row.subject || '(no subject)'}</div>
-                      {row.reason && <div className="truncate font-mono text-[11px] text-on-surface-variant">{row.reason}</div>}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-primary">
-                      {row.route_used || 'direct'}
-                    </td>
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
+                  <tr>
+                    <th className="px-4 py-2.5">Time</th>
+                    <th className="px-4 py-2.5">Direction / Verdict</th>
+                    <th className="px-4 py-2.5">From → To</th>
+                    <th className="px-4 py-2.5">Subject &amp; Live Reason</th>
+                    <th className="px-4 py-2.5">Route</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-outline-variant">
+                  {(ledgerQ.data?.items ?? []).map((row) => (
+                    <tr
+                      key={row.id}
+                      onClick={() => setSelectedID(row.id)}
+                      className={`cursor-pointer transition ${
+                        selectedID === row.id ? 'bg-surface-container' : 'hover:bg-surface-container/60'
+                      }`}
+                    >
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-on-surface-variant">
+                        {formatPanelDateTime(row.created_at, displayTz)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <div className="flex items-center gap-1.5">
+                          <Badge tone={row.direction === 'system' ? 'warn' : row.direction === 'inbound' ? 'info' : 'neutral'}>
+                            {row.direction === 'system' ? 'server' : row.direction}
+                          </Badge>
+                          <Badge tone={toneFor(row.final_status)}>{row.final_status}</Badge>
+                        </div>
+                      </td>
+                      <td className="max-w-xs truncate px-4 py-3 font-mono text-[11px] text-on-surface">
+                        {row.from_addr} → {(row.to_addrs ?? []).join(', ')}
+                      </td>
+                      <td className="max-w-md px-4 py-3">
+                        <div className="truncate font-medium text-on-surface">{row.subject || '(no subject)'}</div>
+                        {row.reason && <div className="truncate font-mono text-[11px] text-on-surface-variant">{row.reason}</div>}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-primary">
+                        {row.route_used || 'direct'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              total={ledgerQ.data?.total ?? (ledgerQ.data?.items ?? []).length}
+              onPageChange={setPage}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize)
+                setPage(1)
+              }}
+              itemLabel="messages"
+              disabled={ledgerQ.isFetching}
+            />
+          </>
         )}
       </Card>
 
@@ -441,7 +464,7 @@ export function LedgerView({
                         </span>
                         {node.timestamp && (
                           <span className="font-mono text-[10px] text-on-surface-variant">
-                            {new Date(node.timestamp).toLocaleTimeString()}
+                            {formatPanelTimeOnly(node.timestamp, displayTz)}
                           </span>
                         )}
                       </div>
@@ -506,7 +529,7 @@ export function LedgerView({
                         <Badge tone={toneFor(ev.status)}>{ev.status}</Badge>
                       </div>
                       <p className="mt-0.5 font-mono text-[10px] text-on-surface-variant">
-                        {new Date(ev.occurred_at).toLocaleString()}
+                        {formatPanelDateTime(ev.occurred_at, displayTz, { includeSeconds: true })}
                       </p>
                       {ev.detail_json != null &&
                       typeof ev.detail_json === 'object' &&

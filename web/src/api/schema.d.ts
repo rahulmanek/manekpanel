@@ -3756,6 +3756,12 @@ export interface components {
              */
             readonly $schema?: string;
             items: components["schemas"]["MailLedger"][] | null;
+            /** Format: int32 */
+            limit: number;
+            /** Format: int32 */
+            offset: number;
+            /** Format: int64 */
+            total: number;
         };
         "Mail-mailbox-policies-getResponse": {
             /**

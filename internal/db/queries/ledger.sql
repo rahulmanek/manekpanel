@@ -63,6 +63,12 @@ WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
 ORDER BY created_at DESC
 LIMIT $4 OFFSET $5;
 
+-- name: CountLedgerEntries :one
+SELECT COUNT(*)::bigint FROM mail_ledger
+WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
+  AND ($2::text = '' OR final_status = $2)
+  AND ($3::text = '' OR search_text ILIKE '%' || lower($3) || '%' ESCAPE '\');
+
 -- name: ListLedgerEntriesByTenant :many
 SELECT l.* FROM mail_ledger l
 JOIN domains d ON d.id = l.domain_id
@@ -72,6 +78,14 @@ WHERE d.tenant_id = $1
   AND ($4::text = '' OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\')
 ORDER BY l.created_at DESC
 LIMIT $5 OFFSET $6;
+
+-- name: CountLedgerEntriesByTenant :one
+SELECT COUNT(*)::bigint FROM mail_ledger l
+JOIN domains d ON d.id = l.domain_id
+WHERE d.tenant_id = $1
+  AND ($2::text = '' OR l.direction = ANY(string_to_array($2, ',')))
+  AND ($3::text = '' OR l.final_status = $3)
+  AND ($4::text = '' OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\');
 
 -- name: InsertMailEvent :one
 INSERT INTO mail_events (ledger_id, stage, status, detail_json)

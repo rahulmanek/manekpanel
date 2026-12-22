@@ -381,22 +381,30 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
     },
   })
 
+  const clampRetention = (raw: string, max: number) => {
+    const n = Math.trunc(Number(raw))
+    if (!Number.isFinite(n) || n < 0) return 0
+    return Math.min(max, n)
+  }
+
+  const fmtRetention = (days: number) => (days === 0 ? 'Off (manual)' : `${days}d`)
+
   const saveRetentionMut = useMutation({
     mutationFn: async () =>
       unwrap(
         await api.PUT('/api/v1/admin/retention-settings', {
           body: {
-            ledger_retention_days: Math.max(7, Number(ledgerDays) || 90),
-            audit_retention_days: Math.max(7, Number(auditDays) || 90),
-            job_retention_days: Math.max(1, Number(jobDays) || 30),
-            domain_trash_days: Math.max(1, Number(trashDays) || 7),
+            ledger_retention_days: clampRetention(ledgerDays, 3650),
+            audit_retention_days: clampRetention(auditDays, 3650),
+            job_retention_days: clampRetention(jobDays, 365),
+            domain_trash_days: clampRetention(trashDays, 90),
           },
         }),
       ),
     onSuccess: (res) => {
       setRetErr('')
       setRetMsg(
-        `Saved: Ledger ${res.ledger_retention_days}d · Audit ${res.audit_retention_days}d · Jobs ${res.job_retention_days}d · Trash ${res.domain_trash_days}d`,
+        `Saved: Ledger ${fmtRetention(res.ledger_retention_days)} · Audit ${fmtRetention(res.audit_retention_days)} · Jobs ${fmtRetention(res.job_retention_days)} · Trash ${fmtRetention(res.domain_trash_days)}`,
       )
       void qc.invalidateQueries({ queryKey: ['admin-retention-settings'] })
     },
@@ -1470,7 +1478,7 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
 
           <Card
             title="Database & Trash Retention Policy"
-            subtitle="Nightly automatic pruning keeps PostgreSQL lean while preserving unresolved Quarantine items"
+            subtitle="Set retention windows per store, or keep 0 to disable auto-cleanup (manual Server Cleanup only)"
           >
             <form
               onSubmit={(e) => {
@@ -1480,14 +1488,17 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
               className="space-y-4"
             >
               <div className="grid gap-4 sm:grid-cols-5 sm:items-end">
-                <Input label="Mail Ledger (days)" type="number" min={7} max={3650} value={ledgerDays} onChange={(e) => setLedgerDays(e.target.value)} className="font-mono" />
-                <Input label="Audit Logs (days)" type="number" min={7} max={3650} value={auditDays} onChange={(e) => setAuditDays(e.target.value)} className="font-mono" />
-                <Input label="Jobs & Backups (days)" type="number" min={1} max={365} value={jobDays} onChange={(e) => setJobDays(e.target.value)} className="font-mono" />
-                <Input label="Domain Trash (days)" type="number" min={1} max={90} value={trashDays} onChange={(e) => setTrashDays(e.target.value)} className="font-mono" />
+                <Input label="Mail Ledger (days)" type="number" min={0} max={3650} value={ledgerDays} onChange={(e) => setLedgerDays(e.target.value)} className="font-mono" />
+                <Input label="Audit Logs (days)" type="number" min={0} max={3650} value={auditDays} onChange={(e) => setAuditDays(e.target.value)} className="font-mono" />
+                <Input label="Jobs & Backups (days)" type="number" min={0} max={365} value={jobDays} onChange={(e) => setJobDays(e.target.value)} className="font-mono" />
+                <Input label="Domain Trash (days)" type="number" min={0} max={90} value={trashDays} onChange={(e) => setTrashDays(e.target.value)} className="font-mono" />
                 <Button type="submit" size="sm" className="w-full" disabled={saveRetentionMut.isPending}>
                   <Database className="h-3.5 w-3.5" /> {saveRetentionMut.isPending ? 'Saving...' : 'Save Policy'}
                 </Button>
               </div>
+              <p className="text-[11px] text-on-surface-variant">
+                Set any field to <code className="font-mono text-on-surface">0</code> to disable automatic deletion (manual Server Cleanup only).
+              </p>
               {retErr && <AlertBanner tone="danger">{retErr}</AlertBanner>}
               {retMsg && <AlertBanner tone="success">{retMsg}</AlertBanner>}
             </form>
