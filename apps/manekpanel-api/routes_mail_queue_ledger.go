@@ -376,7 +376,7 @@ func (s *server) registerMailQueueLedgerRoutes() {
 		Direction string `query:"direction,omitempty"`
 		Status    string `query:"status,omitempty"`
 		Query     string `query:"q,omitempty"`
-		Limit     int32  `query:"limit" default:"50"`
+		Limit     int32  `query:"limit" default:"25"`
 		Offset    int32  `query:"offset" default:"0"`
 	}) (*struct {
 		Body struct {
@@ -392,7 +392,7 @@ func (s *server) registerMailQueueLedgerRoutes() {
 		}
 		limit := in.Limit
 		if limit < 1 {
-			limit = 50
+			limit = 25
 		} else if limit > 200 {
 			limit = 200
 		}

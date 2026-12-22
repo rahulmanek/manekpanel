@@ -98,7 +98,7 @@ export function LedgerView({
   const [inputQuery, setInputQuery] = useState(initialQuery ?? '')
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery ?? '')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(50)
+  const [pageSize, setPageSize] = useState(25)
   const [selectedID, setSelectedID] = useState<string | null>(initialSelectedID ?? null)
   const [sseState, setSseState] = useState<'connecting' | 'connected' | 'reconnecting'>('connecting')
 
