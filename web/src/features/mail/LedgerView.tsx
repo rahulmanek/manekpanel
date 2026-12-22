@@ -21,10 +21,12 @@ import { formatPanelDateTime, formatPanelShortDateTime, formatPanelTimeOnly, get
 import { AlertBanner, Badge, Button, Card, CopyChip, Drawer, EmptyState, PageHeader, Pagination, SkeletonRows } from '@/components/ui'
 import type { NavTab } from '@/navigation'
 
-type TrafficMode = 'mailbox_all' | 'mailbox_in' | 'mailbox_out' | 'server' | 'all'
+type SourceMode = 'mailbox' | 'server' | 'all'
+type DirectionFilter = '' | 'inbound' | 'outbound'
 type SummaryKey = 'all' | 'delivered' | 'relayed' | 'queued' | 'bounced' | 'blocked'
 
-const VALID_TRAFFIC = new Set<TrafficMode>(['mailbox_all', 'mailbox_in', 'mailbox_out', 'server', 'all'])
+const VALID_SOURCES = new Set<SourceMode>(['mailbox', 'server', 'all'])
+const VALID_DIRECTIONS = new Set<DirectionFilter>(['', 'inbound', 'outbound'])
 const VALID_PAGE_SIZES = new Set([25, 50, 100, 200])
 
 const STATUS_TABS: Array<{ value: string; label: string; summaryKey: SummaryKey }> = [
@@ -74,10 +76,32 @@ function formatStatusLabel(st: string): string {
   return STATUS_LABELS[st] ?? st.replace(/_/g, ' ')
 }
 
+function formatRouteLabel(route?: string | null, compact = false): string {
+  const raw = (route ?? '').trim()
+  if (!raw || raw === 'direct') {
+    return compact ? 'Direct' : 'Direct (Server IP)'
+  }
+  if (raw === 'quarantine_release') {
+    return 'Quarantine Release'
+  }
+  const idx = raw.indexOf(':')
+  if (idx > 0) {
+    const prefix = raw.slice(0, idx)
+    const name = raw.slice(idx + 1)
+    if (prefix === 'smarthost') {
+      return compact ? name : `Smarthost · ${name}`
+    }
+    if (compact) return name || prefix
+    return name && name.toLowerCase() !== prefix.toLowerCase() ? `${name} (${prefix})` : name || prefix
+  }
+  return raw
+}
+
 function readInitialLedgerURL(initialQuery?: string | null) {
   if (typeof window === 'undefined' || initialQuery) {
     return {
-      traffic: 'mailbox_all' as TrafficMode,
+      source: 'mailbox' as SourceMode,
+      dir: '' as DirectionFilter,
       domain: '',
       route: '',
       since: '',
@@ -88,13 +112,26 @@ function readInitialLedgerURL(initialQuery?: string | null) {
     }
   }
   const sp = new URLSearchParams(window.location.search)
-  const rawTraffic = (sp.get('traffic') ?? 'mailbox_all') as TrafficMode
+  let rawSource = (sp.get('source') ?? '') as SourceMode
+  let rawDir = (sp.get('dir') ?? '') as DirectionFilter
+  // Backward compatibility if an older ?traffic=... bookmark is opened
+  if (!rawSource) {
+    const legacy = sp.get('traffic') ?? ''
+    if (legacy === 'server') rawSource = 'server'
+    else if (legacy === 'all') rawSource = 'all'
+    else {
+      rawSource = 'mailbox'
+      if (legacy === 'mailbox_in') rawDir = 'inbound'
+      else if (legacy === 'mailbox_out') rawDir = 'outbound'
+    }
+  }
   const rawStatus = sp.get('status') ?? ''
   const rawSince = sp.get('since') ?? ''
   const rawPage = Number(sp.get('page') ?? '1')
   const rawSize = Number(sp.get('size') ?? '25')
   return {
-    traffic: VALID_TRAFFIC.has(rawTraffic) ? rawTraffic : 'mailbox_all',
+    source: VALID_SOURCES.has(rawSource) ? rawSource : 'mailbox',
+    dir: VALID_DIRECTIONS.has(rawDir) ? rawDir : '',
     domain: (sp.get('domain') ?? '').trim(),
     route: (sp.get('route') ?? '').trim(),
     since: VALID_TIMEFRAMES.has(rawSince) ? rawSince : '',
@@ -180,7 +217,8 @@ export function LedgerView({
   const shortTzLabel = useMemo(() => getShortTimeZoneLabel(displayTz), [displayTz])
 
   const initialURL = useMemo(() => readInitialLedgerURL(initialQuery), [])
-  const [traffic, setTraffic] = useState<TrafficMode>(initialURL.traffic)
+  const [sourceMode, setSourceMode] = useState<SourceMode>(initialURL.source)
+  const [dirFilter, setDirFilter] = useState<DirectionFilter>(initialURL.dir)
   const [domainFilter, setDomainFilter] = useState(initialURL.domain)
   const [routeFilter, setRouteFilter] = useState(initialURL.route)
   const [sinceHours, setSinceHours] = useState(initialURL.since)
@@ -227,23 +265,16 @@ export function LedgerView({
 
   const effectiveDirections = useMemo(() => {
     if (!isGlobalAdmin) {
-      if (traffic === 'mailbox_in') return 'inbound'
-      if (traffic === 'mailbox_out') return 'outbound'
-      return 'inbound,outbound'
+      return dirFilter || 'inbound,outbound'
     }
-    switch (traffic) {
-      case 'mailbox_in':
-        return 'inbound'
-      case 'mailbox_out':
-        return 'outbound'
-      case 'server':
-        return 'system'
-      case 'all':
-        return ''
-      default:
-        return 'inbound,outbound'
+    if (sourceMode === 'server') {
+      return 'system'
     }
-  }, [isGlobalAdmin, traffic])
+    if (sourceMode === 'all') {
+      return dirFilter || ''
+    }
+    return dirFilter || 'inbound,outbound'
+  }, [isGlobalAdmin, sourceMode, dirFilter])
 
   const didMountFiltersRef = useRef(false)
   useEffect(() => {
@@ -261,7 +292,9 @@ export function LedgerView({
       if (val && val !== def) url.searchParams.set(key, val)
       else url.searchParams.delete(key)
     }
-    setOrDel('traffic', traffic, 'mailbox_all')
+    url.searchParams.delete('traffic')
+    setOrDel('source', isGlobalAdmin ? sourceMode : 'mailbox', 'mailbox')
+    setOrDel('dir', sourceMode === 'server' ? '' : dirFilter)
     setOrDel('domain', domainFilter)
     setOrDel('route', routeFilter)
     setOrDel('since', sinceHours)
@@ -273,7 +306,7 @@ export function LedgerView({
     if (window.location.pathname + window.location.search + window.location.hash !== next) {
       window.history.replaceState(null, '', next)
     }
-  }, [traffic, domainFilter, routeFilter, sinceHours, status, debouncedQuery, page, pageSize])
+  }, [isGlobalAdmin, sourceMode, dirFilter, domainFilter, routeFilter, sinceHours, status, debouncedQuery, page, pageSize])
 
   const ledgerQ = useQuery({
     queryKey: [
@@ -344,11 +377,13 @@ export function LedgerView({
       routeFilter ||
       sinceHours ||
       status ||
-      traffic !== 'mailbox_all',
+      sourceMode !== 'mailbox' ||
+      dirFilter !== '',
   )
 
   const resetAllFilters = () => {
-    setTraffic('mailbox_all')
+    setSourceMode('mailbox')
+    setDirFilter('')
     setDomainFilter('')
     setRouteFilter('')
     setSinceHours('')
@@ -359,16 +394,28 @@ export function LedgerView({
   }
 
   const routeOptions = useMemo(() => {
-    const opts = new Set<string>(['direct'])
+    const map = new Map<string, string>()
+    map.set('direct', 'Direct (Server IP)')
+    const relayNames = new Set<string>()
     for (const r of relaysQ.data?.items ?? []) {
-      if (r.name) opts.add(r.name)
-      if (r.provider) opts.add(r.provider)
+      const value = r.provider && r.name ? `${r.provider}:${r.name}` : r.name || r.provider
+      if (!value) continue
+      if (r.name) relayNames.add(r.name.toLowerCase())
+      map.set(value, formatRouteLabel(value))
     }
     for (const row of ledgerQ.data?.items ?? []) {
-      if (row.route_used) opts.add(row.route_used)
+      const rt = (row.route_used ?? '').trim()
+      if (!rt || rt === 'direct' || map.has(rt)) continue
+      // Avoid listing a duplicate "smarthost:<name>" entry alongside the configured relay unless actively selected
+      if (rt.startsWith('smarthost:') && relayNames.has(rt.slice('smarthost:'.length).toLowerCase()) && routeFilter !== rt) {
+        continue
+      }
+      map.set(rt, formatRouteLabel(rt))
     }
-    return Array.from(opts).sort((a, b) => (a === 'direct' ? -1 : b === 'direct' ? 1 : a.localeCompare(b)))
-  }, [relaysQ.data?.items, ledgerQ.data?.items])
+    return Array.from(map.entries())
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => (a.value === 'direct' ? -1 : b.value === 'direct' ? 1 : a.label.localeCompare(b.label)))
+  }, [relaysQ.data?.items, ledgerQ.data?.items, routeFilter])
 
   const toneFor = (st: string) => {
     if (st === 'delivered' || st === 'released') return 'success' as const
@@ -405,14 +452,48 @@ export function LedgerView({
           </Badge>
         }
         actions={
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={ledgerQ.isFetching}
-            onClick={() => void qc.invalidateQueries({ queryKey: ['mail-ledger'] })}
-          >
-            <RotateCw className={`h-3.5 w-3.5 ${ledgerQ.isFetching ? 'animate-spin' : ''}`} /> Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isGlobalAdmin && (
+              <div
+                className="inline-flex rounded-md border border-outline-variant bg-surface-container p-0.5 text-xs"
+                role="group"
+                aria-label="Mail source scope"
+              >
+                {([
+                  { id: 'mailbox', label: 'Mailbox Mail' },
+                  { id: 'server', label: 'Server Mail' },
+                  { id: 'all', label: 'All Traffic' },
+                ] as Array<{ id: SourceMode; label: string }>).map((opt) => {
+                  const active = sourceMode === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setSourceMode(opt.id)
+                        if (opt.id === 'server') setDirFilter('')
+                      }}
+                      className={`rounded px-2.5 py-1 font-medium transition ${
+                        active
+                          ? 'bg-primary text-on-primary shadow-sm'
+                          : 'text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={ledgerQ.isFetching}
+              onClick={() => void qc.invalidateQueries({ queryKey: ['mail-ledger'] })}
+            >
+              <RotateCw className={`h-3.5 w-3.5 ${ledgerQ.isFetching ? 'animate-spin' : ''}`} /> Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -500,24 +581,19 @@ export function LedgerView({
           </select>
 
           <select
-            aria-label="Filter traffic source and direction"
-            value={traffic}
-            onChange={(e) => setTraffic(e.target.value as TrafficMode)}
-            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
+            aria-label="Filter direction"
+            value={sourceMode === 'server' ? '' : dirFilter}
+            disabled={sourceMode === 'server'}
+            onChange={(e) => setDirFilter(e.target.value as DirectionFilter)}
+            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isGlobalAdmin ? (
-              <>
-                <option value="mailbox_all">Mailbox · All</option>
-                <option value="mailbox_in">Mailbox · Incoming</option>
-                <option value="mailbox_out">Mailbox · Outgoing</option>
-                <option value="server">Server Mail (System)</option>
-                <option value="all">All Traffic</option>
-              </>
+            {sourceMode === 'server' ? (
+              <option value="">System Outbound</option>
             ) : (
               <>
-                <option value="mailbox_all">All Directions</option>
-                <option value="mailbox_in">Incoming</option>
-                <option value="mailbox_out">Outgoing</option>
+                <option value="">All Directions</option>
+                <option value="inbound">Incoming</option>
+                <option value="outbound">Outgoing</option>
               </>
             )}
           </select>
@@ -526,12 +602,12 @@ export function LedgerView({
             aria-label="Filter by route"
             value={routeFilter}
             onChange={(e) => setRouteFilter(e.target.value)}
-            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 font-mono text-xs text-on-surface focus:border-primary focus:outline-none"
+            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
           >
             <option value="">All Routes</option>
             {routeOptions.map((rt) => (
-              <option key={rt} value={rt}>
-                {rt === 'direct' ? 'direct (Server IP)' : rt}
+              <option key={rt.value} value={rt.value}>
+                {rt.label}
               </option>
             ))}
           </select>
@@ -641,8 +717,8 @@ export function LedgerView({
                             {directionLabel(row.direction)}
                           </Badge>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-primary">
-                          {row.route_used || 'direct'}
+                        <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-primary" title={row.route_used || 'direct'}>
+                          {formatRouteLabel(row.route_used, true)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-2.5 text-right" title={row.final_status}>
                           <Badge tone={toneFor(row.final_status)}>{formatStatusLabel(row.final_status)}</Badge>
@@ -712,7 +788,7 @@ export function LedgerView({
                     {formatPanelDateTime(eventsQ.data.entry.created_at, displayTz, { includeSeconds: true })}
                   </span>
                   <span>
-                    <span className="text-on-surface">Route:</span> {eventsQ.data.entry.route_used || 'direct'}
+                    <span className="text-on-surface">Route:</span> {formatRouteLabel(eventsQ.data.entry.route_used)}
                   </span>
                 </div>
 
@@ -740,7 +816,8 @@ export function LedgerView({
                         setInputQuery(from)
                         setDebouncedQuery(from)
                         if (eventsQ.data!.entry.direction === 'system') {
-                          setTraffic('server')
+                          setSourceMode('server')
+                          setDirFilter('')
                         }
                         setSelectedID(null)
                       }}
