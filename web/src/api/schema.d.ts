@@ -3519,6 +3519,20 @@ export interface components {
             relay_profile_id?: string;
             selected: boolean;
         };
+        LedgerSummaryDTO: {
+            /** Format: int64 */
+            all: number;
+            /** Format: int64 */
+            blocked: number;
+            /** Format: int64 */
+            bounced: number;
+            /** Format: int64 */
+            delivered: number;
+            /** Format: int64 */
+            queued: number;
+            /** Format: int64 */
+            relayed: number;
+        };
         ListFailingDNSChecksRow: {
             actual: string;
             /** Format: date-time */
@@ -3760,6 +3774,7 @@ export interface components {
             limit: number;
             /** Format: int32 */
             offset: number;
+            summary: components["schemas"]["LedgerSummaryDTO"];
             /** Format: int64 */
             total: number;
         };
@@ -8538,6 +8553,9 @@ export interface operations {
                 direction?: string;
                 status?: string;
                 q?: string;
+                domain?: string;
+                route?: string;
+                since_hours?: number;
                 limit?: number;
                 offset?: number;
             };

@@ -94,6 +94,41 @@ export function formatPanelDateTime(
   }
 }
 
+export function getShortTimeZoneLabel(tz: string): string {
+  const safeTz = isValidTimeZone(tz) ? tz : 'UTC'
+  try {
+    const parts = new Intl.DateTimeFormat(undefined, {
+      timeZone: safeTz,
+      timeZoneName: 'short',
+    }).formatToParts(new Date())
+    return parts.find((p) => p.type === 'timeZoneName')?.value ?? safeTz
+  } catch {
+    return safeTz
+  }
+}
+
+export function formatPanelShortDateTime(
+  iso: string | undefined | null,
+  tz: string,
+  empty = '—',
+): string {
+  if (!iso) return empty
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const safeTz = isValidTimeZone(tz) ? tz : 'UTC'
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: safeTz,
+    }).format(d)
+  } catch {
+    return d.toLocaleString()
+  }
+}
+
 export function formatPanelTimeOnly(iso: string | undefined | null, tz: string): string {
   if (!iso) return '—'
   const d = new Date(iso)

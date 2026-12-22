@@ -365,6 +365,15 @@ func (s *server) registerMailQueueLedgerRoutes() {
 		}{Rejected: true}}, nil
 	})
 
+	type LedgerSummaryDTO struct {
+		All       int64 `json:"all"`
+		Delivered int64 `json:"delivered"`
+		Relayed   int64 `json:"relayed"`
+		Queued    int64 `json:"queued"`
+		Bounced   int64 `json:"bounced"`
+		Blocked   int64 `json:"blocked"`
+	}
+
 	huma.Register(s.api, huma.Operation{
 		OperationID: "mail-ledger-list",
 		Method:      http.MethodGet,
@@ -372,18 +381,22 @@ func (s *server) registerMailQueueLedgerRoutes() {
 		Summary:     "Searchable mail delivery & rule decision ledger",
 		Tags:        []string{"Delivery Ledger"},
 	}, func(ctx context.Context, in *struct {
-		Cookie    string `header:"Cookie"`
-		Direction string `query:"direction,omitempty"`
-		Status    string `query:"status,omitempty"`
-		Query     string `query:"q,omitempty"`
-		Limit     int32  `query:"limit" default:"25"`
-		Offset    int32  `query:"offset" default:"0"`
+		Cookie     string `header:"Cookie"`
+		Direction  string `query:"direction,omitempty"`
+		Status     string `query:"status,omitempty"`
+		Query      string `query:"q,omitempty"`
+		Domain     string `query:"domain,omitempty"`
+		Route      string `query:"route,omitempty"`
+		SinceHours int32  `query:"since_hours,omitempty"`
+		Limit      int32  `query:"limit" default:"25"`
+		Offset     int32  `query:"offset" default:"0"`
 	}) (*struct {
 		Body struct {
-			Items  []db.MailLedger `json:"items"`
-			Total  int64           `json:"total"`
-			Limit  int32           `json:"limit"`
-			Offset int32           `json:"offset"`
+			Items   []db.MailLedger  `json:"items"`
+			Total   int64            `json:"total"`
+			Limit   int32            `json:"limit"`
+			Offset  int32            `json:"offset"`
+			Summary LedgerSummaryDTO `json:"summary"`
 		}
 	}, error) {
 		u, err := s.requireRole(ctx, in.Cookie, "owner", "admin", "tenant", "readonly")
@@ -401,39 +414,99 @@ func (s *server) registerMailQueueLedgerRoutes() {
 			offset = 0
 		}
 		q := db.EscapeLike(in.Query)
+		dom := strings.TrimSpace(strings.ToLower(in.Domain))
+		route := strings.TrimSpace(strings.ToLower(in.Route))
+		var since pgtype.Timestamptz
+		if in.SinceHours > 0 {
+			since = pgtype.Timestamptz{
+				Time:  time.Now().Add(-time.Duration(in.SinceHours) * time.Hour),
+				Valid: true,
+			}
+		}
+
 		var rows []db.MailLedger
 		var total int64
+		var summary LedgerSummaryDTO
 		if u.isGlobalAdmin() {
 			rows, err = s.store.Q.ListLedgerEntries(ctx, db.ListLedgerEntriesParams{
-				Column1: in.Direction,
-				Column2: in.Status,
-				Column3: q,
-				Limit:   limit,
-				Offset:  offset,
+				Column1:    in.Direction,
+				Column2:    in.Status,
+				Column3:    q,
+				Limit:      limit,
+				Offset:     offset,
+				DomainName: dom,
+				RouteUsed:  route,
+				Since:      since,
 			})
 			if err == nil {
 				total, err = s.store.Q.CountLedgerEntries(ctx, db.CountLedgerEntriesParams{
-					Column1: in.Direction,
-					Column2: in.Status,
-					Column3: q,
+					Column1:    in.Direction,
+					Column2:    in.Status,
+					Column3:    q,
+					DomainName: dom,
+					RouteUsed:  route,
+					Since:      since,
 				})
+			}
+			if err == nil {
+				if sumRow, sErr := s.store.Q.GetLedgerSummaryCounts(ctx, db.GetLedgerSummaryCountsParams{
+					Column1:    in.Direction,
+					Column2:    q,
+					DomainName: dom,
+					RouteUsed:  route,
+					Since:      since,
+				}); sErr == nil {
+					summary = LedgerSummaryDTO{
+						All:       sumRow.TotalCount,
+						Delivered: sumRow.DeliveredCount,
+						Relayed:   sumRow.RelayedCount,
+						Queued:    sumRow.QueuedCount,
+						Bounced:   sumRow.BouncedCount,
+						Blocked:   sumRow.BlockedCount,
+					}
+				}
 			}
 		} else {
 			rows, err = s.store.Q.ListLedgerEntriesByTenant(ctx, db.ListLedgerEntriesByTenantParams{
-				TenantID: u.TenantID,
-				Column2:  in.Direction,
-				Column3:  in.Status,
-				Column4:  q,
-				Limit:    limit,
-				Offset:   offset,
+				TenantID:   u.TenantID,
+				Column2:    in.Direction,
+				Column3:    in.Status,
+				Column4:    q,
+				Limit:      limit,
+				Offset:     offset,
+				DomainName: dom,
+				RouteUsed:  route,
+				Since:      since,
 			})
 			if err == nil {
 				total, err = s.store.Q.CountLedgerEntriesByTenant(ctx, db.CountLedgerEntriesByTenantParams{
-					TenantID: u.TenantID,
-					Column2:  in.Direction,
-					Column3:  in.Status,
-					Column4:  q,
+					TenantID:   u.TenantID,
+					Column2:    in.Direction,
+					Column3:    in.Status,
+					Column4:    q,
+					DomainName: dom,
+					RouteUsed:  route,
+					Since:      since,
 				})
+			}
+			if err == nil {
+				if sumRow, sErr := s.store.Q.GetLedgerSummaryCountsByTenant(ctx, db.GetLedgerSummaryCountsByTenantParams{
+					TenantID:   u.TenantID,
+					Column2:    in.Direction,
+					Column3:    q,
+					DomainName: dom,
+					RouteUsed:  route,
+					Since:      since,
+				}); sErr == nil {
+					summary = LedgerSummaryDTO{
+						All:       sumRow.TotalCount,
+						Delivered: sumRow.DeliveredCount,
+						Relayed:   sumRow.RelayedCount,
+						Queued:    sumRow.QueuedCount,
+						Bounced:   sumRow.BouncedCount,
+						Blocked:   sumRow.BlockedCount,
+					}
+				}
 			}
 		}
 		if err != nil {
@@ -444,17 +517,19 @@ func (s *server) registerMailQueueLedgerRoutes() {
 		}
 		return &struct {
 			Body struct {
-				Items  []db.MailLedger `json:"items"`
-				Total  int64           `json:"total"`
-				Limit  int32           `json:"limit"`
-				Offset int32           `json:"offset"`
+				Items   []db.MailLedger  `json:"items"`
+				Total   int64            `json:"total"`
+				Limit   int32            `json:"limit"`
+				Offset  int32            `json:"offset"`
+				Summary LedgerSummaryDTO `json:"summary"`
 			}
 		}{Body: struct {
-			Items  []db.MailLedger `json:"items"`
-			Total  int64           `json:"total"`
-			Limit  int32           `json:"limit"`
-			Offset int32           `json:"offset"`
-		}{Items: rows, Total: total, Limit: limit, Offset: offset}}, nil
+			Items   []db.MailLedger  `json:"items"`
+			Total   int64            `json:"total"`
+			Limit   int32            `json:"limit"`
+			Offset  int32            `json:"offset"`
+			Summary LedgerSummaryDTO `json:"summary"`
+		}{Items: rows, Total: total, Limit: limit, Offset: offset, Summary: summary}}, nil
 	})
 
 	huma.Register(s.api, huma.Operation{

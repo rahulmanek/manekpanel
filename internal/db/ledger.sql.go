@@ -37,18 +37,37 @@ func (q *Queries) CountLedgerByDomainMatch(ctx context.Context, arg CountLedgerB
 const countLedgerEntries = `-- name: CountLedgerEntries :one
 SELECT COUNT(*)::bigint FROM mail_ledger
 WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
-  AND ($2::text = '' OR final_status = $2)
-  AND ($3::text = '' OR search_text ILIKE '%' || lower($3) || '%' ESCAPE '\')
+  AND ($2::text = '' OR final_status = ANY(string_to_array($2, ',')))
+  AND (
+      $3::text = ''
+      OR search_text ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(reason) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(stalwart_queue_id) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(message_id) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+  )
+  AND ($4::text = '' OR lower(domain_name) = lower($4))
+  AND ($5::text = '' OR lower(route_used) = lower($5))
+  AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz)
 `
 
 type CountLedgerEntriesParams struct {
-	Column1 string `json:"column_1"`
-	Column2 string `json:"column_2"`
-	Column3 string `json:"column_3"`
+	Column1    string             `json:"column_1"`
+	Column2    string             `json:"column_2"`
+	Column3    string             `json:"column_3"`
+	DomainName string             `json:"domain_name"`
+	RouteUsed  string             `json:"route_used"`
+	Since      pgtype.Timestamptz `json:"since"`
 }
 
 func (q *Queries) CountLedgerEntries(ctx context.Context, arg CountLedgerEntriesParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countLedgerEntries, arg.Column1, arg.Column2, arg.Column3)
+	row := q.db.QueryRow(ctx, countLedgerEntries,
+		arg.Column1,
+		arg.Column2,
+		arg.Column3,
+		arg.DomainName,
+		arg.RouteUsed,
+		arg.Since,
+	)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -59,15 +78,27 @@ SELECT COUNT(*)::bigint FROM mail_ledger l
 JOIN domains d ON d.id = l.domain_id
 WHERE d.tenant_id = $1
   AND ($2::text = '' OR l.direction = ANY(string_to_array($2, ',')))
-  AND ($3::text = '' OR l.final_status = $3)
-  AND ($4::text = '' OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\')
+  AND ($3::text = '' OR l.final_status = ANY(string_to_array($3, ',')))
+  AND (
+      $4::text = ''
+      OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\'
+      OR lower(l.reason) ILIKE '%' || lower($4) || '%' ESCAPE '\'
+      OR lower(l.stalwart_queue_id) ILIKE '%' || lower($4) || '%' ESCAPE '\'
+      OR lower(l.message_id) ILIKE '%' || lower($4) || '%' ESCAPE '\'
+  )
+  AND ($5::text = '' OR lower(l.domain_name) = lower($5))
+  AND ($6::text = '' OR lower(l.route_used) = lower($6))
+  AND ($7::timestamptz IS NULL OR l.created_at >= $7::timestamptz)
 `
 
 type CountLedgerEntriesByTenantParams struct {
-	TenantID uuid.UUID `json:"tenant_id"`
-	Column2  string    `json:"column_2"`
-	Column3  string    `json:"column_3"`
-	Column4  string    `json:"column_4"`
+	TenantID   uuid.UUID          `json:"tenant_id"`
+	Column2    string             `json:"column_2"`
+	Column3    string             `json:"column_3"`
+	Column4    string             `json:"column_4"`
+	DomainName string             `json:"domain_name"`
+	RouteUsed  string             `json:"route_used"`
+	Since      pgtype.Timestamptz `json:"since"`
 }
 
 func (q *Queries) CountLedgerEntriesByTenant(ctx context.Context, arg CountLedgerEntriesByTenantParams) (int64, error) {
@@ -76,6 +107,9 @@ func (q *Queries) CountLedgerEntriesByTenant(ctx context.Context, arg CountLedge
 		arg.Column2,
 		arg.Column3,
 		arg.Column4,
+		arg.DomainName,
+		arg.RouteUsed,
+		arg.Since,
 	)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -349,6 +383,128 @@ func (q *Queries) GetLedgerEntry(ctx context.Context, id uuid.UUID) (MailLedger,
 	return i, err
 }
 
+const getLedgerSummaryCounts = `-- name: GetLedgerSummaryCounts :one
+SELECT
+    COUNT(*)::bigint AS total_count,
+    COUNT(*) FILTER (WHERE final_status IN ('delivered', 'released'))::bigint AS delivered_count,
+    COUNT(*) FILTER (WHERE final_status = 'relayed')::bigint AS relayed_count,
+    COUNT(*) FILTER (WHERE final_status IN ('deferred', 'queued', 'delivering', 'accepted'))::bigint AS queued_count,
+    COUNT(*) FILTER (WHERE final_status IN ('bounced', 'partial'))::bigint AS bounced_count,
+    COUNT(*) FILTER (WHERE final_status IN ('blocked', 'quarantined', 'discarded', 'rate_limited', 'rejected_quarantine', 'spam_complaint'))::bigint AS blocked_count
+FROM mail_ledger
+WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
+  AND (
+      $2::text = ''
+      OR search_text ILIKE '%' || lower($2) || '%' ESCAPE '\'
+      OR lower(reason) ILIKE '%' || lower($2) || '%' ESCAPE '\'
+      OR lower(stalwart_queue_id) ILIKE '%' || lower($2) || '%' ESCAPE '\'
+      OR lower(message_id) ILIKE '%' || lower($2) || '%' ESCAPE '\'
+  )
+  AND ($3::text = '' OR lower(domain_name) = lower($3))
+  AND ($4::text = '' OR lower(route_used) = lower($4))
+  AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz)
+`
+
+type GetLedgerSummaryCountsParams struct {
+	Column1    string             `json:"column_1"`
+	Column2    string             `json:"column_2"`
+	DomainName string             `json:"domain_name"`
+	RouteUsed  string             `json:"route_used"`
+	Since      pgtype.Timestamptz `json:"since"`
+}
+
+type GetLedgerSummaryCountsRow struct {
+	TotalCount     int64 `json:"total_count"`
+	DeliveredCount int64 `json:"delivered_count"`
+	RelayedCount   int64 `json:"relayed_count"`
+	QueuedCount    int64 `json:"queued_count"`
+	BouncedCount   int64 `json:"bounced_count"`
+	BlockedCount   int64 `json:"blocked_count"`
+}
+
+func (q *Queries) GetLedgerSummaryCounts(ctx context.Context, arg GetLedgerSummaryCountsParams) (GetLedgerSummaryCountsRow, error) {
+	row := q.db.QueryRow(ctx, getLedgerSummaryCounts,
+		arg.Column1,
+		arg.Column2,
+		arg.DomainName,
+		arg.RouteUsed,
+		arg.Since,
+	)
+	var i GetLedgerSummaryCountsRow
+	err := row.Scan(
+		&i.TotalCount,
+		&i.DeliveredCount,
+		&i.RelayedCount,
+		&i.QueuedCount,
+		&i.BouncedCount,
+		&i.BlockedCount,
+	)
+	return i, err
+}
+
+const getLedgerSummaryCountsByTenant = `-- name: GetLedgerSummaryCountsByTenant :one
+SELECT
+    COUNT(*)::bigint AS total_count,
+    COUNT(*) FILTER (WHERE l.final_status IN ('delivered', 'released'))::bigint AS delivered_count,
+    COUNT(*) FILTER (WHERE l.final_status = 'relayed')::bigint AS relayed_count,
+    COUNT(*) FILTER (WHERE l.final_status IN ('deferred', 'queued', 'delivering', 'accepted'))::bigint AS queued_count,
+    COUNT(*) FILTER (WHERE l.final_status IN ('bounced', 'partial'))::bigint AS bounced_count,
+    COUNT(*) FILTER (WHERE l.final_status IN ('blocked', 'quarantined', 'discarded', 'rate_limited', 'rejected_quarantine', 'spam_complaint'))::bigint AS blocked_count
+FROM mail_ledger l
+JOIN domains d ON d.id = l.domain_id
+WHERE d.tenant_id = $1
+  AND ($2::text = '' OR l.direction = ANY(string_to_array($2, ',')))
+  AND (
+      $3::text = ''
+      OR l.search_text ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(l.reason) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(l.stalwart_queue_id) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(l.message_id) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+  )
+  AND ($4::text = '' OR lower(l.domain_name) = lower($4))
+  AND ($5::text = '' OR lower(l.route_used) = lower($5))
+  AND ($6::timestamptz IS NULL OR l.created_at >= $6::timestamptz)
+`
+
+type GetLedgerSummaryCountsByTenantParams struct {
+	TenantID   uuid.UUID          `json:"tenant_id"`
+	Column2    string             `json:"column_2"`
+	Column3    string             `json:"column_3"`
+	DomainName string             `json:"domain_name"`
+	RouteUsed  string             `json:"route_used"`
+	Since      pgtype.Timestamptz `json:"since"`
+}
+
+type GetLedgerSummaryCountsByTenantRow struct {
+	TotalCount     int64 `json:"total_count"`
+	DeliveredCount int64 `json:"delivered_count"`
+	RelayedCount   int64 `json:"relayed_count"`
+	QueuedCount    int64 `json:"queued_count"`
+	BouncedCount   int64 `json:"bounced_count"`
+	BlockedCount   int64 `json:"blocked_count"`
+}
+
+func (q *Queries) GetLedgerSummaryCountsByTenant(ctx context.Context, arg GetLedgerSummaryCountsByTenantParams) (GetLedgerSummaryCountsByTenantRow, error) {
+	row := q.db.QueryRow(ctx, getLedgerSummaryCountsByTenant,
+		arg.TenantID,
+		arg.Column2,
+		arg.Column3,
+		arg.DomainName,
+		arg.RouteUsed,
+		arg.Since,
+	)
+	var i GetLedgerSummaryCountsByTenantRow
+	err := row.Scan(
+		&i.TotalCount,
+		&i.DeliveredCount,
+		&i.RelayedCount,
+		&i.QueuedCount,
+		&i.BouncedCount,
+		&i.BlockedCount,
+	)
+	return i, err
+}
+
 const getMailStats24h = `-- name: GetMailStats24h :one
 SELECT
     COUNT(*)::int AS total_24h,
@@ -534,18 +690,30 @@ func (q *Queries) ListExpiredQuarantineItems(ctx context.Context, days int32) ([
 const listLedgerEntries = `-- name: ListLedgerEntries :many
 SELECT id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at FROM mail_ledger
 WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
-  AND ($2::text = '' OR final_status = $2)
-  AND ($3::text = '' OR search_text ILIKE '%' || lower($3) || '%' ESCAPE '\')
+  AND ($2::text = '' OR final_status = ANY(string_to_array($2, ',')))
+  AND (
+      $3::text = ''
+      OR search_text ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(reason) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(stalwart_queue_id) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(message_id) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+  )
+  AND ($6::text = '' OR lower(domain_name) = lower($6))
+  AND ($7::text = '' OR lower(route_used) = lower($7))
+  AND ($8::timestamptz IS NULL OR created_at >= $8::timestamptz)
 ORDER BY created_at DESC
 LIMIT $4 OFFSET $5
 `
 
 type ListLedgerEntriesParams struct {
-	Column1 string `json:"column_1"`
-	Column2 string `json:"column_2"`
-	Column3 string `json:"column_3"`
-	Limit   int32  `json:"limit"`
-	Offset  int32  `json:"offset"`
+	Column1    string             `json:"column_1"`
+	Column2    string             `json:"column_2"`
+	Column3    string             `json:"column_3"`
+	Limit      int32              `json:"limit"`
+	Offset     int32              `json:"offset"`
+	DomainName string             `json:"domain_name"`
+	RouteUsed  string             `json:"route_used"`
+	Since      pgtype.Timestamptz `json:"since"`
 }
 
 func (q *Queries) ListLedgerEntries(ctx context.Context, arg ListLedgerEntriesParams) ([]MailLedger, error) {
@@ -555,6 +723,9 @@ func (q *Queries) ListLedgerEntries(ctx context.Context, arg ListLedgerEntriesPa
 		arg.Column3,
 		arg.Limit,
 		arg.Offset,
+		arg.DomainName,
+		arg.RouteUsed,
+		arg.Since,
 	)
 	if err != nil {
 		return nil, err
@@ -600,19 +771,31 @@ SELECT l.id, l.message_id, l.stalwart_queue_id, l.domain_id, l.domain_name, l.ma
 JOIN domains d ON d.id = l.domain_id
 WHERE d.tenant_id = $1
   AND ($2::text = '' OR l.direction = ANY(string_to_array($2, ',')))
-  AND ($3::text = '' OR l.final_status = $3)
-  AND ($4::text = '' OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\')
+  AND ($3::text = '' OR l.final_status = ANY(string_to_array($3, ',')))
+  AND (
+      $4::text = ''
+      OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\'
+      OR lower(l.reason) ILIKE '%' || lower($4) || '%' ESCAPE '\'
+      OR lower(l.stalwart_queue_id) ILIKE '%' || lower($4) || '%' ESCAPE '\'
+      OR lower(l.message_id) ILIKE '%' || lower($4) || '%' ESCAPE '\'
+  )
+  AND ($7::text = '' OR lower(l.domain_name) = lower($7))
+  AND ($8::text = '' OR lower(l.route_used) = lower($8))
+  AND ($9::timestamptz IS NULL OR l.created_at >= $9::timestamptz)
 ORDER BY l.created_at DESC
 LIMIT $5 OFFSET $6
 `
 
 type ListLedgerEntriesByTenantParams struct {
-	TenantID uuid.UUID `json:"tenant_id"`
-	Column2  string    `json:"column_2"`
-	Column3  string    `json:"column_3"`
-	Column4  string    `json:"column_4"`
-	Limit    int32     `json:"limit"`
-	Offset   int32     `json:"offset"`
+	TenantID   uuid.UUID          `json:"tenant_id"`
+	Column2    string             `json:"column_2"`
+	Column3    string             `json:"column_3"`
+	Column4    string             `json:"column_4"`
+	Limit      int32              `json:"limit"`
+	Offset     int32              `json:"offset"`
+	DomainName string             `json:"domain_name"`
+	RouteUsed  string             `json:"route_used"`
+	Since      pgtype.Timestamptz `json:"since"`
 }
 
 func (q *Queries) ListLedgerEntriesByTenant(ctx context.Context, arg ListLedgerEntriesByTenantParams) ([]MailLedger, error) {
@@ -623,6 +806,9 @@ func (q *Queries) ListLedgerEntriesByTenant(ctx context.Context, arg ListLedgerE
 		arg.Column4,
 		arg.Limit,
 		arg.Offset,
+		arg.DomainName,
+		arg.RouteUsed,
+		arg.Since,
 	)
 	if err != nil {
 		return nil, err

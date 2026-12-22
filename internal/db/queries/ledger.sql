@@ -58,24 +58,72 @@ ORDER BY id ASC;
 -- name: ListLedgerEntries :many
 SELECT * FROM mail_ledger
 WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
-  AND ($2::text = '' OR final_status = $2)
-  AND ($3::text = '' OR search_text ILIKE '%' || lower($3) || '%' ESCAPE '\')
+  AND ($2::text = '' OR final_status = ANY(string_to_array($2, ',')))
+  AND (
+      $3::text = ''
+      OR search_text ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(reason) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(stalwart_queue_id) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(message_id) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+  )
+  AND (sqlc.arg('domain_name')::text = '' OR lower(domain_name) = lower(sqlc.arg('domain_name')))
+  AND (sqlc.arg('route_used')::text = '' OR lower(route_used) = lower(sqlc.arg('route_used')))
+  AND (sqlc.narg('since')::timestamptz IS NULL OR created_at >= sqlc.narg('since')::timestamptz)
 ORDER BY created_at DESC
 LIMIT $4 OFFSET $5;
 
 -- name: CountLedgerEntries :one
 SELECT COUNT(*)::bigint FROM mail_ledger
 WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
-  AND ($2::text = '' OR final_status = $2)
-  AND ($3::text = '' OR search_text ILIKE '%' || lower($3) || '%' ESCAPE '\');
+  AND ($2::text = '' OR final_status = ANY(string_to_array($2, ',')))
+  AND (
+      $3::text = ''
+      OR search_text ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(reason) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(stalwart_queue_id) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(message_id) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+  )
+  AND (sqlc.arg('domain_name')::text = '' OR lower(domain_name) = lower(sqlc.arg('domain_name')))
+  AND (sqlc.arg('route_used')::text = '' OR lower(route_used) = lower(sqlc.arg('route_used')))
+  AND (sqlc.narg('since')::timestamptz IS NULL OR created_at >= sqlc.narg('since')::timestamptz);
+
+-- name: GetLedgerSummaryCounts :one
+SELECT
+    COUNT(*)::bigint AS total_count,
+    COUNT(*) FILTER (WHERE final_status IN ('delivered', 'released'))::bigint AS delivered_count,
+    COUNT(*) FILTER (WHERE final_status = 'relayed')::bigint AS relayed_count,
+    COUNT(*) FILTER (WHERE final_status IN ('deferred', 'queued', 'delivering', 'accepted'))::bigint AS queued_count,
+    COUNT(*) FILTER (WHERE final_status IN ('bounced', 'partial'))::bigint AS bounced_count,
+    COUNT(*) FILTER (WHERE final_status IN ('blocked', 'quarantined', 'discarded', 'rate_limited', 'rejected_quarantine', 'spam_complaint'))::bigint AS blocked_count
+FROM mail_ledger
+WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
+  AND (
+      $2::text = ''
+      OR search_text ILIKE '%' || lower($2) || '%' ESCAPE '\'
+      OR lower(reason) ILIKE '%' || lower($2) || '%' ESCAPE '\'
+      OR lower(stalwart_queue_id) ILIKE '%' || lower($2) || '%' ESCAPE '\'
+      OR lower(message_id) ILIKE '%' || lower($2) || '%' ESCAPE '\'
+  )
+  AND (sqlc.arg('domain_name')::text = '' OR lower(domain_name) = lower(sqlc.arg('domain_name')))
+  AND (sqlc.arg('route_used')::text = '' OR lower(route_used) = lower(sqlc.arg('route_used')))
+  AND (sqlc.narg('since')::timestamptz IS NULL OR created_at >= sqlc.narg('since')::timestamptz);
 
 -- name: ListLedgerEntriesByTenant :many
 SELECT l.* FROM mail_ledger l
 JOIN domains d ON d.id = l.domain_id
 WHERE d.tenant_id = $1
   AND ($2::text = '' OR l.direction = ANY(string_to_array($2, ',')))
-  AND ($3::text = '' OR l.final_status = $3)
-  AND ($4::text = '' OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\')
+  AND ($3::text = '' OR l.final_status = ANY(string_to_array($3, ',')))
+  AND (
+      $4::text = ''
+      OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\'
+      OR lower(l.reason) ILIKE '%' || lower($4) || '%' ESCAPE '\'
+      OR lower(l.stalwart_queue_id) ILIKE '%' || lower($4) || '%' ESCAPE '\'
+      OR lower(l.message_id) ILIKE '%' || lower($4) || '%' ESCAPE '\'
+  )
+  AND (sqlc.arg('domain_name')::text = '' OR lower(l.domain_name) = lower(sqlc.arg('domain_name')))
+  AND (sqlc.arg('route_used')::text = '' OR lower(l.route_used) = lower(sqlc.arg('route_used')))
+  AND (sqlc.narg('since')::timestamptz IS NULL OR l.created_at >= sqlc.narg('since')::timestamptz)
 ORDER BY l.created_at DESC
 LIMIT $5 OFFSET $6;
 
@@ -84,8 +132,40 @@ SELECT COUNT(*)::bigint FROM mail_ledger l
 JOIN domains d ON d.id = l.domain_id
 WHERE d.tenant_id = $1
   AND ($2::text = '' OR l.direction = ANY(string_to_array($2, ',')))
-  AND ($3::text = '' OR l.final_status = $3)
-  AND ($4::text = '' OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\');
+  AND ($3::text = '' OR l.final_status = ANY(string_to_array($3, ',')))
+  AND (
+      $4::text = ''
+      OR l.search_text ILIKE '%' || lower($4) || '%' ESCAPE '\'
+      OR lower(l.reason) ILIKE '%' || lower($4) || '%' ESCAPE '\'
+      OR lower(l.stalwart_queue_id) ILIKE '%' || lower($4) || '%' ESCAPE '\'
+      OR lower(l.message_id) ILIKE '%' || lower($4) || '%' ESCAPE '\'
+  )
+  AND (sqlc.arg('domain_name')::text = '' OR lower(l.domain_name) = lower(sqlc.arg('domain_name')))
+  AND (sqlc.arg('route_used')::text = '' OR lower(l.route_used) = lower(sqlc.arg('route_used')))
+  AND (sqlc.narg('since')::timestamptz IS NULL OR l.created_at >= sqlc.narg('since')::timestamptz);
+
+-- name: GetLedgerSummaryCountsByTenant :one
+SELECT
+    COUNT(*)::bigint AS total_count,
+    COUNT(*) FILTER (WHERE l.final_status IN ('delivered', 'released'))::bigint AS delivered_count,
+    COUNT(*) FILTER (WHERE l.final_status = 'relayed')::bigint AS relayed_count,
+    COUNT(*) FILTER (WHERE l.final_status IN ('deferred', 'queued', 'delivering', 'accepted'))::bigint AS queued_count,
+    COUNT(*) FILTER (WHERE l.final_status IN ('bounced', 'partial'))::bigint AS bounced_count,
+    COUNT(*) FILTER (WHERE l.final_status IN ('blocked', 'quarantined', 'discarded', 'rate_limited', 'rejected_quarantine', 'spam_complaint'))::bigint AS blocked_count
+FROM mail_ledger l
+JOIN domains d ON d.id = l.domain_id
+WHERE d.tenant_id = $1
+  AND ($2::text = '' OR l.direction = ANY(string_to_array($2, ',')))
+  AND (
+      $3::text = ''
+      OR l.search_text ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(l.reason) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(l.stalwart_queue_id) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+      OR lower(l.message_id) ILIKE '%' || lower($3) || '%' ESCAPE '\'
+  )
+  AND (sqlc.arg('domain_name')::text = '' OR lower(l.domain_name) = lower(sqlc.arg('domain_name')))
+  AND (sqlc.arg('route_used')::text = '' OR lower(l.route_used) = lower(sqlc.arg('route_used')))
+  AND (sqlc.narg('since')::timestamptz IS NULL OR l.created_at >= sqlc.narg('since')::timestamptz);
 
 -- name: InsertMailEvent :one
 INSERT INTO mail_events (ledger_id, stage, status, detail_json)

@@ -2198,6 +2198,16 @@ func (r *retentionTestDB) QueryRow(_ context.Context, sql string, args ...any) p
 			*(dest[0].(*int64)) = 137
 			return nil
 		})
+	case strings.Contains(sql, "name: GetLedgerSummaryCounts"):
+		return qaFnRow(func(dest ...any) error {
+			*(dest[0].(*int64)) = 137
+			*(dest[1].(*int64)) = 120
+			*(dest[2].(*int64)) = 10
+			*(dest[3].(*int64)) = 2
+			*(dest[4].(*int64)) = 4
+			*(dest[5].(*int64)) = 1
+			return nil
+		})
 	case strings.Contains(sql, "name: UpsertRetentionSettings"):
 		r.settings.LedgerRetentionDays = args[0].(int32)
 		r.settings.AuditRetentionDays = args[1].(int32)
@@ -2341,7 +2351,7 @@ func TestLedgerPaginationAndZeroRetention(t *testing.T) {
 		t.Fatalf("expected negative retention_days to be rejected, got 200")
 	}
 
-	reqPage := httptest.NewRequest(http.MethodGet, "/api/v1/mail/ledger?limit=25&offset=50", nil)
+	reqPage := httptest.NewRequest(http.MethodGet, "/api/v1/mail/ledger?limit=25&offset=50&domain=acme.test&route=direct&since_hours=24", nil)
 	reqPage.Host = cfg.Hostname
 	reqPage.Header.Set("Cookie", "panel_session=owner-tok")
 	recPage := httptest.NewRecorder()
@@ -2350,8 +2360,8 @@ func TestLedgerPaginationAndZeroRetention(t *testing.T) {
 		t.Fatalf("expected /api/v1/mail/ledger 200, got %d: %s", recPage.Code, recPage.Body.String())
 	}
 	bodyStr := recPage.Body.String()
-	if !strings.Contains(bodyStr, `"total":137`) || !strings.Contains(bodyStr, `"limit":25`) || !strings.Contains(bodyStr, `"offset":50`) {
-		t.Fatalf("expected paginated response with total=137, limit=25, offset=50, got: %s", bodyStr)
+	if !strings.Contains(bodyStr, `"total":137`) || !strings.Contains(bodyStr, `"limit":25`) || !strings.Contains(bodyStr, `"offset":50`) || !strings.Contains(bodyStr, `"delivered":120`) {
+		t.Fatalf("expected paginated response with total=137, limit=25, offset=50, summary, got: %s", bodyStr)
 	}
 }
 

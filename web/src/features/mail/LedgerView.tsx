@@ -1,30 +1,46 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Clock,
+  Filter,
   MinusCircle,
   Radio,
+  RotateCcw,
+  RotateCw,
   ScrollText,
   Search,
   XCircle,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
-import { formatPanelDateTime, formatPanelTimeOnly, resolvePanelTimeZone } from '@/lib/time'
+import { formatPanelDateTime, formatPanelShortDateTime, formatPanelTimeOnly, getShortTimeZoneLabel, resolvePanelTimeZone } from '@/lib/time'
 import { AlertBanner, Badge, Button, Card, Drawer, EmptyState, PageHeader, Pagination, SkeletonRows } from '@/components/ui'
 import type { NavTab } from '@/navigation'
 
-const QUICK_STATUS_FILTERS: Array<{ value: string; label: string }> = [
-  { value: '', label: 'All Messages' },
-  { value: 'delivered', label: 'Delivered' },
-  { value: 'relayed', label: 'Relayed (At Provider)' },
-  { value: 'deferred', label: 'Retrying (Queue)' },
-  { value: 'bounced', label: 'Bounced (Failed)' },
-  { value: 'quarantined', label: 'Quarantined' },
-  { value: 'blocked', label: 'Blocked' },
-  { value: 'partial', label: 'Partial' },
+type TrafficMode = 'mailbox_all' | 'mailbox_in' | 'mailbox_out' | 'server' | 'all'
+type SummaryKey = 'all' | 'delivered' | 'relayed' | 'queued' | 'bounced' | 'blocked'
+
+const STATUS_PILLS: Array<{ value: string; label: string; summaryKey: SummaryKey }> = [
+  { value: '', label: 'All', summaryKey: 'all' },
+  { value: 'delivered,released', label: 'Delivered', summaryKey: 'delivered' },
+  { value: 'relayed', label: 'Relayed', summaryKey: 'relayed' },
+  { value: 'deferred,queued,delivering,accepted', label: 'In Queue', summaryKey: 'queued' },
+  { value: 'bounced,partial', label: 'Bounced', summaryKey: 'bounced' },
+  {
+    value: 'blocked,quarantined,discarded,rate_limited,rejected_quarantine,spam_complaint',
+    label: 'Blocked / Held',
+    summaryKey: 'blocked',
+  },
+]
+
+const TIMEFRAME_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: '', label: 'All Time' },
+  { value: '1', label: 'Last 1h' },
+  { value: '24', label: 'Last 24h' },
+  { value: '168', label: 'Last 7 Days' },
+  { value: '720', label: 'Last 30 Days' },
 ]
 
 function nodeIcon(status: string) {
@@ -70,6 +86,13 @@ function actionTabLabel(tab?: string) {
   }
 }
 
+function directionLabel(dir: string) {
+  if (dir === 'system') return 'Server'
+  if (dir === 'inbound') return 'Incoming'
+  if (dir === 'outbound') return 'Outgoing'
+  return dir
+}
+
 export function LedgerView({
   initialSelectedID,
   onClearInitial,
@@ -90,10 +113,12 @@ export function LedgerView({
   })
   const isGlobalAdmin = authQ.data?.role === 'owner' || authQ.data?.role === 'admin'
   const displayTz = resolvePanelTimeZone(authQ.data?.server_timezone, authQ.data?.user_timezone)
+  const shortTzLabel = useMemo(() => getShortTimeZoneLabel(displayTz), [displayTz])
 
-  const [showServerMail, setShowServerMail] = useState(false)
-  const [showMailboxMail, setShowMailboxMail] = useState(true)
-  const [direction, setDirection] = useState('')
+  const [traffic, setTraffic] = useState<TrafficMode>('mailbox_all')
+  const [domainFilter, setDomainFilter] = useState('')
+  const [routeFilter, setRouteFilter] = useState('')
+  const [sinceHours, setSinceHours] = useState('')
   const [status, setStatus] = useState('')
   const [inputQuery, setInputQuery] = useState(initialQuery ?? '')
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery ?? '')
@@ -101,6 +126,16 @@ export function LedgerView({
   const [pageSize, setPageSize] = useState(25)
   const [selectedID, setSelectedID] = useState<string | null>(initialSelectedID ?? null)
   const [sseState, setSseState] = useState<'connecting' | 'connected' | 'reconnecting'>('connecting')
+
+  const domainsQ = useQuery({
+    queryKey: ['mail-domains'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/mail/domains')),
+  })
+  const relaysQ = useQuery({
+    queryKey: ['admin-relays'],
+    enabled: isGlobalAdmin,
+    queryFn: async () => unwrap(await api.GET('/api/v1/admin/relays')),
+  })
 
   useEffect(() => {
     if (initialSelectedID) {
@@ -118,38 +153,58 @@ export function LedgerView({
   }, [initialQuery, onClearInitialQuery])
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedQuery(inputQuery.trim()), 280)
+    const t = setTimeout(() => setDebouncedQuery(inputQuery.trim()), 260)
     return () => clearTimeout(t)
   }, [inputQuery])
 
-  const effectiveDirections = (() => {
+  const effectiveDirections = useMemo(() => {
     if (!isGlobalAdmin) {
-      return direction || undefined
+      if (traffic === 'mailbox_in') return 'inbound'
+      if (traffic === 'mailbox_out') return 'outbound'
+      return 'inbound,outbound'
     }
-    const parts: string[] = []
-    if (showServerMail) parts.push('system')
-    if (showMailboxMail) {
-      if (direction === 'inbound' || direction === 'outbound') parts.push(direction)
-      else parts.push('inbound', 'outbound')
+    switch (traffic) {
+      case 'mailbox_in':
+        return 'inbound'
+      case 'mailbox_out':
+        return 'outbound'
+      case 'server':
+        return 'system'
+      case 'all':
+        return ''
+      default:
+        return 'inbound,outbound'
     }
-    return parts.join(',') || 'system'
-  })()
+  }, [isGlobalAdmin, traffic])
 
   useEffect(() => {
     setPage(1)
-  }, [effectiveDirections, status, debouncedQuery, pageSize])
+  }, [effectiveDirections, domainFilter, routeFilter, sinceHours, status, debouncedQuery, pageSize])
 
   const ledgerQ = useQuery({
-    queryKey: ['mail-ledger', effectiveDirections, status, debouncedQuery, page, pageSize],
+    queryKey: [
+      'mail-ledger',
+      effectiveDirections,
+      domainFilter,
+      routeFilter,
+      sinceHours,
+      status,
+      debouncedQuery,
+      page,
+      pageSize,
+    ],
     placeholderData: keepPreviousData,
     queryFn: async () =>
       unwrap(
         await api.GET('/api/v1/mail/ledger', {
           params: {
             query: {
-              direction: effectiveDirections,
+              direction: effectiveDirections || undefined,
               status: status || undefined,
               q: debouncedQuery || undefined,
+              domain: domainFilter || undefined,
+              route: routeFilter || undefined,
+              since_hours: sinceHours ? Number(sinceHours) : undefined,
               limit: pageSize,
               offset: (page - 1) * pageSize,
             },
@@ -189,19 +244,66 @@ export function LedgerView({
     return () => es.close()
   }, [qc, selectedID])
 
+  const hasActiveFilters = Boolean(
+    inputQuery.trim() ||
+      domainFilter ||
+      routeFilter ||
+      sinceHours ||
+      status ||
+      traffic !== 'mailbox_all',
+  )
+
+  const resetAllFilters = () => {
+    setTraffic('mailbox_all')
+    setDomainFilter('')
+    setRouteFilter('')
+    setSinceHours('')
+    setStatus('')
+    setInputQuery('')
+    setDebouncedQuery('')
+    setPage(1)
+  }
+
+  const routeOptions = useMemo(() => {
+    const opts = new Set<string>(['direct'])
+    for (const r of relaysQ.data?.items ?? []) {
+      if (r.name) opts.add(r.name)
+      if (r.provider) opts.add(r.provider)
+    }
+    for (const row of ledgerQ.data?.items ?? []) {
+      if (row.route_used) opts.add(row.route_used)
+    }
+    return Array.from(opts).sort((a, b) => (a === 'direct' ? -1 : b === 'direct' ? 1 : a.localeCompare(b)))
+  }, [relaysQ.data?.items, ledgerQ.data?.items])
+
   const toneFor = (st: string) => {
     if (st === 'delivered' || st === 'released') return 'success' as const
     if (st === 'relayed' || st === 'delivering') return 'info' as const
-    if (st === 'quarantined' || st === 'deferred' || st === 'partial') return 'warn' as const
-    if (st === 'blocked' || st === 'bounced' || st === 'spam_complaint' || st === 'discarded') return 'danger' as const
+    if (st === 'quarantined' || st === 'deferred' || st === 'partial' || st === 'queued' || st === 'accepted') {
+      return 'warn' as const
+    }
+    if (
+      st === 'blocked' ||
+      st === 'bounced' ||
+      st === 'spam_complaint' ||
+      st === 'discarded' ||
+      st === 'rate_limited' ||
+      st === 'rejected_quarantine'
+    ) {
+      return 'danger' as const
+    }
     return 'neutral' as const
   }
 
+  const summary = ledgerQ.data?.summary
+  const rows = ledgerQ.data?.items ?? []
+  const total = ledgerQ.data?.total ?? rows.length
+
   return (
-    <div className="space-y-5 p-6">
+    <div className="space-y-4 p-6">
       <PageHeader
         title="Track Delivery"
-        subtitle="Live trace of delivered, relayed, deferred, blocked, and held messages"
+        subtitle="Live transaction log of delivered, relayed, queued, bounced, and blocked messages"
         meta={
           <Badge tone={sseState === 'connected' ? 'success' : sseState === 'connecting' ? 'warn' : 'danger'}>
             <Radio className={`h-3 w-3 ${sseState === 'connected' ? 'animate-pulse' : ''}`} />
@@ -209,88 +311,137 @@ export function LedgerView({
           </Badge>
         }
         actions={
-          <>
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
-              <input
-                value={inputQuery}
-                onChange={(e) => setInputQuery(e.target.value)}
-                placeholder="Search sender, recipient, subject..."
-                className="w-64 rounded border border-outline-variant bg-surface-container-low py-1.5 pr-3 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
-              />
-            </div>
-            {isGlobalAdmin && (
-              <div className="inline-flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (showServerMail && !showMailboxMail) return
-                    setShowServerMail((v) => !v)
-                  }}
-                  aria-pressed={showServerMail}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                    showServerMail
-                      ? 'border-primary bg-primary/15 text-primary'
-                      : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:text-on-surface'
-                  }`}
-                >
-                  {showServerMail && <CheckCircle2 className="h-3 w-3" />}
-                  Server Mail
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (showMailboxMail && !showServerMail) return
-                    setShowMailboxMail((v) => !v)
-                  }}
-                  aria-pressed={showMailboxMail}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                    showMailboxMail
-                      ? 'border-primary bg-primary/15 text-primary'
-                      : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:text-on-surface'
-                  }`}
-                >
-                  {showMailboxMail && <CheckCircle2 className="h-3 w-3" />}
-                  Mailbox Mail
-                </button>
-              </div>
-            )}
-            {(!isGlobalAdmin || showMailboxMail) && (
-              <select
-                aria-label="Filter direction"
-                value={direction}
-                onChange={(e) => setDirection(e.target.value)}
-                className="rounded border border-outline-variant bg-surface-container-low px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
-              >
-                <option value="">All Directions</option>
-                <option value="inbound">Incoming</option>
-                <option value="outbound">Outgoing</option>
-              </select>
-            )}
-          </>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={ledgerQ.isFetching}
+            onClick={() => void qc.invalidateQueries({ queryKey: ['mail-ledger'] })}
+          >
+            <RotateCw className={`h-3.5 w-3.5 ${ledgerQ.isFetching ? 'animate-spin' : ''}`} /> Refresh
+          </Button>
         }
       />
 
-      <div className="flex flex-wrap gap-1.5">
-        {QUICK_STATUS_FILTERS.map((f) => (
-          <button
-            key={f.value}
-            type="button"
-            onClick={() => setStatus(f.value)}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-              status === f.value
-                ? 'border-primary bg-primary/15 text-primary'
-                : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:text-on-surface'
-            }`}
+      {/* Unified Filter Strip */}
+      <div className="space-y-3 rounded border border-outline-variant bg-surface-container-low p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[240px] flex-1">
+            <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
+            <input
+              value={inputQuery}
+              onChange={(e) => setInputQuery(e.target.value)}
+              placeholder="Search sender, recipient, subject, error, Queue ID, Message-ID..."
+              aria-label="Search mail ledger"
+              className="w-full rounded border border-outline-variant bg-surface-container-lowest py-1.5 pr-3 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+            />
+          </div>
+
+          <select
+            aria-label="Filter by domain"
+            value={domainFilter}
+            onChange={(e) => setDomainFilter(e.target.value)}
+            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 font-mono text-xs text-on-surface focus:border-primary focus:outline-none"
           >
-            {f.label}
-          </button>
-        ))}
+            <option value="">All Domains</option>
+            {(domainsQ.data?.items ?? []).map((d) => (
+              <option key={d.id} value={d.name}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter traffic source and direction"
+            value={traffic}
+            onChange={(e) => setTraffic(e.target.value as TrafficMode)}
+            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
+          >
+            {isGlobalAdmin ? (
+              <>
+                <option value="mailbox_all">Mailbox · All</option>
+                <option value="mailbox_in">Mailbox · Incoming</option>
+                <option value="mailbox_out">Mailbox · Outgoing</option>
+                <option value="server">Server Mail (System)</option>
+                <option value="all">All Traffic</option>
+              </>
+            ) : (
+              <>
+                <option value="mailbox_all">All Directions</option>
+                <option value="mailbox_in">Incoming</option>
+                <option value="mailbox_out">Outgoing</option>
+              </>
+            )}
+          </select>
+
+          <select
+            aria-label="Filter by route"
+            value={routeFilter}
+            onChange={(e) => setRouteFilter(e.target.value)}
+            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 font-mono text-xs text-on-surface focus:border-primary focus:outline-none"
+          >
+            <option value="">All Routes</option>
+            {routeOptions.map((rt) => (
+              <option key={rt} value={rt}>
+                {rt === 'direct' ? 'direct (Server IP)' : rt}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter timeframe"
+            value={sinceHours}
+            onChange={(e) => setSinceHours(e.target.value)}
+            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
+          >
+            {TIMEFRAME_OPTIONS.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+
+          {hasActiveFilters && (
+            <Button size="sm" variant="ghost" onClick={resetAllFilters}>
+              <RotateCcw className="h-3.5 w-3.5" /> Reset
+            </Button>
+          )}
+        </div>
+
+        {/* 1-Click Status Strip with Real Filtered Counts */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-outline-variant/60 pt-2.5">
+          {STATUS_PILLS.map((pill) => {
+            const count = summary ? summary[pill.summaryKey] : undefined
+            const active = status === pill.value
+            return (
+              <button
+                key={pill.label}
+                type="button"
+                onClick={() => setStatus(pill.value)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  active
+                    ? 'border-primary bg-primary/15 text-primary'
+                    : 'border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface'
+                }`}
+              >
+                <span>{pill.label}</span>
+                {count !== undefined && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                      active ? 'bg-primary/20 text-primary' : 'bg-surface-container text-on-surface-variant'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
       </div>
 
       <Card
-        title={`Delivery Log (${ledgerQ.data?.total ?? (ledgerQ.data?.items ?? []).length})`}
-        subtitle="Click any message row to inspect its step-by-step delivery timeline"
+        title={`Delivery Log (${total})`}
+        subtitle="Click any row to inspect the step-by-step delivery timeline and diagnostics"
         noPadding
       >
         {ledgerQ.isLoading ? (
@@ -301,12 +452,23 @@ export function LedgerView({
           <div className="p-4">
             <AlertBanner tone="danger">{(ledgerQ.error as Error).message}</AlertBanner>
           </div>
-        ) : (ledgerQ.data?.items ?? []).length === 0 ? (
+        ) : rows.length === 0 ? (
           <div className="p-5">
             <EmptyState
               icon={ScrollText}
-              title="No mail transactions found"
-              description="Every inbound and outbound email accepted, relayed, deferred, bounced, or blocked is logged here."
+              title="No matching mail transactions"
+              description={
+                hasActiveFilters
+                  ? 'Try clearing or widening your search, domain, route, or timeframe filters.'
+                  : 'Every inbound and outbound email accepted, relayed, deferred, bounced, or blocked is logged here.'
+              }
+              action={
+                hasActiveFilters ? (
+                  <Button size="sm" variant="secondary" onClick={resetAllFilters}>
+                    <RotateCcw className="h-3.5 w-3.5" /> Reset Filters
+                  </Button>
+                ) : undefined
+              }
             />
           </div>
         ) : (
@@ -315,52 +477,79 @@ export function LedgerView({
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
                   <tr>
-                    <th className="px-4 py-2.5">Time</th>
-                    <th className="px-4 py-2.5">Direction / Verdict</th>
-                    <th className="px-4 py-2.5">From → To</th>
-                    <th className="px-4 py-2.5">Subject &amp; Live Reason</th>
+                    <th className="whitespace-nowrap px-4 py-2.5">Time ({shortTzLabel})</th>
+                    <th className="px-4 py-2.5">From</th>
+                    <th className="px-4 py-2.5">To</th>
+                    <th className="px-4 py-2.5">Subject &amp; Reason</th>
+                    <th className="px-4 py-2.5">Dir</th>
                     <th className="px-4 py-2.5">Route</th>
+                    <th className="px-4 py-2.5 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant">
-                  {(ledgerQ.data?.items ?? []).map((row) => (
-                    <tr
-                      key={row.id}
-                      onClick={() => setSelectedID(row.id)}
-                      className={`cursor-pointer transition ${
-                        selectedID === row.id ? 'bg-surface-container' : 'hover:bg-surface-container/60'
-                      }`}
-                    >
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-on-surface-variant">
-                        {formatPanelDateTime(row.created_at, displayTz)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <div className="flex items-center gap-1.5">
+                  {rows.map((row) => {
+                    const rcpts = row.to_addrs ?? []
+                    const primaryTo = rcpts[0] || '—'
+                    const extraRcptCount = Math.max(0, rcpts.length - 1)
+                    return (
+                      <tr
+                        key={row.id}
+                        onClick={() => setSelectedID(row.id)}
+                        className={`cursor-pointer transition ${
+                          selectedID === row.id ? 'bg-surface-container' : 'hover:bg-surface-container/60'
+                        }`}
+                      >
+                        <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-on-surface-variant">
+                          {formatPanelShortDateTime(row.created_at, displayTz)}
+                        </td>
+                        <td
+                          className="max-w-[180px] truncate px-4 py-2.5 font-mono text-[11px] text-on-surface"
+                          title={row.from_addr || '(bounce)'}
+                        >
+                          {row.from_addr || '(bounce)'}
+                        </td>
+                        <td
+                          className="max-w-[200px] px-4 py-2.5 font-mono text-[11px] text-on-surface"
+                          title={rcpts.join(', ')}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate">{primaryTo}</span>
+                            {extraRcptCount > 0 && (
+                              <span className="shrink-0 rounded bg-surface-container-high px-1.5 py-0.5 text-[10px] text-on-surface-variant">
+                                +{extraRcptCount}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="max-w-sm px-4 py-2.5">
+                          <div className="truncate font-medium text-on-surface">{row.subject || '(no subject)'}</div>
+                          {row.reason && (
+                            <div className="truncate font-mono text-[11px] text-on-surface-variant" title={row.reason}>
+                              {row.reason}
+                            </div>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5">
                           <Badge tone={row.direction === 'system' ? 'warn' : row.direction === 'inbound' ? 'info' : 'neutral'}>
-                            {row.direction === 'system' ? 'server' : row.direction}
+                            {directionLabel(row.direction)}
                           </Badge>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-primary">
+                          {row.route_used || 'direct'}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-right">
                           <Badge tone={toneFor(row.final_status)}>{row.final_status}</Badge>
-                        </div>
-                      </td>
-                      <td className="max-w-xs truncate px-4 py-3 font-mono text-[11px] text-on-surface">
-                        {row.from_addr} → {(row.to_addrs ?? []).join(', ')}
-                      </td>
-                      <td className="max-w-md px-4 py-3">
-                        <div className="truncate font-medium text-on-surface">{row.subject || '(no subject)'}</div>
-                        {row.reason && <div className="truncate font-mono text-[11px] text-on-surface-variant">{row.reason}</div>}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-primary">
-                        {row.route_used || 'direct'}
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
             <Pagination
               page={page}
               pageSize={pageSize}
-              total={ledgerQ.data?.total ?? (ledgerQ.data?.items ?? []).length}
+              total={total}
               onPageChange={setPage}
               onPageSizeChange={(nextSize) => {
                 setPageSize(nextSize)
@@ -388,10 +577,10 @@ export function LedgerView({
         ) : (
           <div className="space-y-5">
             {eventsQ.data?.entry && (
-              <div className="space-y-1.5 rounded border border-outline-variant bg-surface-container-low p-3.5 font-mono text-xs text-on-surface-variant">
+              <div className="space-y-2 rounded border border-outline-variant bg-surface-container-low p-3.5 font-mono text-xs text-on-surface-variant">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-on-surface">
-                    {eventsQ.data.entry.from_addr} → {(eventsQ.data.entry.to_addrs ?? []).join(', ')}
+                    {eventsQ.data.entry.from_addr || '(bounce)'} → {(eventsQ.data.entry.to_addrs ?? []).join(', ')}
                   </span>
                   <Badge tone={toneFor(eventsQ.data.entry.final_status)}>{eventsQ.data.entry.final_status}</Badge>
                 </div>
@@ -402,10 +591,40 @@ export function LedgerView({
                 <div className="truncate text-[11px]">
                   <span className="text-on-surface">Message-ID:</span> {eventsQ.data.entry.message_id || '—'}
                 </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1 font-sans">
+                  {eventsQ.data.entry.from_addr && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const from = eventsQ.data!.entry.from_addr
+                        setInputQuery(from)
+                        setDebouncedQuery(from)
+                        if (eventsQ.data!.entry.direction === 'system') {
+                          setTraffic('server')
+                        }
+                        setSelectedID(null)
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-outline-variant bg-surface-container-lowest px-2 py-0.5 text-[11px] font-medium text-on-surface hover:border-primary/60 hover:text-primary"
+                    >
+                      <Filter className="h-3 w-3" /> Filter by Sender
+                    </button>
+                  )}
+                  {eventsQ.data.entry.domain_name && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDomainFilter(eventsQ.data!.entry.domain_name)
+                        setSelectedID(null)
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-outline-variant bg-surface-container-lowest px-2 py-0.5 text-[11px] font-medium text-on-surface hover:border-primary/60 hover:text-primary"
+                    >
+                      <Filter className="h-3 w-3" /> Filter {eventsQ.data.entry.domain_name}
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
-            {/* Delivery Error Details */}
             {eventsQ.data?.flowchart?.diagnosis && (
               <div className="rounded-lg border border-error/40 bg-error-container/25 p-4 text-xs">
                 <div className="flex items-start gap-2.5">
@@ -438,7 +657,6 @@ export function LedgerView({
               </div>
             )}
 
-            {/* Visual Delivery Pipeline */}
             <div>
               <h3 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
                 Delivery Pipeline (Start → Finish)
@@ -480,7 +698,6 @@ export function LedgerView({
               </div>
             </div>
 
-            {/* Per-Recipient Breakdown */}
             {(eventsQ.data?.recipients ?? []).length > 0 && (
               <div>
                 <h3 className="mb-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
@@ -490,7 +707,7 @@ export function LedgerView({
                   {(eventsQ.data?.recipients ?? []).map((r) => (
                     <div
                       key={r.id}
-                      className="rounded border border-outline-variant bg-surface-container-lowest p-3 text-xs space-y-1"
+                      className="space-y-1 rounded border border-outline-variant bg-surface-container-lowest p-3 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono font-medium text-on-surface">{r.recipient_email}</span>
@@ -513,7 +730,6 @@ export function LedgerView({
               </div>
             )}
 
-            {/* Collapsible Raw Telemetry Events */}
             <details className="rounded border border-outline-variant bg-surface-container-low p-3 text-xs">
               <summary className="cursor-pointer font-mono text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
                 Raw Telemetry Events ({(eventsQ.data?.events ?? []).length})
