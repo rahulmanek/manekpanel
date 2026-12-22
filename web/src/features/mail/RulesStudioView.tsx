@@ -1344,6 +1344,7 @@ function AccountFiltersTab({
   const activeMB =
     filteredMbs.find((m) => m.id === selectedMailboxID) ??
     allMbs.find((m) => m.id === selectedMailboxID) ??
+    groupedMbs[0]?.items[0] ??
     filteredMbs[0] ??
     allMbs[0] ??
     null
@@ -1514,7 +1515,18 @@ function AccountFiltersTab({
     <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
       {/* Left Rail — Domain Filter + Grouped Mailboxes */}
       <Card
-        title={`Mailboxes (${filteredMbs.length}${domainFilter !== 'all' ? ` · ${domainFilter}` : ''})`}
+        title={`Mailboxes (${filteredMbs.length})`}
+        action={
+          domainFilter !== 'all' ? (
+            <button
+              type="button"
+              onClick={() => setDomainFilter('all')}
+              className="text-[11px] font-medium text-primary hover:underline"
+            >
+              All Domains
+            </button>
+          ) : undefined
+        }
         className="lg:col-span-4 lg:sticky lg:top-6"
         noPadding
       >
@@ -1536,7 +1548,7 @@ function AccountFiltersTab({
               aria-label="Filter mailboxes by domain"
               className="w-full rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 font-mono text-xs text-on-surface focus:border-primary focus:outline-none"
             >
-              <option value="all">All Domains ({allMbs.length})</option>
+              <option value="all">All Domains ({domainOptions.length})</option>
               {domainOptions.map((d) => (
                 <option key={d.domain} value={d.domain}>
                   {d.domain} ({d.count})
