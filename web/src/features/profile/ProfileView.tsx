@@ -40,7 +40,9 @@ import {
   type QRMatrix,
   Select,
   SkeletonRows,
+  TabLink,
   TotpQrSvg,
+  buttonClasses,
 } from '@/components/ui'
 
 type ProfileSubTab = 'identity' | 'security' | 'sessions' | 'activity'
@@ -838,10 +840,14 @@ export function ProfileView({ onNavigate }: { onNavigate: (tab: NavTab) => void 
                   <span className="font-mono text-[10px] text-on-surface-variant">{p.active_sessions_count}</span>
                 </Button>
                 {isAdmin && (
-                  <Button variant="secondary" size="sm" className="w-full justify-between" onClick={() => onNavigate('settings')}>
+                  <TabLink
+                    tab="settings"
+                    onNavigate={onNavigate}
+                    className={buttonClasses('secondary', 'sm', 'w-full justify-between')}
+                  >
                     <span className="inline-flex items-center gap-2"><Shield className="h-3.5 w-3.5 text-warning" /> Server &amp; Fail2ban Limits</span>
                     <span className="font-mono text-[10px] text-on-surface-variant">Admin</span>
-                  </Button>
+                  </TabLink>
                 )}
               </div>
             </Card>

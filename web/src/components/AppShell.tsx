@@ -30,6 +30,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { BrandMark } from '@/components/BrandMark'
+import { TabLink } from '@/components/ui'
+import { buildRoutePath, handleSpaLinkClick } from '@/lib/router'
 import { NAV_GROUPS, NavTab, canAccessTab, defaultTabForRole, getAllowedNavItems } from '@/navigation'
 import { dispatchDeepNavigate } from '@/search'
 import { DEEP_SEARCH_ITEMS } from 'virtual:panel-search-index'
@@ -91,6 +93,7 @@ export function AppShell({
   onNavigate,
   brandName = 'ManekPanel',
   logoUrl,
+  webmailUrl = '/mail/',
   userEmail,
   userDisplayName = '',
   userRole,
@@ -103,6 +106,7 @@ export function AppShell({
   onNavigate: (tab: NavTab) => void
   brandName?: string
   logoUrl?: string
+  webmailUrl?: string
   userEmail: string
   userDisplayName?: string
   userRole: string
@@ -304,10 +308,10 @@ export function AppShell({
         <div className="flex min-h-0 flex-1 flex-col">
           {/* Brand logo header */}
           <div className="flex h-12 shrink-0 items-center px-4">
-            <button
-              type="button"
-              onClick={() => {
-                onNavigate(defaultTabForRole(userRole))
+            <TabLink
+              tab={defaultTabForRole(userRole)}
+              onNavigate={(t) => {
+                onNavigate(t)
                 setMobileOpen(false)
               }}
               className="group flex items-center gap-2.5 text-left"
@@ -320,7 +324,7 @@ export function AppShell({
               <span className="whitespace-nowrap text-[13.5px] font-semibold tracking-tight text-on-surface">
                 {brandName}
               </span>
-            </button>
+            </TabLink>
           </div>
 
           {/* Global search button */}
@@ -355,11 +359,12 @@ export function AppShell({
                     const isActive = activeTab === item.id || activeItem?.railParent === item.id
                     const Icon = NAV_ICONS[item.id]
                     return (
-                      <button
+                      <TabLink
                         key={item.id}
-                        type="button"
-                        onClick={() => {
-                          onNavigate(item.id)
+                        tab={item.id}
+                        href={item.id === 'webmail' ? webmailUrl : undefined}
+                        onNavigate={(t) => {
+                          onNavigate(t)
                           setMobileOpen(false)
                         }}
                         className={`group relative flex h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors duration-100 ${
@@ -387,7 +392,7 @@ export function AppShell({
                         {item.id === 'webmail' && (
                           <ExternalLink className="h-3 w-3 shrink-0 text-on-surface-variant transition-colors group-hover:text-on-surface" />
                         )}
-                      </button>
+                      </TabLink>
                     )
                   })}
                 </div>
@@ -398,10 +403,10 @@ export function AppShell({
 
         {/* Sidebar footer: user profile and sign out */}
         <div className="flex shrink-0 items-center justify-between gap-1 border-t border-outline-variant/80 px-2.5 py-2">
-          <button
-            type="button"
-            onClick={() => {
-              onNavigate('profile')
+          <TabLink
+            tab="profile"
+            onNavigate={(t) => {
+              onNavigate(t)
               setMobileOpen(false)
             }}
             title={`${userEmail} · ${userRole || 'user'} — Profile & Security`}
@@ -421,7 +426,7 @@ export function AppShell({
               {operatorInitials(userDisplayName, userEmail)}
             </span>
             <span className="truncate text-[12.5px] font-medium">{operatorLabel}</span>
-          </button>
+          </TabLink>
 
           <button
             type="button"
@@ -465,9 +470,9 @@ export function AppShell({
               <Search className="h-3.5 w-3.5 text-primary" />
               <span>Search</span>
             </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('profile')}
+            <TabLink
+              tab="profile"
+              onNavigate={onNavigate}
               title="Profile"
               aria-label="Profile"
               className={`rounded border p-1.5 ${
@@ -477,7 +482,7 @@ export function AppShell({
               }`}
             >
               <User className="h-4 w-4" />
-            </button>
+            </TabLink>
             <button
               type="button"
               onClick={onLogout}
@@ -555,13 +560,14 @@ export function AppShell({
               ) : (
                 searchResults.map((hit, idx) => {
                   const isSel = idx === selectedIdx
+                  const hitHref = hit.tab === 'webmail' ? webmailUrl : buildRoutePath(hit.tab, hit.subTab)
                   return (
-                    <button
+                    <a
                       key={hit.id}
+                      href={hitHref}
                       data-search-idx={idx}
-                      type="button"
                       onMouseEnter={() => setSelectedIdx(idx)}
-                      onClick={() => selectSearchHit(hit)}
+                      onClick={(e) => handleSpaLinkClick(e, () => selectSearchHit(hit))}
                       className={`flex w-full items-center justify-between gap-4 px-4 py-2.5 text-left transition ${
                         isSel ? 'bg-surface-container-high' : 'hover:bg-surface-container-high/60'
                       }`}
@@ -598,7 +604,7 @@ export function AppShell({
                       <div className="flex shrink-0 items-center gap-2">
                         <ChevronRight className={`h-3.5 w-3.5 ${isSel ? 'text-primary' : 'text-outline'}`} />
                       </div>
-                    </button>
+                    </a>
                   )
                 })
               )}

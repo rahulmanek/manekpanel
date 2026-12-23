@@ -1,3 +1,4 @@
+import type React from 'react'
 import type { NavTab } from '@/navigation'
 import { NAV_ITEMS } from '@/navigation'
 
@@ -149,6 +150,17 @@ export function navigateTo(tab: NavTab, subTab?: string, replace = false): void 
     }
   }
   window.dispatchEvent(new Event(ROUTE_CHANGE_EVENT))
+}
+
+export function handleSpaLinkClick(
+  e: React.MouseEvent<HTMLAnchorElement>,
+  navigate: () => void,
+): void {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+    return
+  }
+  e.preventDefault()
+  navigate()
 }
 
 export function clearRouteToBase(): void {

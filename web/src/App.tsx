@@ -197,6 +197,7 @@ export function App() {
       onNavigate={navigate}
       brandName={brandName}
       logoUrl={customLogoUrl}
+      webmailUrl={webmailUrl}
       userEmail={authQ.data.email ?? ''}
       userDisplayName={authQ.data.display_name ?? ''}
       userRole={userRole}

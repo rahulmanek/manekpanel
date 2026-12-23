@@ -58,6 +58,15 @@
     scrollbar-width: thin;
     scrollbar-color: #2a2a32 #0b0b0c;
   }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab']:not([aria-disabled='true']),
+  a[href],
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
 }
 
 .instrument-grid {

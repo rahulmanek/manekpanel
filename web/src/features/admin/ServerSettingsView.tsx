@@ -32,6 +32,7 @@ import {
   Select,
   SettingsSection,
   SkeletonRows,
+  TabLink,
 } from '@/components/ui'
 
 type SettingsTab = 'identity' | 'dns' | 'mta' | 'retention'
@@ -839,13 +840,13 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
             subtitle={`Eliminates @localhost — bounces and compliance reports send as @${activeHost} with DKIM signing`}
             action={
               onNavigate ? (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('relays')}
+                <TabLink
+                  tab="relays"
+                  onNavigate={onNavigate}
                   className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
                   System Mail Relay <ArrowUpRight className="h-3.5 w-3.5" />
-                </button>
+                </TabLink>
               ) : undefined
             }
           >
@@ -938,9 +939,9 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
                 <p className="text-[11px] text-on-surface-variant">
                   To route these bounces and reports through an external SMTP provider (Brevo, SES, or Smarthost), configure{' '}
                   {onNavigate ? (
-                    <button type="button" onClick={() => onNavigate('relays')} className="font-medium text-primary hover:underline">
+                    <TabLink tab="relays" onNavigate={onNavigate} className="font-medium text-primary hover:underline">
                       Server / System Mail Route in Outbound Relays
-                    </button>
+                    </TabLink>
                   ) : (
                     <span>Server / System Mail Route in Outbound Relays</span>
                   )}

@@ -18,6 +18,8 @@ import {
   PageHeader,
   PageTabs,
   SkeletonRows,
+  TabLink,
+  buttonClasses,
 } from '@/components/ui'
 
 export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) => void }) {
@@ -104,9 +106,9 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
         }
         actions={
           onNavigate && (
-            <Button variant="secondary" size="sm" onClick={() => onNavigate('settings')}>
+            <TabLink tab="settings" onNavigate={onNavigate} className={buttonClasses('secondary', 'sm')}>
               <Sliders className="h-3.5 w-3.5" /> Server Settings →
-            </Button>
+            </TabLink>
           )
         }
       />

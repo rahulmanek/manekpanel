@@ -19,7 +19,7 @@ import {
 import { api, unwrap } from '@/api/client'
 import { classifyQueuedItem } from '@/lib/mail'
 import { formatPanelTimeOnly, formatRetrySchedule, resolvePanelTimeZone } from '@/lib/time'
-import { AlertBanner, Badge, Button, Card, PageHeader, SkeletonRows } from '@/components/ui'
+import { AlertBanner, Badge, Button, Card, PageHeader, SkeletonRows, TabLink, buttonClasses } from '@/components/ui'
 import { NavTab } from '@/navigation'
 
 function Sparkline({ values, stroke }: { values: number[]; stroke: string }) {
@@ -178,12 +178,12 @@ export function FlightDeckView({
         }
         actions={
           <>
-            <Button variant="secondary" size="sm" onClick={() => onNavigate('domains')}>
+            <TabLink tab="domains" onNavigate={onNavigate} className={buttonClasses('secondary', 'sm')}>
               <Globe className="h-3.5 w-3.5" /> Domains Hub
-            </Button>
-            <Button size="sm" onClick={() => onNavigate('mailboxes')}>
+            </TabLink>
+            <TabLink tab="mailboxes" onNavigate={onNavigate} className={buttonClasses('primary', 'sm')}>
               <Plus className="h-3.5 w-3.5" /> New Mailbox
-            </Button>
+            </TabLink>
           </>
         }
       />
@@ -193,9 +193,9 @@ export function FlightDeckView({
 
       {/* Top Executive KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => onNavigate('ledger')}
+        <TabLink
+          tab="ledger"
+          onNavigate={onNavigate}
           className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left transition hover:border-outline hover:bg-surface-container"
         >
           <div className="min-w-0">
@@ -216,11 +216,11 @@ export function FlightDeckView({
             </div>
           </div>
           <Sparkline values={sparkDelivered} stroke="#10B981" />
-        </button>
+        </TabLink>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('queue')}
+        <TabLink
+          tab="queue"
+          onNavigate={onNavigate}
           className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left transition hover:border-outline hover:bg-surface-container"
         >
           <div className="min-w-0">
@@ -231,11 +231,11 @@ export function FlightDeckView({
             </div>
           </div>
           <Sparkline values={sparkBlocked} stroke="#FAC921" />
-        </button>
+        </TabLink>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('ledger')}
+        <TabLink
+          tab="ledger"
+          onNavigate={onNavigate}
           className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left transition hover:border-outline hover:bg-surface-container"
         >
           <div className="min-w-0">
@@ -250,11 +250,11 @@ export function FlightDeckView({
             </div>
           </div>
           <Sparkline values={sparkBlocked} stroke="#E11D48" />
-        </button>
+        </TabLink>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('system')}
+        <TabLink
+          tab="system"
+          onNavigate={onNavigate}
           className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left transition hover:border-outline hover:bg-surface-container"
         >
           <div className="min-w-0">
@@ -274,7 +274,7 @@ export function FlightDeckView({
             </div>
             <div>{host ? `${host.disk_used_gb}/${host.disk_total_gb} GB disk` : ''}</div>
           </div>
-        </button>
+        </TabLink>
       </div>
 
       {/* First-Run Onboarding Checklist (shown cleanly on brand new servers) */}
@@ -316,9 +316,9 @@ export function FlightDeckView({
                   <h3 className="mt-1 text-sm font-semibold text-on-surface">{item.title}</h3>
                   <p className="mt-1 text-xs text-on-surface-variant">{item.desc}</p>
                 </div>
-                <Button variant="secondary" size="sm" onClick={() => onNavigate(item.tab)}>
+                <TabLink tab={item.tab} onNavigate={onNavigate} className={buttonClasses('secondary', 'sm')}>
                   {item.btn} <ArrowRight className="h-3.5 w-3.5" />
-                </Button>
+                </TabLink>
               </div>
             ))}
           </div>
@@ -375,9 +375,9 @@ export function FlightDeckView({
                         <Button variant="secondary" size="sm" onClick={() => retryQueueMut.mutate(q.id)} disabled={retryQueueMut.isPending}>
                           {info.kind === 'dmarc_report' || info.kind === 'tls_report' ? 'Send Now' : 'Retry Now'}
                         </Button>
-                        <button type="button" onClick={() => onNavigate('queue')} className="text-xs font-medium text-primary hover:underline">
+                        <TabLink tab="queue" onNavigate={onNavigate} className="text-xs font-medium text-primary hover:underline">
                           Open Queue →
-                        </button>
+                        </TabLink>
                       </div>
                     </div>
                   )
@@ -403,13 +403,20 @@ export function FlightDeckView({
                       <Button variant="secondary" size="sm" onClick={() => syncDnsMut.mutate(dns.domain_id)} disabled={syncDnsMut.isPending}>
                         Re-check
                       </Button>
-                      <button
-                        type="button"
-                        onClick={() => (onInspectDomainDNS ? onInspectDomainDNS(dns.domain_id) : onNavigate('domains'))}
+                      <TabLink
+                        tab="domains"
+                        subTab="dns"
+                        onNavigate={onNavigate}
+                        onClick={(e) => {
+                          if (onInspectDomainDNS && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                            e.preventDefault()
+                            onInspectDomainDNS(dns.domain_id)
+                          }
+                        }}
                         className="text-xs font-medium text-primary hover:underline"
                       >
                         Fix DNS →
-                      </button>
+                      </TabLink>
                     </div>
                   </div>
                 ))}
@@ -432,9 +439,9 @@ export function FlightDeckView({
                       <Button variant="secondary" size="sm" onClick={() => releaseMut.mutate(item.id)} disabled={releaseMut.isPending}>
                         Release
                       </Button>
-                      <button type="button" onClick={() => onNavigate('quarantine')} className="text-xs font-medium text-primary hover:underline">
+                      <TabLink tab="quarantine" onNavigate={onNavigate} className="text-xs font-medium text-primary hover:underline">
                         Review →
-                      </button>
+                      </TabLink>
                     </div>
                   </div>
                 ))}
@@ -491,9 +498,9 @@ export function FlightDeckView({
                   >
                     {reloadMailMut.isPending ? 'Reloading...' : 'Reload Config'}
                   </button>
-                  <button type="button" onClick={() => onNavigate('system')} className="font-medium text-primary hover:underline">
+                  <TabLink tab="system" onNavigate={onNavigate} className="font-medium text-primary hover:underline">
                     Health &amp; Logs →
-                  </button>
+                  </TabLink>
                 </div>
               </div>
 
@@ -508,12 +515,12 @@ export function FlightDeckView({
                   {counts?.active_domains ?? 0} active domains · {counts?.dns_checks_valid ?? 0}/{counts?.dns_checks_total ?? 0} DNS checks passing
                 </p>
                 <div className="flex items-center justify-between border-t border-outline-variant pt-2.5 text-xs">
-                  <button type="button" onClick={() => onNavigate('domains')} className="text-on-surface-variant hover:text-on-surface">
+                  <TabLink tab="domains" onNavigate={onNavigate} className="text-on-surface-variant hover:text-on-surface">
                     DNS Hub
-                  </button>
-                  <button type="button" onClick={() => onNavigate('mailboxes')} className="font-medium text-primary hover:underline">
+                  </TabLink>
+                  <TabLink tab="mailboxes" onNavigate={onNavigate} className="font-medium text-primary hover:underline">
                     Manage Mailboxes →
-                  </button>
+                  </TabLink>
                 </div>
               </div>
 
@@ -531,12 +538,12 @@ export function FlightDeckView({
                   {mail24h?.spam_blocked_24h ?? 0} spam blocked (24h)
                 </p>
                 <div className="flex items-center justify-between border-t border-outline-variant pt-2.5 text-xs">
-                  <button type="button" onClick={() => onNavigate('relays')} className="text-on-surface-variant hover:text-on-surface">
+                  <TabLink tab="relays" onNavigate={onNavigate} className="text-on-surface-variant hover:text-on-surface">
                     Relays
-                  </button>
-                  <button type="button" onClick={() => onNavigate('spam')} className="font-medium text-primary hover:underline">
+                  </TabLink>
+                  <TabLink tab="spam" onNavigate={onNavigate} className="font-medium text-primary hover:underline">
                     Spam Settings →
-                  </button>
+                  </TabLink>
                 </div>
               </div>
 
@@ -551,12 +558,12 @@ export function FlightDeckView({
                   Ordered inbound &amp; outbound policies with quarantine holds and rule simulator.
                 </p>
                 <div className="flex items-center justify-between border-t border-outline-variant pt-2.5 text-xs">
-                  <button type="button" onClick={() => onNavigate('quarantine')} className="text-on-surface-variant hover:text-on-surface">
+                  <TabLink tab="quarantine" onNavigate={onNavigate} className="text-on-surface-variant hover:text-on-surface">
                     Quarantine
-                  </button>
-                  <button type="button" onClick={() => onNavigate('rules')} className="font-medium text-primary hover:underline">
+                  </TabLink>
+                  <TabLink tab="rules" onNavigate={onNavigate} className="font-medium text-primary hover:underline">
                     Configure Rules →
-                  </button>
+                  </TabLink>
                 </div>
               </div>
 
@@ -571,12 +578,12 @@ export function FlightDeckView({
                   {counts?.total_databases ?? 0} databases · {counts?.total_sftp ?? 0} SFTP logins configured
                 </p>
                 <div className="flex items-center justify-between border-t border-outline-variant pt-2.5 text-xs">
-                  <button type="button" onClick={() => onNavigate('databases')} className="text-on-surface-variant hover:text-on-surface">
+                  <TabLink tab="databases" onNavigate={onNavigate} className="text-on-surface-variant hover:text-on-surface">
                     Databases
-                  </button>
-                  <button type="button" onClick={() => onNavigate('websites')} className="font-medium text-primary hover:underline">
+                  </TabLink>
+                  <TabLink tab="websites" onNavigate={onNavigate} className="font-medium text-primary hover:underline">
                     Websites &amp; SSL →
-                  </button>
+                  </TabLink>
                 </div>
               </div>
 
@@ -591,12 +598,12 @@ export function FlightDeckView({
                   Scheduled snapshots, portable archives, firewall rules, and IP ban protection.
                 </p>
                 <div className="flex items-center justify-between border-t border-outline-variant pt-2.5 text-xs">
-                  <button type="button" onClick={() => onNavigate('firewall')} className="text-on-surface-variant hover:text-on-surface">
+                  <TabLink tab="firewall" onNavigate={onNavigate} className="text-on-surface-variant hover:text-on-surface">
                     Firewall
-                  </button>
-                  <button type="button" onClick={() => onNavigate('backups')} className="font-medium text-primary hover:underline">
+                  </TabLink>
+                  <TabLink tab="backups" onNavigate={onNavigate} className="font-medium text-primary hover:underline">
                     Open Backups →
-                  </button>
+                  </TabLink>
                 </div>
               </div>
             </div>
@@ -609,13 +616,13 @@ export function FlightDeckView({
             title="Live Mail Activity"
             subtitle={sseState === 'connected' ? 'Streaming live transactions' : 'Reconnecting live stream...'}
             action={
-              <button
-                type="button"
-                onClick={() => onNavigate('ledger')}
+              <TabLink
+                tab="ledger"
+                onNavigate={onNavigate}
                 className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
               >
                 Full Log <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
+              </TabLink>
             }
             noPadding
           >
@@ -633,10 +640,10 @@ export function FlightDeckView({
                         ? 'border-l-warning'
                         : 'border-l-error'
                   return (
-                    <button
+                    <TabLink
                       key={ev.id}
-                      type="button"
-                      onClick={() => onNavigate('ledger')}
+                      tab="ledger"
+                      onNavigate={onNavigate}
                       className={`flex w-full flex-col gap-0.5 border-l-2 ${statusTone} px-4 py-2.5 text-left transition hover:bg-surface-container/40`}
                     >
                       <div className="flex items-center justify-between gap-2 text-[11px] text-on-surface-variant">
@@ -649,7 +656,7 @@ export function FlightDeckView({
                         {ev.from_addr} → {(ev.to_addrs ?? []).join(', ')}
                       </div>
                       {ev.reason && <div className="truncate text-[11px] text-on-surface-variant">{ev.reason}</div>}
-                    </button>
+                    </TabLink>
                   )
                 })
               )}
@@ -658,18 +665,18 @@ export function FlightDeckView({
 
           <Card title="Quick Shortcuts">
             <div className="grid grid-cols-2 gap-2">
-              <Button variant="secondary" size="sm" onClick={() => onNavigate('rules')}>
+              <TabLink tab="rules" onNavigate={onNavigate} className={buttonClasses('secondary', 'sm')}>
                 <SlidersHorizontal className="h-3.5 w-3.5" /> Test Filter Rules
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => onNavigate('migration')}>
+              </TabLink>
+              <TabLink tab="migration" onNavigate={onNavigate} className={buttonClasses('secondary', 'sm')}>
                 <Activity className="h-3.5 w-3.5" /> Migrate Mail
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => onNavigate('settings')}>
+              </TabLink>
+              <TabLink tab="settings" onNavigate={onNavigate} className={buttonClasses('secondary', 'sm')}>
                 <Shield className="h-3.5 w-3.5" /> Server Settings
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => onNavigate('backups')}>
+              </TabLink>
+              <TabLink tab="backups" onNavigate={onNavigate} className={buttonClasses('secondary', 'sm')}>
                 <Archive className="h-3.5 w-3.5" /> Backups
-              </Button>
+              </TabLink>
             </div>
           </Card>
         </div>

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { AlertCircle, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, Eye, EyeOff, Info, Sparkles, X } from 'lucide-react'
+import { buildRoutePath, handleSpaLinkClick } from '@/lib/router'
+import type { NavTab } from '@/navigation'
 import { toSearchTargetId } from '@/search'
 
 export function Card({
@@ -128,30 +130,65 @@ export function PageHeader({
   )
 }
 
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost'
+export type ButtonSize = 'sm' | 'md'
+
+export function buttonClasses(
+  variant: ButtonVariant = 'primary',
+  size: ButtonSize = 'md',
+  className = '',
+): string {
+  const variants: Record<ButtonVariant, string> = {
+    primary: 'bg-primary text-on-primary hover:bg-primary-hover font-semibold',
+    secondary: 'bg-surface-container-high text-on-surface border border-outline-variant hover:border-primary/60',
+    danger: 'bg-error-container text-on-error-container border border-error/50 hover:bg-error hover:text-on-error',
+    ghost: 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface',
+  }
+  const sizes: Record<ButtonSize, string> = {
+    sm: 'px-2.5 py-1.5 text-xs',
+    md: 'px-3.5 py-2 text-[13px]',
+  }
+  return `inline-flex items-center justify-center gap-1.5 rounded font-medium transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`
+}
+
 export function Button({
   variant = 'primary',
   size = 'md',
   className = '',
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost'
-  size?: 'sm' | 'md'
+  variant?: ButtonVariant
+  size?: ButtonSize
 }) {
-  const variants = {
-    primary: 'bg-primary text-on-primary hover:bg-primary-hover font-semibold',
-    secondary: 'bg-surface-container-high text-on-surface border border-outline-variant hover:border-primary/60',
-    danger: 'bg-error-container text-on-error-container border border-error/50 hover:bg-error hover:text-on-error',
-    ghost: 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface',
-  }
-  const sizes = {
-    sm: 'px-2.5 py-1.5 text-xs',
-    md: 'px-3.5 py-2 text-[13px]',
-  }
+  return <button className={buttonClasses(variant, size, className)} {...props} />
+}
+
+export function TabLink({
+  tab,
+  subTab,
+  href,
+  onNavigate,
+  onClick,
+  children,
+  ...props
+}: Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & {
+  tab: NavTab
+  subTab?: string
+  href?: string
+  onNavigate?: (tab: NavTab) => void
+}) {
+  const targetHref = href ?? buildRoutePath(tab, subTab)
   return (
-    <button
-      className={`inline-flex items-center justify-center gap-1.5 rounded font-medium transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-45 ${variants[variant]} ${sizes[size]} ${className}`}
+    <a
+      href={targetHref}
+      onClick={(e) => {
+        onClick?.(e)
+        handleSpaLinkClick(e, () => onNavigate?.(tab))
+      }}
       {...props}
-    />
+    >
+      {children}
+    </a>
   )
 }
 

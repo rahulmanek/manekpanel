@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import { formatPanelDateTime, formatPanelShortDateTime, formatPanelTimeOnly, getShortTimeZoneLabel, resolvePanelTimeZone } from '@/lib/time'
-import { AlertBanner, Badge, Button, Card, CopyChip, Drawer, EmptyState, PageHeader, Pagination, SkeletonRows } from '@/components/ui'
+import { AlertBanner, Badge, Button, Card, CopyChip, Drawer, EmptyState, PageHeader, Pagination, SkeletonRows, TabLink, buttonClasses } from '@/components/ui'
 import type { NavTab } from '@/navigation'
 
 type SourceMode = 'mailbox' | 'server' | 'all'
@@ -839,16 +839,14 @@ export function LedgerView({
                     </button>
                   )}
                   {eventsQ.data.entry.final_status === 'quarantined' && onNavigate && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedID(null)
-                        onNavigate('quarantine')
-                      }}
+                    <TabLink
+                      tab="quarantine"
+                      onNavigate={onNavigate}
+                      onClick={() => setSelectedID(null)}
                       className="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning hover:bg-warning/20"
                     >
                       <ShieldAlert className="h-3 w-3" /> Open Quarantine →
-                    </button>
+                    </TabLink>
                   )}
                 </div>
               </div>
@@ -867,18 +865,15 @@ export function LedgerView({
                     </p>
                     {eventsQ.data.flowchart.diagnosis.action_tab && onNavigate && (
                       <div className="pt-1">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => {
-                            const target = eventsQ.data!.flowchart!.diagnosis!.action_tab as NavTab
-                            setSelectedID(null)
-                            onNavigate(target)
-                          }}
+                        <TabLink
+                          tab={eventsQ.data.flowchart.diagnosis.action_tab as NavTab}
+                          onNavigate={onNavigate}
+                          onClick={() => setSelectedID(null)}
+                          className={buttonClasses('secondary', 'sm')}
                         >
                           {actionTabLabel(eventsQ.data.flowchart.diagnosis.action_tab)}
                           <ArrowRight className="h-3.5 w-3.5" />
-                        </Button>
+                        </TabLink>
                       </div>
                     )}
                   </div>

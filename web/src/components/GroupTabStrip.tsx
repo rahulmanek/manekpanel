@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
+import { TabLink } from '@/components/ui'
 import { NAV_ITEMS, NavTab, canAccessTab } from '@/navigation'
 
 const GROUPED_SETS: Array<{ groupTabs: NavTab[] }> = [
@@ -46,10 +47,10 @@ export function GroupTabStrip({
                 ? heldCount
                 : 0
           return (
-            <button
+            <TabLink
               key={id}
-              type="button"
-              onClick={() => onNavigate(id)}
+              tab={id}
+              onNavigate={onNavigate}
               className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1 text-xs font-medium transition ${
                 isActive
                   ? 'border-primary bg-primary text-on-primary font-semibold'
@@ -68,7 +69,7 @@ export function GroupTabStrip({
                   {badgeCount}
                 </span>
               )}
-            </button>
+            </TabLink>
           )
         })}
       </div>
