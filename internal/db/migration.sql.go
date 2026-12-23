@@ -198,6 +198,22 @@ func (q *Queries) DeleteMigrationRun(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const deleteRemovedMigrationMailboxesByDomain = `-- name: DeleteRemovedMigrationMailboxesByDomain :exec
+DELETE FROM migration_mailboxes
+WHERE migration_domain_id = $1
+  AND NOT (email = ANY($2::text[]))
+`
+
+type DeleteRemovedMigrationMailboxesByDomainParams struct {
+	MigrationDomainID uuid.UUID `json:"migration_domain_id"`
+	KeptEmails        []string  `json:"kept_emails"`
+}
+
+func (q *Queries) DeleteRemovedMigrationMailboxesByDomain(ctx context.Context, arg DeleteRemovedMigrationMailboxesByDomainParams) error {
+	_, err := q.db.Exec(ctx, deleteRemovedMigrationMailboxesByDomain, arg.MigrationDomainID, arg.KeptEmails)
+	return err
+}
+
 const deleteSyncedMessagesByRun = `-- name: DeleteSyncedMessagesByRun :exec
 DELETE FROM migration_synced_messages
 WHERE migration_mailbox_id IN (

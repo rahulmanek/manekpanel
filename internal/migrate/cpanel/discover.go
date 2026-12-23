@@ -219,6 +219,10 @@ func ScanSeedsWithProgress(
 				}
 				dom, usedSQLite := scanOneDomain(ctx, sftpCli, item.seed, rcMode, mysqlUsed, mysqlIdents, mysqlContacts, now)
 				mu.Lock()
+				if ctx.Err() != nil {
+					mu.Unlock()
+					return
+				}
 				results[item.idx] = dom
 				if usedSQLite {
 					foundAnySQLite = true
@@ -227,7 +231,7 @@ func ScanSeedsWithProgress(
 				curDone := doneCount
 				mu.Unlock()
 
-				if onDomain != nil {
+				if ctx.Err() == nil && onDomain != nil {
 					onDomain(curDone, len(seeds), dom)
 				}
 			}

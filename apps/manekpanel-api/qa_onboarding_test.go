@@ -32,6 +32,7 @@ import (
 	"github.com/rahulmanek/manekpanel/internal/mail/rules"
 	"github.com/rahulmanek/manekpanel/internal/mail/stalwart"
 	"github.com/rahulmanek/manekpanel/internal/mail/telemetry"
+	"github.com/rahulmanek/manekpanel/internal/migrate/cpanel"
 	"github.com/rahulmanek/manekpanel/internal/security/firewall"
 	"github.com/rahulmanek/manekpanel/internal/web/nginx"
 )
@@ -2479,5 +2480,134 @@ func TestSystemTelemetryResolvesConfiguredSystemRelay(t *testing.T) {
 	routeFallback, pidFallback := srv.systemMailRoute(context.Background())
 	if routeFallback != "direct" || pidFallback.Valid {
 		t.Fatalf("expected fallback direct when no system relay set, got route=%q pid=%+v", routeFallback, pidFallback)
+	}
+}
+
+type migrationReinspectTestDB struct {
+	*retentionTestDB
+	runID     uuid.UUID
+	dom       db.MigrationDomain
+	mailboxes map[string]db.MigrationMailbox
+}
+
+func (d *migrationReinspectTestDB) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	switch {
+	case strings.Contains(sql, "name: UpdateMigrationDomainScanned :exec"):
+		d.dom.Scanned = true
+		d.dom.MailboxCount = args[5].(int32)
+		d.dom.AliasCount = args[6].(int32)
+	case strings.Contains(sql, "name: DeleteRemovedMigrationMailboxesByDomain :exec"):
+		domID := args[0].(uuid.UUID)
+		kept := args[1].([]string)
+		if kept == nil {
+			return pgconn.CommandTag{}, fmt.Errorf("kept_emails must be non-nil slice so PostgreSQL prunes empty lists cleanly")
+		}
+		keepSet := make(map[string]bool, len(kept))
+		for _, e := range kept {
+			keepSet[e] = true
+		}
+		for email, mb := range d.mailboxes {
+			if mb.MigrationDomainID == domID && !keepSet[email] {
+				delete(d.mailboxes, email)
+			}
+		}
+	}
+	return pgconn.CommandTag{}, nil
+}
+
+func (d *migrationReinspectTestDB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if strings.Contains(sql, "name: UpsertMigrationMailboxScan :one") {
+		email := args[2].(string)
+		mb := db.MigrationMailbox{
+			ID:                uuid.New(),
+			RunID:             d.runID,
+			MigrationDomainID: args[1].(uuid.UUID),
+			Email:             email,
+			LocalPart:         args[3].(string),
+			DomainName:        args[4].(string),
+			SourceMsgCount:    args[18].(int32),
+			SourceSizeBytes:   args[19].(int64),
+			Selected:          args[9].(bool),
+			Status:            "pending",
+		}
+		if prev, ok := d.mailboxes[email]; ok {
+			mb.ID = prev.ID
+		}
+		d.mailboxes[email] = mb
+		return qaFnRow(func(dest ...any) error {
+			*(dest[0].(*uuid.UUID)) = mb.ID
+			*(dest[1].(*uuid.UUID)) = mb.RunID
+			*(dest[2].(*uuid.UUID)) = mb.MigrationDomainID
+			*(dest[3].(*string)) = mb.Email
+			*(dest[31].(*string)) = mb.Status
+			return nil
+		})
+	}
+	return qaFnRow(func(...any) error { return pgx.ErrNoRows })
+}
+
+func TestMigrationReinspectPrunesRemovedMailboxes(t *testing.T) {
+	runID := uuid.New()
+	domID := uuid.New()
+	mockDB := &migrationReinspectTestDB{
+		retentionTestDB: &retentionTestDB{},
+		runID:           runID,
+		dom: db.MigrationDomain{
+			ID:           domID,
+			RunID:        runID,
+			DomainName:   "asthaassociates.in",
+			Selected:     true,
+			OutboundMode:   "direct",
+			DkimSelector:   "manekpanel",
+			DkimPublic:     "v=DKIM1; k=rsa; p=dummy",
+			DkimPrivateEnc: []byte("dummy-present"),
+		},
+		mailboxes: map[string]db.MigrationMailbox{},
+	}
+	srv := &server{store: &db.Store{Q: db.New(mockDB)}}
+
+	// Initial inspect discovers 3 mailboxes.
+	srv.persistScannedMigrationDomain(context.Background(), runID, &mockDB.dom, cpanel.DiscoveredDomain{
+		DomainName: "asthaassociates.in",
+		Mailboxes: []cpanel.DiscoveredMailbox{
+			{Email: "admin@asthaassociates.in", LocalPart: "admin", DomainName: "asthaassociates.in", SourceMsgs: 100, SourceBytes: 1024},
+			{Email: "ass10@asthaassociates.in", LocalPart: "ass10", DomainName: "asthaassociates.in", SourceMsgs: 27, SourceBytes: 2048},
+			{Email: "ass11@asthaassociates.in", LocalPart: "ass11", DomainName: "asthaassociates.in", SourceMsgs: 8, SourceBytes: 512},
+		},
+	}, true)
+	if len(mockDB.mailboxes) != 3 || mockDB.dom.MailboxCount != 3 {
+		t.Fatalf("expected 3 mailboxes after initial inspect, got len=%d count=%d", len(mockDB.mailboxes), mockDB.dom.MailboxCount)
+	}
+
+	// Re-inspect after ass10 & ass11 were deleted on cPanel must prune removed rows immediately.
+	srv.persistScannedMigrationDomain(context.Background(), runID, &mockDB.dom, cpanel.DiscoveredDomain{
+		DomainName: "asthaassociates.in",
+		Mailboxes: []cpanel.DiscoveredMailbox{
+			{Email: "admin@asthaassociates.in", LocalPart: "admin", DomainName: "asthaassociates.in", SourceMsgs: 102, SourceBytes: 1100},
+		},
+	}, true)
+	if len(mockDB.mailboxes) != 1 || mockDB.dom.MailboxCount != 1 {
+		t.Fatalf("expected 1 mailbox after pruning removed accounts, got len=%d count=%d (%v)", len(mockDB.mailboxes), mockDB.dom.MailboxCount, mockDB.mailboxes)
+	}
+	if _, ok := mockDB.mailboxes["admin@asthaassociates.in"]; !ok {
+		t.Fatalf("expected remaining mailbox admin@asthaassociates.in to be retained")
+	}
+
+	// Cancelled inspect context must never prune existing rows.
+	cancelCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	srv.persistScannedMigrationDomain(cancelCtx, runID, &mockDB.dom, cpanel.DiscoveredDomain{
+		DomainName: "asthaassociates.in",
+	}, true)
+	if len(mockDB.mailboxes) != 1 {
+		t.Fatalf("expected cancelled inspect to leave 1 mailbox untouched, got %d", len(mockDB.mailboxes))
+	}
+
+	// Re-inspect returning 0 mailboxes must still send a non-nil slice and prune the last account cleanly.
+	srv.persistScannedMigrationDomain(context.Background(), runID, &mockDB.dom, cpanel.DiscoveredDomain{
+		DomainName: "asthaassociates.in",
+	}, true)
+	if len(mockDB.mailboxes) != 0 || mockDB.dom.MailboxCount != 0 {
+		t.Fatalf("expected 0 mailboxes after re-inspecting empty domain, got len=%d count=%d", len(mockDB.mailboxes), mockDB.dom.MailboxCount)
 	}
 }

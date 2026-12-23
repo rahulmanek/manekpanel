@@ -957,6 +957,10 @@ func (s *server) registerMigrationRoutes() {
 				cbMu.Lock()
 				defer cbMu.Unlock()
 
+				if scanCtx.Err() != nil {
+					return
+				}
+
 				domRow, ok := domByName[d.DomainName]
 				if !ok {
 					return
@@ -964,102 +968,12 @@ func (s *server) registerMigrationRoutes() {
 				if domRow.Status == "completed" {
 					migratedDomsScanned++
 				}
-				aliasesJSON, _ := json.Marshal(d.Aliases)
-				warnsJSON, _ := json.Marshal(d.Warnings)
-				_ = s.store.Q.UpdateMigrationDomainScanned(scanCtx, db.UpdateMigrationDomainScannedParams{
-					ID:            domRow.ID,
-					MailRouting:   d.MailRouting,
-					IsSuspended:   d.IsSuspended,
-					CatchAllEmail: d.CatchAllEmail,
-					AliasesJson:   aliasesJSON,
-					MailboxCount:  int32(len(d.Mailboxes)),
-					AliasCount:    int32(len(d.Aliases)),
-					WarningsJson:  warnsJSON,
-				})
-				s.ensureMigrationDomainDKIM(scanCtx, &domRow, true)
-				selState := domRow.Selected || in.Body.AutoSelect
-				if in.Body.AutoSelect && !domRow.Selected {
-					_ = s.store.Q.UpdateMigrationDomainPlan(scanCtx, db.UpdateMigrationDomainPlanParams{
-						ID:             domRow.ID,
-						Selected:       true,
-						OutboundMode:   domRow.OutboundMode,
-						RelayProfileID: domRow.RelayProfileID,
-					})
-				}
-
-				for _, m := range d.Mailboxes {
-					var shEnc []byte
-					if strings.TrimSpace(m.ShadowHash) != "" {
-						shEnc, _ = s.box.Encrypt([]byte(m.ShadowHash))
-					}
-					arJ, _ := json.Marshal(m.Autoresponder)
-					fltJ, _ := json.Marshal(m.Filters)
-					idnJ, _ := json.Marshal(m.Identities)
-					cntJ, _ := json.Marshal(m.Contacts)
-					fldJ, _ := json.Marshal(m.Folders)
-					mWarnsJ, _ := json.Marshal(m.Warnings)
-
-					mbRow, upErr := s.store.Q.UpsertMigrationMailboxScan(scanCtx, db.UpsertMigrationMailboxScanParams{
-						RunID:             runID,
-						MigrationDomainID: domRow.ID,
-						Email:             m.Email,
-						LocalPart:         m.LocalPart,
-						DomainName:        m.DomainName,
-						CpanelUser:        m.CPanelUser,
-						SourceMaildirPath: m.MaildirPath,
-						ShadowHashEnc:     shEnc,
-						IsLockedInCpanel:  m.IsLocked,
-						Selected:          selState,
-						OutboundMode:      domRow.OutboundMode,
-						RelayProfileID:    domRow.RelayProfileID,
-						QuotaBytes:        m.QuotaBytes,
-						AutoresponderJson: arJ,
-						FiltersJson:       fltJ,
-						IdentitiesJson:    idnJ,
-						ContactsJson:      cntJ,
-						SourceFoldersJson: fldJ,
-						SourceMsgCount:    int32(m.SourceMsgs),
-						SourceSizeBytes:   m.SourceBytes,
-						WarningsJson:      mWarnsJ,
-						Status:            "pending",
-					})
-					inspectedMbs++
-					inspectedMsgs += int64(m.SourceMsgs)
-					inspectedBytes += m.SourceBytes
-					if upErr == nil {
-						inspectedTargetMsgs += int64(mbRow.TargetMsgCount)
-						if mbRow.Status == "completed" || mbRow.TargetMsgCount > 0 || len(mbRow.FolderParityJson) > 2 {
-							var prevParity []cpanel.FolderParity
-							_ = json.Unmarshal(mbRow.FolderParityJson, &prevParity)
-							refreshedParity := cpanel.RefreshFolderParity(prevParity, m.Folders)
-							parityJSON, _ := json.Marshal(refreshedParity)
-							nextStep := mbRow.CurrentStep
-							if mbRow.Status == "completed" {
-								diff := int64(m.SourceMsgs) - int64(mbRow.TargetMsgCount)
-								if diff > 0 {
-									unsyncedNewMsgs += diff
-									nextStep = fmt.Sprintf("+%d new message(s) on cPanel (%d/%d synced) — click Delta", diff, mbRow.TargetMsgCount, m.SourceMsgs)
-								} else {
-									nextStep = fmt.Sprintf("Up to date · %d/%d verified", mbRow.TargetMsgCount, m.SourceMsgs)
-								}
-							}
-							_ = s.store.Q.UpdateMigrationMailboxProgress(scanCtx, db.UpdateMigrationMailboxProgressParams{
-								ID:                 mbRow.ID,
-								Status:             mbRow.Status,
-								CurrentStep:        nextStep,
-								SyncedMsgCount:     mbRow.SyncedMsgCount,
-								SkippedMsgCount:    mbRow.SkippedMsgCount,
-								FailedMsgCount:     mbRow.FailedMsgCount,
-								TargetMsgCount:     mbRow.TargetMsgCount,
-								ContactsImported:   mbRow.ContactsImported,
-								IdentitiesImported: mbRow.IdentitiesImported,
-								FiltersImported:    mbRow.FiltersImported,
-								FolderParityJson:   parityJSON,
-								LastError:          mbRow.LastError,
-							})
-						}
-					}
-				}
+				mbsAdded, msgsAdded, targetAdded, bytesAdded, newAdded := s.persistScannedMigrationDomain(scanCtx, runID, &domRow, d, in.Body.AutoSelect)
+				inspectedMbs += mbsAdded
+				inspectedMsgs += msgsAdded
+				inspectedTargetMsgs += targetAdded
+				inspectedBytes += bytesAdded
+				unsyncedNewMsgs += newAdded
 
 				s.recomputeRunCounts(scanCtx, runID)
 				s.migTelemetry.SetRunTotals(runID, int32(tot), inspectedMbs, inspectedMsgs, inspectedBytes)
@@ -1558,4 +1472,122 @@ func (s *server) applyTargetDomainSelection(ctx context.Context, runID uuid.UUID
 		}
 	}
 	s.recomputeRunCounts(ctx, runID)
+}
+
+// persistScannedMigrationDomain stores a freshly inspected cPanel domain and prunes mailboxes deleted on cPanel.
+func (s *server) persistScannedMigrationDomain(
+	ctx context.Context,
+	runID uuid.UUID,
+	domRow *db.MigrationDomain,
+	d cpanel.DiscoveredDomain,
+	autoSelect bool,
+) (mbs int32, msgs, targetMsgs, bytes, unsyncedNew int64) {
+	if ctx.Err() != nil {
+		return 0, 0, 0, 0, 0
+	}
+	aliasesJSON, _ := json.Marshal(d.Aliases)
+	warnsJSON, _ := json.Marshal(d.Warnings)
+	_ = s.store.Q.UpdateMigrationDomainScanned(ctx, db.UpdateMigrationDomainScannedParams{
+		ID:            domRow.ID,
+		MailRouting:   d.MailRouting,
+		IsSuspended:   d.IsSuspended,
+		CatchAllEmail: d.CatchAllEmail,
+		AliasesJson:   aliasesJSON,
+		MailboxCount:  int32(len(d.Mailboxes)),
+		AliasCount:    int32(len(d.Aliases)),
+		WarningsJson:  warnsJSON,
+	})
+	s.ensureMigrationDomainDKIM(ctx, domRow, true)
+	selState := domRow.Selected || autoSelect
+	if autoSelect && !domRow.Selected {
+		_ = s.store.Q.UpdateMigrationDomainPlan(ctx, db.UpdateMigrationDomainPlanParams{
+			ID:             domRow.ID,
+			Selected:       true,
+			OutboundMode:   domRow.OutboundMode,
+			RelayProfileID: domRow.RelayProfileID,
+		})
+	}
+
+	keptEmails := make([]string, 0, len(d.Mailboxes))
+	for _, m := range d.Mailboxes {
+		emailLower := strings.ToLower(m.Email)
+		keptEmails = append(keptEmails, emailLower)
+		var shEnc []byte
+		if strings.TrimSpace(m.ShadowHash) != "" && s.box != nil {
+			shEnc, _ = s.box.Encrypt([]byte(m.ShadowHash))
+		}
+		arJ, _ := json.Marshal(m.Autoresponder)
+		fltJ, _ := json.Marshal(m.Filters)
+		idnJ, _ := json.Marshal(m.Identities)
+		cntJ, _ := json.Marshal(m.Contacts)
+		fldJ, _ := json.Marshal(m.Folders)
+		mWarnsJ, _ := json.Marshal(m.Warnings)
+
+		mbRow, upErr := s.store.Q.UpsertMigrationMailboxScan(ctx, db.UpsertMigrationMailboxScanParams{
+			RunID:             runID,
+			MigrationDomainID: domRow.ID,
+			Email:             emailLower,
+			LocalPart:         m.LocalPart,
+			DomainName:        m.DomainName,
+			CpanelUser:        m.CPanelUser,
+			SourceMaildirPath: m.MaildirPath,
+			ShadowHashEnc:     shEnc,
+			IsLockedInCpanel:  m.IsLocked,
+			Selected:          selState,
+			OutboundMode:      domRow.OutboundMode,
+			RelayProfileID:    domRow.RelayProfileID,
+			QuotaBytes:        m.QuotaBytes,
+			AutoresponderJson: arJ,
+			FiltersJson:       fltJ,
+			IdentitiesJson:    idnJ,
+			ContactsJson:      cntJ,
+			SourceFoldersJson: fldJ,
+			SourceMsgCount:    int32(m.SourceMsgs),
+			SourceSizeBytes:   m.SourceBytes,
+			WarningsJson:      mWarnsJ,
+			Status:            "pending",
+		})
+		mbs++
+		msgs += int64(m.SourceMsgs)
+		bytes += m.SourceBytes
+		if upErr == nil {
+			targetMsgs += int64(mbRow.TargetMsgCount)
+			if mbRow.Status == "completed" || mbRow.TargetMsgCount > 0 || len(mbRow.FolderParityJson) > 2 {
+				var prevParity []cpanel.FolderParity
+				_ = json.Unmarshal(mbRow.FolderParityJson, &prevParity)
+				refreshedParity := cpanel.RefreshFolderParity(prevParity, m.Folders)
+				parityJSON, _ := json.Marshal(refreshedParity)
+				nextStep := mbRow.CurrentStep
+				if mbRow.Status == "completed" {
+					diff := int64(m.SourceMsgs) - int64(mbRow.TargetMsgCount)
+					if diff > 0 {
+						unsyncedNew += diff
+						nextStep = fmt.Sprintf("+%d new message(s) on cPanel (%d/%d synced) — click Delta", diff, mbRow.TargetMsgCount, m.SourceMsgs)
+					} else {
+						nextStep = fmt.Sprintf("Up to date · %d/%d verified", mbRow.TargetMsgCount, m.SourceMsgs)
+					}
+				}
+				_ = s.store.Q.UpdateMigrationMailboxProgress(ctx, db.UpdateMigrationMailboxProgressParams{
+					ID:                 mbRow.ID,
+					Status:             mbRow.Status,
+					CurrentStep:        nextStep,
+					SyncedMsgCount:     mbRow.SyncedMsgCount,
+					SkippedMsgCount:    mbRow.SkippedMsgCount,
+					FailedMsgCount:     mbRow.FailedMsgCount,
+					TargetMsgCount:     mbRow.TargetMsgCount,
+					ContactsImported:   mbRow.ContactsImported,
+					IdentitiesImported: mbRow.IdentitiesImported,
+					FiltersImported:    mbRow.FiltersImported,
+					FolderParityJson:   parityJSON,
+					LastError:          mbRow.LastError,
+				})
+			}
+		}
+	}
+
+	_ = s.store.Q.DeleteRemovedMigrationMailboxesByDomain(ctx, db.DeleteRemovedMigrationMailboxesByDomainParams{
+		MigrationDomainID: domRow.ID,
+		KeptEmails:        keptEmails,
+	})
+	return mbs, msgs, targetMsgs, bytes, unsyncedNew
 }

@@ -169,6 +169,11 @@ SELECT * FROM migration_mailboxes WHERE run_id = $1 ORDER BY domain_name ASC, em
 -- name: ListMigrationMailboxesByDomain :many
 SELECT * FROM migration_mailboxes WHERE migration_domain_id = $1 ORDER BY email ASC;
 
+-- name: DeleteRemovedMigrationMailboxesByDomain :exec
+DELETE FROM migration_mailboxes
+WHERE migration_domain_id = $1
+  AND NOT (email = ANY(sqlc.arg('kept_emails')::text[]));
+
 -- name: GetMigrationMailbox :one
 SELECT * FROM migration_mailboxes WHERE id = $1;
 
