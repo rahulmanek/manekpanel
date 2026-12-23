@@ -2411,3 +2411,12 @@ func (c *combinedLedgerRetentionDB) QueryRow(ctx context.Context, sql string, ar
 	}
 	return c.retentionTestDB.QueryRow(ctx, sql, args...)
 }
+
+func TestInboundSpamIngestTelemetryMapping(t *testing.T) {
+	if st, ss, rs, reason := mapTelemetryEvent(telemetry.RawEvent{Type: "message-ingest.ham"}, "direct", false); st != "local_ingest" || ss != "delivered" || rs != "delivered" || reason == "" {
+		t.Fatalf("expected message-ingest.ham -> local_ingest delivered, got stage=%q status=%q rcpt=%q reason=%q", st, ss, rs, reason)
+	}
+	if st, ss, rs, reason := mapTelemetryEvent(telemetry.RawEvent{Type: "message-ingest.spam"}, "direct", false); st != "local_ingest" || ss != "delivered" || rs != "delivered" || reason == "" {
+		t.Fatalf("expected message-ingest.spam -> local_ingest delivered, got stage=%q status=%q rcpt=%q reason=%q", st, ss, rs, reason)
+	}
+}

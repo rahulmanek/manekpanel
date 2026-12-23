@@ -617,6 +617,8 @@ func mapTelemetryEvent(ev telemetry.RawEvent, routeUsed string, isRelay bool) (s
 		return "dsn_bounce", "bounced", "bounced", "Permanent failure bounce (DSN) sent to sender"
 	case "message-ingest.ham":
 		return "local_ingest", "delivered", "delivered", "Delivered to local mailbox"
+	case "message-ingest.spam":
+		return "local_ingest", "delivered", "delivered", "Delivered to mailbox (Spam / Junk folder)"
 	case "delivery.completed", "queue.authenticated-message-queued":
 		return "", "", "", ""
 	default:

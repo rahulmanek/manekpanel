@@ -129,3 +129,37 @@ func TestParseStalwartNestedDataAndRelayedFlowchart(t *testing.T) {
 		t.Fatalf("expected outcome node warn awaiting webhook, got %+v", fc.Nodes[6])
 	}
 }
+
+func TestInboundLocalIngestSpamFlowchartMarksDelivered(t *testing.T) {
+	now := time.Now()
+	det, _ := json.Marshal(map[string]any{"type": "message-ingest.spam"})
+	fc := BuildFlowchart(
+		db.MailLedger{
+			Direction:   "inbound",
+			DomainName:  "example.test",
+			FromAddr:    "sender@bank.test",
+			ToAddrs:     []string{"info@example.test"},
+			RouteUsed:   "direct",
+			FinalStatus: "delivered",
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		},
+		[]db.MailEvent{
+			{Stage: "data", Status: "accepted", OccurredAt: now},
+			{Stage: "smtp_transaction", Status: "delivering", OccurredAt: now},
+			{Stage: "local_ingest", Status: "delivered", DetailJson: det, OccurredAt: now},
+		},
+		[]db.MailLedgerRecipient{
+			{RecipientEmail: "info@example.test", Status: "delivered"},
+		},
+	)
+	if len(fc.Nodes) != 7 {
+		t.Fatalf("expected 7 nodes, got %d", len(fc.Nodes))
+	}
+	if fc.Nodes[5].Title != "Mailbox Storage" || fc.Nodes[5].Status != "ok" || fc.Nodes[5].Subtitle != "Delivered to mailbox (Spam / Junk folder)" {
+		t.Fatalf("unexpected inbound verdict node: %+v", fc.Nodes[5])
+	}
+	if fc.Nodes[6].Key != "outcome" || fc.Nodes[6].Status != "ok" {
+		t.Fatalf("expected delivered outcome ok, got %+v", fc.Nodes[6])
+	}
+}

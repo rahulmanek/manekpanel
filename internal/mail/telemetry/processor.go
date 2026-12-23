@@ -375,6 +375,13 @@ func BuildFlowchart(entry db.MailLedger, events []db.MailEvent, recipients []db.
 			}
 		case "dsn_bounce":
 			dsnNote = firstNonEmpty(strVal(det["details"]), "Bounce email (DSN) delivered to the sender")
+		case "local_ingest":
+			hasDelivered = true
+			if evType == "message-ingest.spam" {
+				smtpNote = firstNonEmpty(strVal(det["details"]), strVal(det["reason"]), "Delivered to mailbox (Spam / Junk folder)")
+			} else {
+				smtpNote = firstNonEmpty(strVal(det["details"]), strVal(det["reason"]), "Delivered to local mailbox")
+			}
 		case "brevo_webhook", "relay_webhook":
 			relEv := firstNonEmpty(strVal(det["event_type"]), strVal(det["event"]), ev.Status)
 			relReason := strVal(det["reason"])
@@ -470,12 +477,19 @@ func BuildFlowchart(entry db.MailLedger, events []db.MailEvent, recipients []db.
 		nodes = append(nodes, FlowchartNode{Key: "network_tls", Title: "Network & TLS Connection", Subtitle: nSub, Status: nSt, Detail: netErr})
 	}
 
-	// 6. Remote Server Response
+	// 6. Remote Server Response / Local Ingest
+	verdictTitle := "Remote Server Response"
+	if isInbound {
+		verdictTitle = "Mailbox Storage"
+	}
 	if gateStatus == "error" || gateStatus == "warn" {
-		nodes = append(nodes, FlowchartNode{Key: "verdict", Title: "Remote Server Response", Subtitle: "Not transmitted", Status: "skipped"})
+		nodes = append(nodes, FlowchartNode{Key: "verdict", Title: verdictTitle, Subtitle: "Not transmitted", Status: "skipped"})
 	} else {
 		vSt := "pending"
 		vSub := "Waiting for remote SMTP server response..."
+		if isInbound {
+			vSub = "Delivering message to local mailbox..."
+		}
 		var vDetail string
 		if smtpErr {
 			vSt = "error"
@@ -488,9 +502,13 @@ func BuildFlowchart(entry db.MailLedger, events []db.MailEvent, recipients []db.
 		} else if isRelay && relayNote != "" {
 			vSt = "ok"
 			vSub = relayNote
-		} else if hasDelivered {
+		} else if hasDelivered || (isInbound && entry.FinalStatus == "delivered") {
 			vSt = "ok"
-			vSub = firstNonEmpty(smtpNote, "250 OK — Accepted by destination mail server")
+			if isInbound {
+				vSub = firstNonEmpty(smtpNote, entry.Reason, "Stored in recipient mailbox")
+			} else {
+				vSub = firstNonEmpty(smtpNote, "250 OK — Accepted by destination mail server")
+			}
 		} else if hasRelayed || entry.FinalStatus == "relayed" {
 			vSt = "ok"
 			vSub = firstNonEmpty(smtpNote, fmt.Sprintf("250 OK — Accepted by relay (%s)", entry.RouteUsed))
@@ -498,7 +516,7 @@ func BuildFlowchart(entry db.MailLedger, events []db.MailEvent, recipients []db.
 			vSt = "ok"
 			vSub = "Stored in recipient mailbox"
 		}
-		nodes = append(nodes, FlowchartNode{Key: "verdict", Title: "Remote Server Response", Subtitle: vSub, Status: vSt, Detail: vDetail})
+		nodes = append(nodes, FlowchartNode{Key: "verdict", Title: verdictTitle, Subtitle: vSub, Status: vSt, Detail: vDetail})
 	}
 
 	// 7. Final Outcome / DSN Return
