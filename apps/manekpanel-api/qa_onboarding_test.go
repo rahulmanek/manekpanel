@@ -2423,3 +2423,61 @@ func TestInboundSpamIngestTelemetryMapping(t *testing.T) {
 		t.Fatalf("expected message-ingest.spam -> local_ingest delivered, got stage=%q status=%q rcpt=%q reason=%q", st, ss, rs, reason)
 	}
 }
+
+type systemRelayTestDB struct {
+	*retentionTestDB
+	relayID           uuid.UUID
+	settingsWithRelay bool
+}
+
+func (d *systemRelayTestDB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	switch {
+	case strings.Contains(sql, "FROM system_settings WHERE id = 1"):
+		return qaFnRow(func(dest ...any) error {
+			*(dest[0].(*int32)) = 1
+			*(dest[1].(*string)) = "post.example.test"
+			*(dest[2].(*string)) = "admin@example.test"
+			if d.settingsWithRelay {
+				*(dest[len(dest)-1].(*pgtype.UUID)) = db.ToPgUUID(&d.relayID)
+			}
+			return nil
+		})
+	case strings.Contains(sql, "name: GetRelayProfile :one"):
+		return qaFnRow(func(dest ...any) error {
+			*(dest[0].(*uuid.UUID)) = d.relayID
+			*(dest[2].(*string)) = "server mails brevo"
+			*(dest[3].(*string)) = "brevo"
+			*(dest[4].(*string)) = "smtp-relay.brevo.com"
+			*(dest[5].(*int32)) = 587
+			*(dest[6].(*string)) = "user"
+			*(dest[9].(*string)) = "starttls"
+			*(dest[11].(*bool)) = true // is_active
+			return nil
+		})
+	default:
+		return qaFnRow(func(...any) error { return pgx.ErrNoRows })
+	}
+}
+
+func TestSystemTelemetryResolvesConfiguredSystemRelay(t *testing.T) {
+	relayID := uuid.New()
+	mockDB := &systemRelayTestDB{
+		retentionTestDB:   &retentionTestDB{},
+		relayID:           relayID,
+		settingsWithRelay: true,
+	}
+	srv := &server{
+		cfg:   config.Config{Hostname: "post.example.test"},
+		store: &db.Store{Q: db.New(mockDB)},
+	}
+	route, pid := srv.systemMailRoute(context.Background())
+	if route != "brevo:server mails brevo" || !pid.Valid || uuid.UUID(pid.Bytes) != relayID {
+		t.Fatalf("expected active system relay route, got route=%q pid=%+v", route, pid)
+	}
+
+	mockDB.settingsWithRelay = false
+	routeFallback, pidFallback := srv.systemMailRoute(context.Background())
+	if routeFallback != "direct" || pidFallback.Valid {
+		t.Fatalf("expected fallback direct when no system relay set, got route=%q pid=%+v", routeFallback, pidFallback)
+	}
+}

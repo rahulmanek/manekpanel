@@ -446,6 +446,7 @@ func (s *server) ingestStalwartTelemetryEvent(ctx context.Context, ev telemetry.
 				}
 				fromAddr = "mailer-daemon@" + host
 			}
+			routeUsed, relayPG := s.systemMailRoute(ctx)
 			created, cErr := s.store.Q.CreateLedgerEntry(ctx, db.CreateLedgerEntryParams{
 				MessageID:       strings.TrimSpace(ev.MessageID),
 				StalwartQueueID: qid,
@@ -453,7 +454,8 @@ func (s *server) ingestStalwartTelemetryEvent(ctx context.Context, ev telemetry.
 				FromAddr:        fromAddr,
 				ToAddrs:         toList,
 				Subject:         systemTelemetrySubject(ev, fromAddr),
-				RouteUsed:       "direct",
+				RouteUsed:       routeUsed,
+				RelayProfileID:  relayPG,
 				FinalStatus:     "queued",
 			})
 			if cErr == nil {
@@ -624,6 +626,23 @@ func mapTelemetryEvent(ev telemetry.RawEvent, routeUsed string, isRelay bool) (s
 	default:
 		return "", "", "", ""
 	}
+}
+
+func (s *server) systemMailRoute(ctx context.Context) (string, pgtype.UUID) {
+	if s.store == nil || s.store.Q == nil {
+		return "direct", pgtype.UUID{}
+	}
+	if sys, err := s.store.Q.GetSystemSettings(ctx); err == nil {
+		if sid := db.FromPgUUID(sys.SystemMailRelayProfileID); sid != nil {
+			if rp, rErr := s.store.Q.GetRelayProfile(ctx, *sid); rErr == nil && rp.IsActive && strings.TrimSpace(rp.Host) != "" {
+				return fmt.Sprintf("%s:%s", rp.Provider, rp.Name), sys.SystemMailRelayProfileID
+			}
+		}
+	}
+	if sh, err := s.store.Q.GetDefaultSmarthost(ctx); err == nil && sh.IsActive && strings.TrimSpace(sh.Host) != "" {
+		return fmt.Sprintf("smarthost:%s", sh.Name), db.ToPgUUID(&sh.ID)
+	}
+	return "direct", pgtype.UUID{}
 }
 
 func isSystemTelemetryEvent(ev telemetry.RawEvent) bool {
