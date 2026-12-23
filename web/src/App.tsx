@@ -3,7 +3,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import { AppShell } from '@/components/AppShell'
 import { GroupTabStrip } from '@/components/GroupTabStrip'
-import { ROUTE_CHANGE_EVENT, clearRouteToBase, navigateTo, parseRoute } from '@/lib/router'
+import {
+  type ParsedRoute,
+  ROUTE_CHANGE_EVENT,
+  TITLE_CHANGE_EVENT,
+  buildDocumentTitle,
+  clearRouteToBase,
+  navigateTo,
+  parseRoute,
+} from '@/lib/router'
 import { NavTab, canAccessTab, defaultTabForRole } from '@/navigation'
 import { AuthGate } from '@/features/auth/AuthGate'
 import { ProfileView } from '@/features/profile/ProfileView'
@@ -28,7 +36,9 @@ import { FileManagerView } from '@/features/hosting/FileManagerView'
 
 export function App() {
   const qc = useQueryClient()
-  const [tab, setTab] = useState<NavTab>(() => parseRoute().tab)
+  const [route, setRoute] = useState<ParsedRoute>(() => parseRoute())
+  const [titleTick, setTitleTick] = useState(0)
+  const tab = route.tab
   const [focusedLedgerID, setFocusedLedgerID] = useState<string | null>(null)
   const [focusedLedgerQuery, setFocusedLedgerQuery] = useState<string | null>(null)
   const [focusedDomainID, setFocusedDomainID] = useState<string | null>(null)
@@ -40,14 +50,17 @@ export function App() {
   const appliedDefaultLandingRef = useRef(false)
 
   useEffect(() => {
-    const syncRoute = () => setTab(parseRoute().tab)
+    const syncRoute = () => setRoute(parseRoute())
+    const syncTitle = () => setTitleTick((n) => n + 1)
     window.addEventListener('popstate', syncRoute)
     window.addEventListener(ROUTE_CHANGE_EVENT, syncRoute)
     window.addEventListener('hashchange', syncRoute)
+    window.addEventListener(TITLE_CHANGE_EVENT, syncTitle)
     return () => {
       window.removeEventListener('popstate', syncRoute)
       window.removeEventListener(ROUTE_CHANGE_EVENT, syncRoute)
       window.removeEventListener('hashchange', syncRoute)
+      window.removeEventListener(TITLE_CHANGE_EVENT, syncTitle)
     }
   }, [])
 
@@ -62,7 +75,6 @@ export function App() {
       window.open(webmailUrl, '_blank', 'noopener,noreferrer')
       return
     }
-    setTab(next)
     navigateTo(next)
   }
   const brandName = authQ.data?.panel_brand_name?.trim() || 'ManekPanel'
@@ -72,12 +84,18 @@ export function App() {
     : undefined
 
   useEffect(() => {
-    document.title = brandName
+    document.title = buildDocumentTitle({
+      brandName,
+      authenticated: Boolean(authQ.data?.authenticated),
+      isLoading: authQ.isLoading,
+      tab: route.tab,
+      subTab: route.subTab,
+    })
     const iconLink = document.querySelector("link[rel='icon']") as HTMLLinkElement | null
     if (iconLink) {
       iconLink.href = `/api/v1/branding/favicon.svg?v=${encodeURIComponent(brandingVersion)}`
     }
-  }, [brandName, authQ.data?.has_custom_favicon, brandingVersion])
+  }, [brandName, authQ.isLoading, authQ.data?.authenticated, route.tab, route.subTab, titleTick, authQ.data?.has_custom_favicon, brandingVersion])
 
   const logoutMut = useMutation({
     mutationFn: async () => unwrap(await api.POST('/api/v1/auth/logout')),
@@ -103,7 +121,7 @@ export function App() {
       })
       clearRouteToBase()
       appliedDefaultLandingRef.current = false
-      setTab('overview')
+      setRoute({ tab: 'overview', explicit: false })
       setFocusedLedgerID(null)
     },
   })
@@ -124,14 +142,12 @@ export function App() {
       const current = parseRoute()
       if (!current.explicit) {
         const preferred = defaultTabForRole(authQ.data.role, authQ.data.default_landing_tab)
-        setTab(preferred)
         navigateTo(preferred, undefined, true)
         return
       }
     }
     if (!canAccessTab(tab, authQ.data.role)) {
       const fallback = defaultTabForRole(authQ.data.role, authQ.data.default_landing_tab)
-      setTab(fallback)
       navigateTo(fallback, undefined, true)
     }
   }, [authQ.data?.authenticated, authQ.data?.role, authQ.data?.default_landing_tab, tab])

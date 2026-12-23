@@ -19,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
+import { TITLE_CHANGE_EVENT } from '@/lib/router'
 import { formatPanelDateTime, resolvePanelTimeZone } from '@/lib/time'
 import { useViewSubTab } from '@/search'
 import {
@@ -210,6 +211,7 @@ export function DomainsDnsView({
     if (window.location.pathname + window.location.search + window.location.hash !== next) {
       window.history.replaceState(null, '', next)
     }
+    window.dispatchEvent(new Event(TITLE_CHANGE_EVENT))
   }, [domainTab, selectedDomain, section])
 
   useEffect(() => {

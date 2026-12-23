@@ -3,6 +3,7 @@ import type { NavTab } from '@/navigation'
 import { NAV_ITEMS } from '@/navigation'
 
 export const ROUTE_CHANGE_EVENT = 'panel:routechange'
+export const TITLE_CHANGE_EVENT = 'panel:titlechange'
 
 export interface ParsedRoute {
   tab: NavTab
@@ -161,6 +162,107 @@ export function handleSpaLinkClick(
   }
   e.preventDefault()
   navigate()
+}
+
+const PAGE_TITLES: Record<NavTab, string> = {
+  overview: 'Overview',
+  ledger: 'Track Delivery',
+  queue: 'Mail Queue',
+  quarantine: 'Quarantine',
+  domains: 'Domains Hub',
+  mailboxes: 'Mailboxes',
+  websites: 'Websites & SSL',
+  databases: 'Databases',
+  files: 'Files & SFTP',
+  rules: 'Filters & Rules',
+  relays: 'Outbound Relays',
+  spam: 'Spam Filtering',
+  migration: 'cPanel Mail Migration',
+  webmail: 'Webmail',
+  backups: 'Backups & Recovery',
+  firewall: 'Firewall & Bans',
+  system: 'Server Health',
+  settings: 'Server Settings',
+  ops: 'Server Console',
+  profile: 'Profile',
+}
+
+const SUB_TAB_TITLES: Partial<Record<NavTab, Record<string, string>>> = {
+  domains: {
+    trash: 'Trash',
+  },
+  mailboxes: {
+    accounts: 'Email Accounts',
+    aliases: 'Forwarders & Aliases',
+  },
+  files: {
+    files: 'File Browser',
+    sftp: 'SFTP Accounts',
+  },
+  rules: {
+    policies: 'Policies',
+    accounts: 'Account Rules & Simulator',
+  },
+  relays: {
+    profiles: 'Relay Profiles',
+    webhooks: 'Provider Webhooks',
+  },
+  firewall: {
+    limits: 'Rate Limits',
+    nft: 'Firewall Rules',
+    f2b: 'Fail2ban Jails',
+  },
+  system: {
+    services: 'Overview & Services',
+    logs: 'Logs & Audit',
+    jobs: 'Background Jobs',
+  },
+  settings: {
+    identity: 'General',
+    dns: 'Mail Identity & DNS',
+    mta: 'Delivery & Limits',
+    retention: 'Updates & Retention',
+  },
+  profile: {
+    identity: 'Identity & Preferences',
+    security: 'Security & 2FA',
+    sessions: 'Sessions',
+    activity: 'Activity & Mail Access',
+  },
+}
+
+export function buildDocumentTitle({
+  brandName,
+  authenticated,
+  isLoading,
+  tab,
+  subTab,
+}: {
+  brandName: string
+  authenticated: boolean
+  isLoading?: boolean
+  tab: NavTab
+  subTab?: string
+}): string {
+  const brand = brandName.trim() || 'ManekPanel'
+  if (isLoading) return brand
+  if (!authenticated) return `Sign In | ${brand}`
+  if (tab === 'webmail') return `Opening Webmail… | ${brand}`
+
+  const resolvedSub = subTab ?? DEFAULT_SUB_TAB[tab]
+  if (tab === 'domains' && resolvedSub !== 'trash' && typeof window !== 'undefined') {
+    const selectedDomain = new URLSearchParams(window.location.search).get('domain')?.trim()
+    if (selectedDomain) {
+      return `${selectedDomain} · ${PAGE_TITLES.domains} | ${brand}`
+    }
+  }
+
+  const pageTitle = PAGE_TITLES[tab]
+  const subTitle = resolvedSub ? SUB_TAB_TITLES[tab]?.[resolvedSub] : undefined
+  if (subTitle) {
+    return `${subTitle} · ${pageTitle} | ${brand}`
+  }
+  return `${pageTitle} | ${brand}`
 }
 
 export function clearRouteToBase(): void {
