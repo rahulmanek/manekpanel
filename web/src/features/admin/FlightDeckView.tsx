@@ -202,9 +202,17 @@ export function FlightDeckView({
             <div className="text-xs font-medium text-on-surface-variant">Deliverability (24h)</div>
             <div className="mt-1 flex items-baseline gap-2">
               <span className="font-mono text-xl font-semibold tabular-nums text-on-success-container">
-                {mail24h && mail24h.total_24h > 0 ? `${ov.deliverability_pct.toFixed(1)}%` : '—'}
+                {mail24h && mail24h.delivered_24h + mail24h.relayed_24h + mail24h.bounced_24h + mail24h.deferred_24h > 0
+                  ? `${ov.deliverability_pct.toFixed(1)}%`
+                  : '—'}
               </span>
-              <span className="font-mono text-xs text-on-surface-variant">{mail24h?.total_24h ?? 0} total</span>
+              <span className="truncate font-mono text-xs text-on-surface-variant">
+                {mail24h
+                  ? mail24h.blocked_24h > 0
+                    ? `${mail24h.delivered_24h + mail24h.relayed_24h} delivered · ${mail24h.blocked_24h} filtered`
+                    : `${mail24h.delivered_24h + mail24h.relayed_24h} delivered`
+                  : '0 delivered'}
+              </span>
             </div>
           </div>
           <Sparkline values={sparkDelivered} stroke="#10B981" />

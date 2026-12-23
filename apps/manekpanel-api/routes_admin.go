@@ -174,9 +174,13 @@ func (s *server) registerAdminRoutes() {
 			}
 		}
 
+		// Deliverability measures allowed mail that actually delivered (or handed off to relay)
+		// vs non-filtered delivery attempts, so intentional rule/spam blocks never drag down Deliverability %.
+		deliverySuccess := stats.Delivered24h + stats.Relayed24h
+		deliveryAttempted := deliverySuccess + stats.Bounced24h + stats.Deferred24h
 		delivPct := 100.0
-		if stats.Total24h > 0 {
-			delivPct = float64(stats.Delivered24h) * 100.0 / float64(stats.Total24h)
+		if deliveryAttempted > 0 {
+			delivPct = float64(deliverySuccess) * 100.0 / float64(deliveryAttempted)
 		}
 
 		out := &struct {

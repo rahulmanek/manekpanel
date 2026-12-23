@@ -1737,6 +1737,9 @@ func TestRegressionContractGuards(t *testing.T) {
 	if !strings.Contains(ovDNSBody, `"spam_blocked_24h":0`) || !strings.Contains(ovDNSBody, `"rule_blocked_24h":2`) {
 		t.Fatalf("expected overview mail_24h to separate rule_blocked_24h=2 from spam_blocked_24h=0, got: %s", ovDNSBody)
 	}
+	if !strings.Contains(ovDNSBody, `"deliverability_pct":100`) {
+		t.Fatalf("expected deliverability_pct=100 when blocked messages are rule/spam filters, got: %s", ovDNSBody)
+	}
 }
 
 type qaWebmailSSODB struct {
