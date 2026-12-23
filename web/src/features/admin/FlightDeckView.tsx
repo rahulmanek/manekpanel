@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import { classifyQueuedItem } from '@/lib/mail'
+import { buildRoutePath } from '@/lib/router'
 import { formatPanelTimeOnly, formatRetrySchedule, resolvePanelTimeZone } from '@/lib/time'
 import { AlertBanner, Badge, Button, Card, PageHeader, SkeletonRows, TabLink, buttonClasses } from '@/components/ui'
 import { NavTab } from '@/navigation'
@@ -405,7 +406,7 @@ export function FlightDeckView({
                       </Button>
                       <TabLink
                         tab="domains"
-                        subTab="dns"
+                        href={`${buildRoutePath('domains', 'active')}?domain=${encodeURIComponent(dns.domain_name)}`}
                         onNavigate={onNavigate}
                         onClick={(e) => {
                           if (onInspectDomainDNS && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {

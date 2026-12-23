@@ -841,8 +841,10 @@ export function LedgerView({
                   {eventsQ.data.entry.final_status === 'quarantined' && onNavigate && (
                     <TabLink
                       tab="quarantine"
-                      onNavigate={onNavigate}
-                      onClick={() => setSelectedID(null)}
+                      onNavigate={(t) => {
+                        setSelectedID(null)
+                        onNavigate(t)
+                      }}
                       className="inline-flex items-center gap-1 rounded border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning hover:bg-warning/20"
                     >
                       <ShieldAlert className="h-3 w-3" /> Open Quarantine →
@@ -867,8 +869,10 @@ export function LedgerView({
                       <div className="pt-1">
                         <TabLink
                           tab={eventsQ.data.flowchart.diagnosis.action_tab as NavTab}
-                          onNavigate={onNavigate}
-                          onClick={() => setSelectedID(null)}
+                          onNavigate={(t) => {
+                            setSelectedID(null)
+                            onNavigate(t)
+                          }}
                           className={buttonClasses('secondary', 'sm')}
                         >
                           {actionTabLabel(eventsQ.data.flowchart.diagnosis.action_tab)}
