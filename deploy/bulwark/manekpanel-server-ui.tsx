@@ -3,6 +3,7 @@
 import React, { useMemo } from "react";
 import { BadgeCheck, AlertTriangle, Clock } from "@/components/icons";
 import { useConfig, type ConfigData } from "@/hooks/use-config";
+import { useThemeStore } from "@/stores/theme-store";
 import { withBasePath } from "@/lib/browser-navigation";
 import { verificationCodeBodyText } from "@/lib/verification-code";
 import type { Email } from "@/lib/jmap/types";
@@ -41,11 +42,29 @@ export function isServerHostnameEmail(email?: string | null, config?: Partial<Co
 }
 
 /**
- * Returns the local same-origin URL for the panel's uploaded brand favicon SVG.
+ * Returns theme-aware brand logo URL and badge surface colors when the sender
+ * belongs to the panel's server hostname (`* @panelHostname`).
+ * Uses `appLogoLightUrl` (dark ink on white) in light theme and `appLogoDarkUrl`
+ * (white ink on dark surface) in dark theme so contrast stays crisp in both modes.
  */
-export function resolveServerBrandLogoUrl(config?: Partial<ConfigData> | null): string {
-  const raw = (config?.faviconUrl ?? "").trim();
-  return withBasePath(raw || "/branding/favicon.svg");
+export function useServerBrandAvatar(
+  email?: string | null,
+  senderWarning?: unknown,
+): { src: string; backgroundColor: string; border: string } | null {
+  const config = useConfig();
+  const resolvedTheme = useThemeStore((s) => s.resolvedTheme);
+  if (senderWarning || !isServerHostnameEmail(email, config)) return null;
+
+  const isDark = resolvedTheme === "dark";
+  const rawSrc = isDark
+    ? config.appLogoDarkUrl || config.loginLogoDarkUrl || config.faviconUrl || "/branding/logo-dark.svg"
+    : config.appLogoLightUrl || config.loginLogoLightUrl || config.faviconUrl || "/branding/logo-light.svg";
+
+  return {
+    src: withBasePath(rawSrc.trim()),
+    backgroundColor: isDark ? "#111318" : "#ffffff",
+    border: isDark ? "1px solid rgba(250, 201, 33, 0.4)" : "1px solid rgba(15, 23, 42, 0.14)",
+  };
 }
 
 /**

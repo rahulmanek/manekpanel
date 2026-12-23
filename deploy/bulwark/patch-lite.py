@@ -133,27 +133,27 @@ def patch_avatar(root: pathlib.Path) -> None:
     replace_once(
         avatar,
         'import { useConfig } from "@/hooks/use-config";',
-        'import { useConfig } from "@/hooks/use-config";\nimport { isServerHostnameEmail, resolveServerBrandLogoUrl } from "@/lib/manekpanel-server-ui";',
+        'import { useConfig } from "@/hooks/use-config";\nimport { useServerBrandAvatar } from "@/lib/manekpanel-server-ui";',
     )
     replace_once(
         avatar,
         "  const { devMode } = useConfig();",
-        "  const panelConfig = useConfig();\n  const { devMode } = panelConfig;\n  const isServerBrand = !senderWarning && isServerHostnameEmail(email, panelConfig);\n  const serverBrandSrc = isServerBrand ? resolveServerBrandLogoUrl(panelConfig) : null;",
+        "  const { devMode } = useConfig();\n  const serverAvatar = useServerBrandAvatar(email, senderWarning);",
     )
     replace_once(
         avatar,
         "  const imgSrc = disableImages ? null : (photoSrc || faviconSrc);\n  const isFavicon = imgSrc !== null && imgSrc === faviconSrc;\n  const isBrand = imgSrc !== null && imgSrc === brandSrc;",
-        "  const imgSrc = serverBrandSrc || (disableImages ? null : (photoSrc || faviconSrc));\n  const isFavicon = imgSrc !== null && imgSrc === faviconSrc;\n  const isBrand = imgSrc !== null && imgSrc === brandSrc;",
+        "  const imgSrc = serverAvatar?.src || (disableImages ? null : (photoSrc || faviconSrc));\n  const isFavicon = imgSrc !== null && imgSrc === faviconSrc;\n  const isBrand = imgSrc !== null && imgSrc === brandSrc;",
     )
     replace_once(
         avatar,
         '        backgroundColor: imgSrc ? (isFavicon || isBrand ? "#ffffff" : "transparent") : initialsBackground,',
-        '        backgroundColor: isServerBrand ? "#111318" : imgSrc ? (isFavicon || isBrand ? "#ffffff" : "transparent") : initialsBackground,\n        border: isServerBrand ? "1px solid rgba(250, 201, 33, 0.4)" : undefined,',
+        '        backgroundColor: serverAvatar ? serverAvatar.backgroundColor : imgSrc ? (isFavicon || isBrand ? "#ffffff" : "transparent") : initialsBackground,\n        border: serverAvatar?.border,',
     )
     replace_once(
         avatar,
         '          className="w-full h-full object-cover"',
-        '          className={isServerBrand ? "w-full h-full object-contain p-1.5" : "w-full h-full object-cover"}',
+        '          className={serverAvatar ? "w-full h-full object-contain p-1.5" : "w-full h-full object-cover"}',
     )
 
 
