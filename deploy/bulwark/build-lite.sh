@@ -47,99 +47,15 @@ cp "${BRAND_SRC}/logo-dark.svg" "${WORK_DIR}/public/branding/logo-dark.svg"
 cp "${BRAND_SRC}/favicon.svg" "${WORK_DIR}/public/branding/Bulwark_Favicon.svg"
 cp "${BRAND_SRC}/logo-light.svg" "${WORK_DIR}/public/branding/Bulwark_Logo_Color.svg"
 cp "${BRAND_SRC}/logo-dark.svg" "${WORK_DIR}/public/branding/Bulwark_Logo_White.svg"
+cp "${SCRIPT_DIR}/manekpanel-server-ui.tsx" "${WORK_DIR}/lib/manekpanel-server-ui.tsx"
 
 (
   cd "${WORK_DIR}"
-  if command -v python3 >/dev/null 2>&1 && [ -f "${WORK_DIR}/next.config.ts" ]; then
-    WORK_DIR="${WORK_DIR}" python3 - << 'PYCFG'
-import os, pathlib
-p = pathlib.Path(os.environ["WORK_DIR"]) / "next.config.ts"
-s = p.read_text(encoding="utf-8")
-if "ignoreBuildErrors" not in s and "typescript: {" in s:
-    p.write_text(s.replace("typescript: {", "typescript: {\n    ignoreBuildErrors: true,", 1), encoding="utf-8")
-PYCFG
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "[ERROR] python3 is required to apply ManekPanel patches to Bulwark Lite." >&2
+    exit 1
   fi
-  if command -v python3 >/dev/null 2>&1 && [ -f "${WORK_DIR}/scripts/lite/lib.mjs" ]; then
-    WORK_DIR="${WORK_DIR}" python3 - << 'PYALLOW'
-import os, pathlib
-p = pathlib.Path(os.environ["WORK_DIR"]) / "scripts/lite/lib.mjs"
-s = p.read_text(encoding="utf-8")
-anchor = "export const LITE_API_STRING_ALLOWLIST = ["
-entry = '  "/api/v1/mail/webmail-sso/exchange",'
-if entry not in s:
-    if anchor not in s:
-        raise SystemExit("[ERROR] Could not locate LITE_API_STRING_ALLOWLIST in scripts/lite/lib.mjs")
-    p.write_text(s.replace(anchor, anchor + "\n" + entry, 1), encoding="utf-8")
-PYALLOW
-  fi
-  if command -v python3 >/dev/null 2>&1 && [ -f "${WORK_DIR}/app/(main)/[locale]/login/page.tsx" ]; then
-    WORK_DIR="${WORK_DIR}" python3 - << 'PYSSO'
-import os, pathlib
-p = pathlib.Path(os.environ["WORK_DIR"]) / "app/(main)/[locale]/login/page.tsx"
-s = p.read_text(encoding="utf-8")
-if "sso_code" not in s:
-    err_anchor = "const [handoffError, setHandoffError] = useState<string | null>(null);"
-    auth_anchor = "useEffect(() => {\n    if (!isAuthenticated) return;"
-    if err_anchor not in s:
-        raise SystemExit("[ERROR] Could not locate Bulwark LoginPage handoffError anchor for sso_code hook")
-    if auth_anchor not in s:
-        raise SystemExit("[ERROR] Could not locate Bulwark LoginPage isAuthenticated redirect anchor for sso_code hook")
-    hook = err_anchor + """
-  const mpSsoStarted = useRef(false);
-  const [mpSsoPending, setMpSsoPending] = useState<boolean>(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("sso_code"));
-  const { loginWithToken: mpLoginWithToken } = useAuthStore();
-  const { jmapServerUrl: mpServerUrl, isLoading: mpConfigLoading } = useConfig();
-  useEffect(() => {
-    const code = searchParams.get("sso_code") || (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("sso_code") : null);
-    const rawCfg = (mpServerUrl || "").trim();
-    const targetUrl = /^https?:\\/\\//i.test(rawCfg)
-      ? rawCfg.replace(/\\/+$/, "")
-      : (typeof window !== "undefined" ? window.location.origin : "");
-    if (!code) {
-      setMpSsoPending(false);
-      return;
-    }
-    if (mpConfigLoading || !targetUrl || mpSsoStarted.current) return;
-    mpSsoStarted.current = true;
-    setMpSsoPending(true);
-    fetch("/api/v1/mail/webmail-sso/exchange", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code }),
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("sso_exchange_failed");
-        const data = (await res.json()) as { access_token?: string };
-        if (!data.access_token) throw new Error("sso_token_missing");
-        const ok = await mpLoginWithToken(targetUrl, data.access_token, false);
-        if (!ok) throw new Error("sso_login_failed");
-        try {
-          const clean = new URL(window.location.href);
-          clean.searchParams.delete("sso_code");
-          window.history.replaceState({}, "", clean.pathname + clean.search + clean.hash);
-        } catch {}
-        setMpSsoPending(false);
-      })
-      .catch(() => {
-        try {
-          const clean = new URL(window.location.href);
-          clean.searchParams.delete("sso_code");
-          window.history.replaceState({}, "", clean.pathname + clean.search + clean.hash);
-        } catch {}
-        setMpSsoPending(false);
-        setHandoffError("One-click webmail session expired or failed. Open Webmail from ManekPanel again.");
-      });
-  }, [searchParams, mpConfigLoading, mpServerUrl, mpLoginWithToken]);"""
-    s = s.replace(err_anchor, hook, 1)
-    s = s.replace(auth_anchor, "useEffect(() => {\n    if (!isAuthenticated || mpSsoPending) return;", 1)
-    s = s.replace(
-        "[isAuthenticated, router, isAddAccountMode, isMobileHandoff, offerMobileHandoff, loginHint]",
-        "[isAuthenticated, mpSsoPending, router, isAddAccountMode, isMobileHandoff, offerMobileHandoff, loginHint]",
-        1,
-    )
-    p.write_text(s, encoding="utf-8")
-PYSSO
-  fi
+  python3 "${SCRIPT_DIR}/patch-lite.py" "${WORK_DIR}"
   export NODE_OPTIONS="--max-old-space-size=2048 ${NODE_OPTIONS:-}"
   npm ci
   NEXT_PUBLIC_BASE_PATH=/mail \
@@ -161,7 +77,7 @@ cp -a "${WORK_DIR}/out/." "${STAGE_DIR}/"
 cp "${SCRIPT_DIR}/policy.json" "${STAGE_DIR}/policy.json"
 if command -v jq >/dev/null 2>&1; then
   jq --arg brand "${BRAND_NAME}" --arg host "${HOST_FQDN}" \
-    '.appName = ($brand + " — Webmail") | .loginCompanyName = ($brand + " Webmail") | .jmapServerUrl = (if $host != "" then ("https://" + $host) else "" end)' \
+    '.appName = ($brand + " — Webmail") | .loginCompanyName = ($brand + " Webmail") | .jmapServerUrl = (if $host != "" then ("https://" + $host) else "" end) | (if $host != "" then (._panelHostname = $host) else . end)' \
     "${SCRIPT_DIR}/config.json" > "${STAGE_DIR}/config.json"
 else
   cp "${SCRIPT_DIR}/config.json" "${STAGE_DIR}/config.json"

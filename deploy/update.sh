@@ -524,9 +524,12 @@ if [[ "${WITH_WEBMAIL}" -eq 1 || -d /var/www/bulwark-webmail/mail ]]; then
         if [[ -n "${saved_wm_cfg}" && -f "${saved_wm_cfg}" ]]; then
           if command -v jq >/dev/null 2>&1; then
             jq --arg host "${host_fqdn:-}" '
-              if (.jmapServerUrl == null or .jmapServerUrl == "" or .jmapServerUrl == "same-origin")
-              then .jmapServerUrl = (if $host != "" then ("https://" + $host) else "" end)
-              else . end
+              (if (.jmapServerUrl == null or .jmapServerUrl == "" or .jmapServerUrl == "same-origin")
+               then .jmapServerUrl = (if $host != "" then ("https://" + $host) else "" end)
+               else . end)
+              | (if ((._panelHostname == null or ._panelHostname == "") and $host != "")
+                 then ._panelHostname = $host
+                 else . end)
             ' "${saved_wm_cfg}" > "${wm_stage}/mail/config.json" || cp -f "${saved_wm_cfg}" "${wm_stage}/mail/config.json"
           else
             cp -f "${saved_wm_cfg}" "${wm_stage}/mail/config.json"
