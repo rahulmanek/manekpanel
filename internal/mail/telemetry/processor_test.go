@@ -185,4 +185,10 @@ func TestInboundLocalIngestSpamFlowchartMarksDelivered(t *testing.T) {
 	if dupFC.Nodes[5].Status != "ok" || !strings.Contains(dupFC.Nodes[5].Subtitle, "Duplicate") {
 		t.Fatalf("expected duplicate ingest node subtitle, got %+v", dupFC.Nodes[5])
 	}
+
+	// Verify 64-bit queueId with non-zero low bits retains exact precision (no float64 rounding).
+	exactEvents, pErr := ParseStalwartPayload([]byte(`{"type":"message-ingest.ham","queueId":347593112255931393}`))
+	if pErr != nil || len(exactEvents) != 1 || exactEvents[0].QueueIDDec != "347593112255931393" || exactEvents[0].QueueIDHex != "4d2e6180e632401" {
+		t.Fatalf("expected exact 64-bit queueId preservation, got err=%v events=%+v", pErr, exactEvents)
+	}
 }

@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -86,7 +87,9 @@ func ParseStalwartPayload(body []byte) ([]RawEvent, error) {
 
 func parseOneEvent(raw json.RawMessage) (RawEvent, error) {
 	var top map[string]any
-	if err := json.Unmarshal(raw, &top); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&top); err != nil {
 		return RawEvent{}, err
 	}
 	// Stalwart v1.2+ telemetry nests queue/SMTP/network attributes inside top["data"]
@@ -607,6 +610,14 @@ func boolVal(v any) bool {
 
 func intVal(v any) int {
 	switch x := v.(type) {
+	case json.Number:
+		if n, err := x.Int64(); err == nil {
+			return int(n)
+		}
+		if f, err := x.Float64(); err == nil {
+			return int(f)
+		}
+		return 0
 	case float64:
 		return int(x)
 	case int:
@@ -623,6 +634,14 @@ func intVal(v any) int {
 
 func durationMsVal(v any) int {
 	switch x := v.(type) {
+	case json.Number:
+		if n, err := x.Int64(); err == nil {
+			return int(n)
+		}
+		if f, err := x.Float64(); err == nil {
+			return int(f)
+		}
+		return 0
 	case float64:
 		return int(x)
 	case int:

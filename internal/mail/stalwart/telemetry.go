@@ -13,7 +13,9 @@ import (
 func TelemetryEventsAllowlist() []string {
 	return []string{
 		"queue.authenticated-message-queued",
+		"queue.report-queued",
 		"queue.dsn-queued",
+		"queue.rescheduled",
 		"delivery.attempt-start",
 		"delivery.domain-delivery-start",
 		"delivery.mx-lookup",
