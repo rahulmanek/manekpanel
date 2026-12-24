@@ -48,6 +48,7 @@ WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
   AND ($4::text = '' OR lower(domain_name) = lower($4))
   AND ($5::text = '' OR lower(route_used) = lower($5))
   AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz)
+  AND ($7::timestamptz IS NULL OR created_at <= $7::timestamptz)
 `
 
 type CountLedgerEntriesParams struct {
@@ -57,6 +58,7 @@ type CountLedgerEntriesParams struct {
 	DomainName string             `json:"domain_name"`
 	RouteUsed  string             `json:"route_used"`
 	Since      pgtype.Timestamptz `json:"since"`
+	Until      pgtype.Timestamptz `json:"until"`
 }
 
 func (q *Queries) CountLedgerEntries(ctx context.Context, arg CountLedgerEntriesParams) (int64, error) {
@@ -67,6 +69,7 @@ func (q *Queries) CountLedgerEntries(ctx context.Context, arg CountLedgerEntries
 		arg.DomainName,
 		arg.RouteUsed,
 		arg.Since,
+		arg.Until,
 	)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -89,6 +92,7 @@ WHERE d.tenant_id = $1
   AND ($5::text = '' OR lower(l.domain_name) = lower($5))
   AND ($6::text = '' OR lower(l.route_used) = lower($6))
   AND ($7::timestamptz IS NULL OR l.created_at >= $7::timestamptz)
+  AND ($8::timestamptz IS NULL OR l.created_at <= $8::timestamptz)
 `
 
 type CountLedgerEntriesByTenantParams struct {
@@ -99,6 +103,7 @@ type CountLedgerEntriesByTenantParams struct {
 	DomainName string             `json:"domain_name"`
 	RouteUsed  string             `json:"route_used"`
 	Since      pgtype.Timestamptz `json:"since"`
+	Until      pgtype.Timestamptz `json:"until"`
 }
 
 func (q *Queries) CountLedgerEntriesByTenant(ctx context.Context, arg CountLedgerEntriesByTenantParams) (int64, error) {
@@ -110,6 +115,7 @@ func (q *Queries) CountLedgerEntriesByTenant(ctx context.Context, arg CountLedge
 		arg.DomainName,
 		arg.RouteUsed,
 		arg.Since,
+		arg.Until,
 	)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -455,6 +461,7 @@ WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
   AND ($3::text = '' OR lower(domain_name) = lower($3))
   AND ($4::text = '' OR lower(route_used) = lower($4))
   AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz)
+  AND ($6::timestamptz IS NULL OR created_at <= $6::timestamptz)
 `
 
 type GetLedgerSummaryCountsParams struct {
@@ -463,6 +470,7 @@ type GetLedgerSummaryCountsParams struct {
 	DomainName string             `json:"domain_name"`
 	RouteUsed  string             `json:"route_used"`
 	Since      pgtype.Timestamptz `json:"since"`
+	Until      pgtype.Timestamptz `json:"until"`
 }
 
 type GetLedgerSummaryCountsRow struct {
@@ -481,6 +489,7 @@ func (q *Queries) GetLedgerSummaryCounts(ctx context.Context, arg GetLedgerSumma
 		arg.DomainName,
 		arg.RouteUsed,
 		arg.Since,
+		arg.Until,
 	)
 	var i GetLedgerSummaryCountsRow
 	err := row.Scan(
@@ -516,6 +525,7 @@ WHERE d.tenant_id = $1
   AND ($4::text = '' OR lower(l.domain_name) = lower($4))
   AND ($5::text = '' OR lower(l.route_used) = lower($5))
   AND ($6::timestamptz IS NULL OR l.created_at >= $6::timestamptz)
+  AND ($7::timestamptz IS NULL OR l.created_at <= $7::timestamptz)
 `
 
 type GetLedgerSummaryCountsByTenantParams struct {
@@ -525,6 +535,7 @@ type GetLedgerSummaryCountsByTenantParams struct {
 	DomainName string             `json:"domain_name"`
 	RouteUsed  string             `json:"route_used"`
 	Since      pgtype.Timestamptz `json:"since"`
+	Until      pgtype.Timestamptz `json:"until"`
 }
 
 type GetLedgerSummaryCountsByTenantRow struct {
@@ -544,6 +555,7 @@ func (q *Queries) GetLedgerSummaryCountsByTenant(ctx context.Context, arg GetLed
 		arg.DomainName,
 		arg.RouteUsed,
 		arg.Since,
+		arg.Until,
 	)
 	var i GetLedgerSummaryCountsByTenantRow
 	err := row.Scan(
@@ -753,6 +765,7 @@ WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
   AND ($6::text = '' OR lower(domain_name) = lower($6))
   AND ($7::text = '' OR lower(route_used) = lower($7))
   AND ($8::timestamptz IS NULL OR created_at >= $8::timestamptz)
+  AND ($9::timestamptz IS NULL OR created_at <= $9::timestamptz)
 ORDER BY created_at DESC
 LIMIT $4 OFFSET $5
 `
@@ -766,6 +779,7 @@ type ListLedgerEntriesParams struct {
 	DomainName string             `json:"domain_name"`
 	RouteUsed  string             `json:"route_used"`
 	Since      pgtype.Timestamptz `json:"since"`
+	Until      pgtype.Timestamptz `json:"until"`
 }
 
 func (q *Queries) ListLedgerEntries(ctx context.Context, arg ListLedgerEntriesParams) ([]MailLedger, error) {
@@ -778,6 +792,7 @@ func (q *Queries) ListLedgerEntries(ctx context.Context, arg ListLedgerEntriesPa
 		arg.DomainName,
 		arg.RouteUsed,
 		arg.Since,
+		arg.Until,
 	)
 	if err != nil {
 		return nil, err
@@ -834,6 +849,7 @@ WHERE d.tenant_id = $1
   AND ($7::text = '' OR lower(l.domain_name) = lower($7))
   AND ($8::text = '' OR lower(l.route_used) = lower($8))
   AND ($9::timestamptz IS NULL OR l.created_at >= $9::timestamptz)
+  AND ($10::timestamptz IS NULL OR l.created_at <= $10::timestamptz)
 ORDER BY l.created_at DESC
 LIMIT $5 OFFSET $6
 `
@@ -848,6 +864,7 @@ type ListLedgerEntriesByTenantParams struct {
 	DomainName string             `json:"domain_name"`
 	RouteUsed  string             `json:"route_used"`
 	Since      pgtype.Timestamptz `json:"since"`
+	Until      pgtype.Timestamptz `json:"until"`
 }
 
 func (q *Queries) ListLedgerEntriesByTenant(ctx context.Context, arg ListLedgerEntriesByTenantParams) ([]MailLedger, error) {
@@ -861,6 +878,7 @@ func (q *Queries) ListLedgerEntriesByTenant(ctx context.Context, arg ListLedgerE
 		arg.DomainName,
 		arg.RouteUsed,
 		arg.Since,
+		arg.Until,
 	)
 	if err != nil {
 		return nil, err

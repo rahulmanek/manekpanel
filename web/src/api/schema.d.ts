@@ -8562,6 +8562,8 @@ export interface operations {
                 domain?: string;
                 route?: string;
                 since_hours?: number;
+                from?: string;
+                to?: string;
                 limit?: number;
                 offset?: number;
             };

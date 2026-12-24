@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -427,6 +428,8 @@ func (s *server) registerMailQueueLedgerRoutes() {
 		Domain     string `query:"domain,omitempty"`
 		Route      string `query:"route,omitempty"`
 		SinceHours int32  `query:"since_hours,omitempty"`
+		From       string `query:"from,omitempty"`
+		To         string `query:"to,omitempty"`
 		Limit      int32  `query:"limit" default:"25"`
 		Offset     int32  `query:"offset" default:"0"`
 	}) (*struct {
@@ -455,12 +458,25 @@ func (s *server) registerMailQueueLedgerRoutes() {
 		q := db.EscapeLike(in.Query)
 		dom := strings.TrimSpace(strings.ToLower(in.Domain))
 		route := strings.TrimSpace(strings.ToLower(in.Route))
-		var since pgtype.Timestamptz
-		if in.SinceHours > 0 {
+		var since, until pgtype.Timestamptz
+		if rawFrom := strings.TrimSpace(in.From); rawFrom != "" {
+			t, pErr := parseLedgerBoundTime(rawFrom, false)
+			if pErr != nil {
+				return nil, huma.Error400BadRequest("invalid 'from' timestamp (use RFC3339 or YYYY-MM-DD)")
+			}
+			since = pgtype.Timestamptz{Time: t, Valid: true}
+		} else if in.SinceHours > 0 {
 			since = pgtype.Timestamptz{
 				Time:  time.Now().Add(-time.Duration(in.SinceHours) * time.Hour),
 				Valid: true,
 			}
+		}
+		if rawTo := strings.TrimSpace(in.To); rawTo != "" {
+			t, pErr := parseLedgerBoundTime(rawTo, true)
+			if pErr != nil {
+				return nil, huma.Error400BadRequest("invalid 'to' timestamp (use RFC3339 or YYYY-MM-DD)")
+			}
+			until = pgtype.Timestamptz{Time: t, Valid: true}
 		}
 
 		var rows []db.MailLedger
@@ -476,6 +492,7 @@ func (s *server) registerMailQueueLedgerRoutes() {
 				DomainName: dom,
 				RouteUsed:  route,
 				Since:      since,
+				Until:      until,
 			})
 			if err == nil {
 				total, err = s.store.Q.CountLedgerEntries(ctx, db.CountLedgerEntriesParams{
@@ -485,6 +502,7 @@ func (s *server) registerMailQueueLedgerRoutes() {
 					DomainName: dom,
 					RouteUsed:  route,
 					Since:      since,
+					Until:      until,
 				})
 			}
 			if err == nil {
@@ -494,6 +512,7 @@ func (s *server) registerMailQueueLedgerRoutes() {
 					DomainName: dom,
 					RouteUsed:  route,
 					Since:      since,
+					Until:      until,
 				}); sErr == nil {
 					summary = LedgerSummaryDTO{
 						All:       sumRow.TotalCount,
@@ -516,6 +535,7 @@ func (s *server) registerMailQueueLedgerRoutes() {
 				DomainName: dom,
 				RouteUsed:  route,
 				Since:      since,
+				Until:      until,
 			})
 			if err == nil {
 				total, err = s.store.Q.CountLedgerEntriesByTenant(ctx, db.CountLedgerEntriesByTenantParams{
@@ -526,6 +546,7 @@ func (s *server) registerMailQueueLedgerRoutes() {
 					DomainName: dom,
 					RouteUsed:  route,
 					Since:      since,
+					Until:      until,
 				})
 			}
 			if err == nil {
@@ -536,6 +557,7 @@ func (s *server) registerMailQueueLedgerRoutes() {
 					DomainName: dom,
 					RouteUsed:  route,
 					Since:      since,
+					Until:      until,
 				}); sErr == nil {
 					summary = LedgerSummaryDTO{
 						All:       sumRow.TotalCount,
@@ -866,4 +888,20 @@ func (s *server) readQuarantineBlob(ctx context.Context, name string) ([]byte, e
 		}
 	}
 	return os.ReadFile(filepath.Join(s.cfg.QuarantineDir, filepath.Base(name)))
+}
+
+func parseLedgerBoundTime(raw string, endOfDay bool) (time.Time, error) {
+	if t, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+		return t, nil
+	}
+	if t, err := time.Parse(time.RFC3339, raw); err == nil {
+		return t, nil
+	}
+	if t, err := time.Parse("2006-01-02", raw); err == nil {
+		if endOfDay {
+			return t.Add(24*time.Hour - time.Nanosecond), nil
+		}
+		return t, nil
+	}
+	return time.Time{}, errors.New("invalid timestamp")
 }

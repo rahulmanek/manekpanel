@@ -2,14 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
+  ArrowLeftRight,
   ArrowRight,
   CheckCircle2,
   Clock,
   Filter,
+  Globe,
   MinusCircle,
   Radio,
   RotateCcw,
   RotateCw,
+  Route,
   ScrollText,
   Search,
   ShieldAlert,
@@ -17,6 +20,15 @@ import {
   XCircle,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
+import {
+  DateRangePicker,
+  type DateRangeSelection,
+  type TimePresetId,
+  VALID_TIME_PRESETS,
+  formatDateRangeLabel,
+  resolveDateRangeQuery,
+} from '@/components/DateRangePicker'
+import { FilterDropdown } from '@/components/FilterDropdown'
 import { formatPanelDateTime, formatPanelShortDateTime, formatPanelTimeOnly, getShortTimeZoneLabel, resolvePanelTimeZone } from '@/lib/time'
 import { AlertBanner, Badge, Button, Card, CopyChip, Drawer, EmptyState, PageHeader, Pagination, SkeletonRows, TabLink, buttonClasses } from '@/components/ui'
 import type { NavTab } from '@/navigation'
@@ -43,16 +55,14 @@ const STATUS_TABS: Array<{ value: string; label: string; summaryKey: SummaryKey 
 ]
 
 const VALID_STATUS_VALUES = new Set(STATUS_TABS.map((t) => t.value))
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/
 
-const TIMEFRAME_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: '', label: 'All Time' },
-  { value: '1', label: 'Last 1h' },
-  { value: '24', label: 'Last 24h' },
-  { value: '168', label: 'Last 7 Days' },
-  { value: '720', label: 'Last 30 Days' },
-]
-
-const VALID_TIMEFRAMES = new Set(TIMEFRAME_OPTIONS.map((t) => t.value))
+const LEGACY_SINCE_TO_PRESET: Record<string, TimePresetId> = {
+  '1': '1h',
+  '24': '24h',
+  '168': '7d',
+  '720': '30d',
+}
 
 const STATUS_LABELS: Record<string, string> = {
   delivered: 'Delivered',
@@ -98,13 +108,14 @@ function formatRouteLabel(route?: string | null, compact = false): string {
 }
 
 function readInitialLedgerURL(initialQuery?: string | null) {
+  const emptyDate: DateRangeSelection = { preset: '', fromYMD: '', toYMD: '' }
   if (typeof window === 'undefined' || initialQuery) {
     return {
       source: 'mailbox' as SourceMode,
       dir: '' as DirectionFilter,
       domain: '',
       route: '',
-      since: '',
+      dateRange: emptyDate,
       status: '',
       q: initialQuery ?? '',
       page: 1,
@@ -126,7 +137,22 @@ function readInitialLedgerURL(initialQuery?: string | null) {
     }
   }
   const rawStatus = sp.get('status') ?? ''
-  const rawSince = sp.get('since') ?? ''
+  const rawTf = (sp.get('tf') ?? '') as TimePresetId
+  const rawFrom = (sp.get('from') ?? '').trim()
+  const rawTo = (sp.get('to') ?? '').trim()
+  const legacySince = (sp.get('since') ?? '').trim()
+
+  let dateRange: DateRangeSelection = emptyDate
+  if (YMD_RE.test(rawFrom) && YMD_RE.test(rawTo)) {
+    const [fromYMD, toYMD] = rawFrom <= rawTo ? [rawFrom, rawTo] : [rawTo, rawFrom]
+    const preset: TimePresetId = VALID_TIME_PRESETS.has(rawTf) && rawTf ? rawTf : 'custom'
+    dateRange = { preset, fromYMD, toYMD }
+  } else if (VALID_TIME_PRESETS.has(rawTf) && rawTf && rawTf !== 'custom') {
+    dateRange = { preset: rawTf, fromYMD: '', toYMD: '' }
+  } else if (LEGACY_SINCE_TO_PRESET[legacySince]) {
+    dateRange = { preset: LEGACY_SINCE_TO_PRESET[legacySince], fromYMD: '', toYMD: '' }
+  }
+
   const rawPage = Number(sp.get('page') ?? '1')
   const rawSize = Number(sp.get('size') ?? '25')
   return {
@@ -134,7 +160,7 @@ function readInitialLedgerURL(initialQuery?: string | null) {
     dir: VALID_DIRECTIONS.has(rawDir) ? rawDir : '',
     domain: (sp.get('domain') ?? '').trim(),
     route: (sp.get('route') ?? '').trim(),
-    since: VALID_TIMEFRAMES.has(rawSince) ? rawSince : '',
+    dateRange,
     status: VALID_STATUS_VALUES.has(rawStatus) ? rawStatus : '',
     q: sp.get('q') ?? '',
     page: Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1,
@@ -221,7 +247,7 @@ export function LedgerView({
   const [dirFilter, setDirFilter] = useState<DirectionFilter>(initialURL.dir)
   const [domainFilter, setDomainFilter] = useState(initialURL.domain)
   const [routeFilter, setRouteFilter] = useState(initialURL.route)
-  const [sinceHours, setSinceHours] = useState(initialURL.since)
+  const [dateRange, setDateRange] = useState<DateRangeSelection>(initialURL.dateRange)
   const [status, setStatus] = useState(initialURL.status)
   const [inputQuery, setInputQuery] = useState(initialURL.q)
   const [debouncedQuery, setDebouncedQuery] = useState(initialURL.q.trim())
@@ -276,6 +302,8 @@ export function LedgerView({
     return dirFilter || 'inbound,outbound'
   }, [isGlobalAdmin, sourceMode, dirFilter])
 
+  const dateQuery = useMemo(() => resolveDateRangeQuery(dateRange, displayTz), [dateRange, displayTz])
+
   const didMountFiltersRef = useRef(false)
   useEffect(() => {
     if (!didMountFiltersRef.current) {
@@ -283,7 +311,7 @@ export function LedgerView({
       return
     }
     setPage(1)
-  }, [effectiveDirections, domainFilter, routeFilter, sinceHours, status, debouncedQuery, pageSize])
+  }, [effectiveDirections, domainFilter, routeFilter, dateRange.preset, dateRange.fromYMD, dateRange.toYMD, status, debouncedQuery, pageSize])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -293,11 +321,19 @@ export function LedgerView({
       else url.searchParams.delete(key)
     }
     url.searchParams.delete('traffic')
+    url.searchParams.delete('since')
     setOrDel('source', isGlobalAdmin ? sourceMode : 'mailbox', 'mailbox')
     setOrDel('dir', sourceMode === 'server' ? '' : dirFilter)
     setOrDel('domain', domainFilter)
     setOrDel('route', routeFilter)
-    setOrDel('since', sinceHours)
+    setOrDel('tf', dateRange.preset)
+    if (dateRange.preset === 'custom' && dateRange.fromYMD && dateRange.toYMD) {
+      url.searchParams.set('from', dateRange.fromYMD)
+      url.searchParams.set('to', dateRange.toYMD)
+    } else {
+      url.searchParams.delete('from')
+      url.searchParams.delete('to')
+    }
     setOrDel('status', status)
     setOrDel('q', debouncedQuery)
     setOrDel('page', String(page), '1')
@@ -306,7 +342,7 @@ export function LedgerView({
     if (window.location.pathname + window.location.search + window.location.hash !== next) {
       window.history.replaceState(null, '', next)
     }
-  }, [isGlobalAdmin, sourceMode, dirFilter, domainFilter, routeFilter, sinceHours, status, debouncedQuery, page, pageSize])
+  }, [isGlobalAdmin, sourceMode, dirFilter, domainFilter, routeFilter, dateRange, status, debouncedQuery, page, pageSize])
 
   const ledgerQ = useQuery({
     queryKey: [
@@ -314,7 +350,10 @@ export function LedgerView({
       effectiveDirections,
       domainFilter,
       routeFilter,
-      sinceHours,
+      dateRange.preset,
+      dateRange.fromYMD,
+      dateRange.toYMD,
+      displayTz,
       status,
       debouncedQuery,
       page,
@@ -331,7 +370,9 @@ export function LedgerView({
               q: debouncedQuery || undefined,
               domain: domainFilter || undefined,
               route: routeFilter || undefined,
-              since_hours: sinceHours ? Number(sinceHours) : undefined,
+              since_hours: dateQuery.sinceHours,
+              from: dateQuery.fromISO,
+              to: dateQuery.toISO,
               limit: pageSize,
               offset: (page - 1) * pageSize,
             },
@@ -375,7 +416,7 @@ export function LedgerView({
     inputQuery.trim() ||
       domainFilter ||
       routeFilter ||
-      sinceHours ||
+      dateRange.preset ||
       status ||
       sourceMode !== 'mailbox' ||
       dirFilter !== '',
@@ -386,7 +427,7 @@ export function LedgerView({
     setDirFilter('')
     setDomainFilter('')
     setRouteFilter('')
-    setSinceHours('')
+    setDateRange({ preset: '', fromYMD: '', toYMD: '' })
     setStatus('')
     setInputQuery('')
     setDebouncedQuery('')
@@ -540,16 +581,16 @@ export function LedgerView({
           )}
         </div>
 
-        {/* Integrated Filter Strip */}
+        {/* Modern Toolbar Filter Strip */}
         <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface-container-low/60 px-4 py-2.5">
           <div className="relative min-w-[230px] flex-1">
-            <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
+            <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
             <input
               value={inputQuery}
               onChange={(e) => setInputQuery(e.target.value)}
               placeholder="Search sender, recipient, subject, error, Queue ID, Message-ID..."
               aria-label="Search mail ledger"
-              className="w-full rounded border border-outline-variant bg-surface-container-lowest py-1.5 pr-7 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+              className="h-[30px] w-full rounded border border-outline-variant bg-surface-container-lowest pr-7 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
             />
             {inputQuery && (
               <button
@@ -559,72 +600,165 @@ export function LedgerView({
                   setInputQuery('')
                   setDebouncedQuery('')
                 }}
-                className="absolute top-2 right-2 rounded p-0.5 text-on-surface-variant hover:text-on-surface"
+                className="absolute top-1.5 right-2 rounded p-0.5 text-on-surface-variant hover:text-on-surface"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          <select
-            aria-label="Filter by domain"
-            value={domainFilter}
-            onChange={(e) => setDomainFilter(e.target.value)}
-            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 font-mono text-xs text-on-surface focus:border-primary focus:outline-none"
-          >
-            <option value="">All Domains</option>
-            {(domainsQ.data?.items ?? []).map((d) => (
-              <option key={d.id} value={d.name}>
-                {d.name}
-              </option>
-            ))}
-          </select>
+          <DateRangePicker
+            value={dateRange}
+            onChange={setDateRange}
+            timeZone={displayTz}
+            tzLabel={shortTzLabel}
+          />
 
-          <select
-            aria-label="Filter direction"
+          <FilterDropdown
             value={sourceMode === 'server' ? '' : dirFilter}
+            onChange={(next) => setDirFilter(next as DirectionFilter)}
+            allLabel="All Directions"
             disabled={sourceMode === 'server'}
-            onChange={(e) => setDirFilter(e.target.value as DirectionFilter)}
-            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {sourceMode === 'server' ? (
-              <option value="">System Outbound</option>
-            ) : (
-              <>
-                <option value="">All Directions</option>
-                <option value="inbound">Incoming</option>
-                <option value="outbound">Outgoing</option>
-              </>
-            )}
-          </select>
+            disabledLabel="System Outbound"
+            icon={<ArrowLeftRight className="h-3.5 w-3.5" />}
+            options={[
+              { value: 'inbound', label: 'Incoming' },
+              { value: 'outbound', label: 'Outgoing' },
+            ]}
+          />
 
-          <select
-            aria-label="Filter by route"
+          <FilterDropdown
+            value={domainFilter}
+            onChange={setDomainFilter}
+            allLabel="All Domains"
+            searchable
+            searchPlaceholder="Filter domains..."
+            mono
+            icon={<Globe className="h-3.5 w-3.5" />}
+            options={(domainsQ.data?.items ?? []).map((d) => ({
+              value: d.name,
+              label: d.name,
+            }))}
+          />
+
+          <FilterDropdown
             value={routeFilter}
-            onChange={(e) => setRouteFilter(e.target.value)}
-            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
-          >
-            <option value="">All Routes</option>
-            {routeOptions.map((rt) => (
-              <option key={rt.value} value={rt.value}>
-                {rt.label}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filter timeframe"
-            value={sinceHours}
-            onChange={(e) => setSinceHours(e.target.value)}
-            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
-          >
-            {TIMEFRAME_OPTIONS.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
+            onChange={setRouteFilter}
+            allLabel="All Routes"
+            searchable={routeOptions.length > 5}
+            searchPlaceholder="Filter routes..."
+            icon={<Route className="h-3.5 w-3.5" />}
+            options={routeOptions}
+          />
         </div>
+
+        {/* Active Filter Chips */}
+        {hasActiveFilters && (
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-outline-variant bg-surface-container-lowest/70 px-4 py-2 text-[11px]">
+            <span className="mr-1 font-mono uppercase tracking-wide text-on-surface-variant">Active:</span>
+            {isGlobalAdmin && sourceMode !== 'mailbox' && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-medium text-on-surface">
+                Scope: {sourceMode === 'server' ? 'Server Mail' : 'All Traffic'}
+                <button
+                  type="button"
+                  aria-label="Reset scope filter"
+                  onClick={() => setSourceMode('mailbox')}
+                  className="text-on-surface-variant hover:text-on-surface"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {status && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-medium text-on-surface">
+                Status: {STATUS_TABS.find((t) => t.value === status)?.label ?? status}
+                <button
+                  type="button"
+                  aria-label="Clear status filter"
+                  onClick={() => setStatus('')}
+                  className="text-on-surface-variant hover:text-on-surface"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {dateRange.preset && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-medium text-on-surface">
+                Date: {formatDateRangeLabel(dateRange, displayTz)}
+                <button
+                  type="button"
+                  aria-label="Clear date filter"
+                  onClick={() => setDateRange({ preset: '', fromYMD: '', toYMD: '' })}
+                  className="text-on-surface-variant hover:text-on-surface"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {sourceMode !== 'server' && dirFilter && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-medium text-on-surface">
+                Direction: {dirFilter === 'inbound' ? 'Incoming' : 'Outgoing'}
+                <button
+                  type="button"
+                  aria-label="Clear direction filter"
+                  onClick={() => setDirFilter('')}
+                  className="text-on-surface-variant hover:text-on-surface"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {domainFilter && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-mono font-medium text-on-surface">
+                Domain: {domainFilter}
+                <button
+                  type="button"
+                  aria-label="Clear domain filter"
+                  onClick={() => setDomainFilter('')}
+                  className="text-on-surface-variant hover:text-on-surface"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {routeFilter && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-medium text-on-surface">
+                Route: {formatRouteLabel(routeFilter, true)}
+                <button
+                  type="button"
+                  aria-label="Clear route filter"
+                  onClick={() => setRouteFilter('')}
+                  className="text-on-surface-variant hover:text-on-surface"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {debouncedQuery && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-mono font-medium text-on-surface">
+                Search: &ldquo;{debouncedQuery}&rdquo;
+                <button
+                  type="button"
+                  aria-label="Clear query filter"
+                  onClick={() => {
+                    setInputQuery('')
+                    setDebouncedQuery('')
+                  }}
+                  className="text-on-surface-variant hover:text-on-surface"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="ml-auto font-medium text-primary hover:underline"
+            >
+              Clear all
+            </button>
+          </div>
+        )}
 
         {/* Ledger Table */}
         {ledgerQ.isLoading ? (

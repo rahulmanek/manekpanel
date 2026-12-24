@@ -69,6 +69,7 @@ WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
   AND (sqlc.arg('domain_name')::text = '' OR lower(domain_name) = lower(sqlc.arg('domain_name')))
   AND (sqlc.arg('route_used')::text = '' OR lower(route_used) = lower(sqlc.arg('route_used')))
   AND (sqlc.narg('since')::timestamptz IS NULL OR created_at >= sqlc.narg('since')::timestamptz)
+  AND (sqlc.narg('until')::timestamptz IS NULL OR created_at <= sqlc.narg('until')::timestamptz)
 ORDER BY created_at DESC
 LIMIT $4 OFFSET $5;
 
@@ -85,7 +86,8 @@ WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
   )
   AND (sqlc.arg('domain_name')::text = '' OR lower(domain_name) = lower(sqlc.arg('domain_name')))
   AND (sqlc.arg('route_used')::text = '' OR lower(route_used) = lower(sqlc.arg('route_used')))
-  AND (sqlc.narg('since')::timestamptz IS NULL OR created_at >= sqlc.narg('since')::timestamptz);
+  AND (sqlc.narg('since')::timestamptz IS NULL OR created_at >= sqlc.narg('since')::timestamptz)
+  AND (sqlc.narg('until')::timestamptz IS NULL OR created_at <= sqlc.narg('until')::timestamptz);
 
 -- name: GetLedgerSummaryCounts :one
 SELECT
@@ -106,7 +108,8 @@ WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
   )
   AND (sqlc.arg('domain_name')::text = '' OR lower(domain_name) = lower(sqlc.arg('domain_name')))
   AND (sqlc.arg('route_used')::text = '' OR lower(route_used) = lower(sqlc.arg('route_used')))
-  AND (sqlc.narg('since')::timestamptz IS NULL OR created_at >= sqlc.narg('since')::timestamptz);
+  AND (sqlc.narg('since')::timestamptz IS NULL OR created_at >= sqlc.narg('since')::timestamptz)
+  AND (sqlc.narg('until')::timestamptz IS NULL OR created_at <= sqlc.narg('until')::timestamptz);
 
 -- name: ListLedgerEntriesByTenant :many
 SELECT l.* FROM mail_ledger l
@@ -124,6 +127,7 @@ WHERE d.tenant_id = $1
   AND (sqlc.arg('domain_name')::text = '' OR lower(l.domain_name) = lower(sqlc.arg('domain_name')))
   AND (sqlc.arg('route_used')::text = '' OR lower(l.route_used) = lower(sqlc.arg('route_used')))
   AND (sqlc.narg('since')::timestamptz IS NULL OR l.created_at >= sqlc.narg('since')::timestamptz)
+  AND (sqlc.narg('until')::timestamptz IS NULL OR l.created_at <= sqlc.narg('until')::timestamptz)
 ORDER BY l.created_at DESC
 LIMIT $5 OFFSET $6;
 
@@ -142,7 +146,8 @@ WHERE d.tenant_id = $1
   )
   AND (sqlc.arg('domain_name')::text = '' OR lower(l.domain_name) = lower(sqlc.arg('domain_name')))
   AND (sqlc.arg('route_used')::text = '' OR lower(l.route_used) = lower(sqlc.arg('route_used')))
-  AND (sqlc.narg('since')::timestamptz IS NULL OR l.created_at >= sqlc.narg('since')::timestamptz);
+  AND (sqlc.narg('since')::timestamptz IS NULL OR l.created_at >= sqlc.narg('since')::timestamptz)
+  AND (sqlc.narg('until')::timestamptz IS NULL OR l.created_at <= sqlc.narg('until')::timestamptz);
 
 -- name: GetLedgerSummaryCountsByTenant :one
 SELECT
@@ -165,7 +170,8 @@ WHERE d.tenant_id = $1
   )
   AND (sqlc.arg('domain_name')::text = '' OR lower(l.domain_name) = lower(sqlc.arg('domain_name')))
   AND (sqlc.arg('route_used')::text = '' OR lower(l.route_used) = lower(sqlc.arg('route_used')))
-  AND (sqlc.narg('since')::timestamptz IS NULL OR l.created_at >= sqlc.narg('since')::timestamptz);
+  AND (sqlc.narg('since')::timestamptz IS NULL OR l.created_at >= sqlc.narg('since')::timestamptz)
+  AND (sqlc.narg('until')::timestamptz IS NULL OR l.created_at <= sqlc.narg('until')::timestamptz);
 
 -- name: InsertMailEvent :one
 INSERT INTO mail_events (ledger_id, stage, status, detail_json)

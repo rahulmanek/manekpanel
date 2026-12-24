@@ -159,3 +159,103 @@ export function formatRetrySchedule(iso: string | undefined | null, tz: string):
   if (diff <= 0) return `Due now · ${clock}`
   return `In ${formatDurationShort(diff)} · ${clock}`
 }
+
+export function getZonedTodayYMD(tz: string): string {
+  const safeTz = isValidTimeZone(tz) ? tz : 'UTC'
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: safeTz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
+  } catch {
+    return new Date().toISOString().slice(0, 10)
+  }
+}
+
+export function shiftYMD(ymd: string, deltaDays: number): string {
+  const [y, m, d] = ymd.split('-').map(Number)
+  if (!y || !m || !d) return ymd
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays))
+  return dt.toISOString().slice(0, 10)
+}
+
+export function addMonthsYM(ym: { year: number; month: number }, delta: number): { year: number; month: number } {
+  const idx = ym.year * 12 + (ym.month - 1) + delta
+  return {
+    year: Math.floor(idx / 12),
+    month: (idx % 12 + 12) % 12 + 1,
+  }
+}
+
+export function formatYMDDisplay(ymd: string): string {
+  const [y, m, d] = ymd.split('-')
+  if (!y || !m || !d) return ymd
+  return `${d}/${m}/${y}`
+}
+
+export function formatYMDShort(ymd: string, referenceYear?: number): string {
+  const [y, m, d] = ymd.split('-').map(Number)
+  if (!y || !m || !d) return ymd
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const label = `${d} ${months[m - 1] ?? ''}`
+  return referenceYear && y !== referenceYear ? `${label} ${y}` : label
+}
+
+function zonedDateTimeToUtcMs(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  min: number,
+  sec: number,
+  ms: number,
+  tz: string,
+): number {
+  const safeTz = isValidTimeZone(tz) ? tz : 'UTC'
+  const desiredUtc = Date.UTC(year, month - 1, day, hour, min, sec, ms)
+  if (safeTz === 'UTC' || safeTz === 'Etc/UTC') return desiredUtc
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: safeTz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  })
+  let guess = desiredUtc
+  for (let i = 0; i < 2; i++) {
+    const parts = Object.fromEntries(fmt.formatToParts(new Date(guess)).map((p) => [p.type, Number(p.value)]))
+    const renderedUtc = Date.UTC(
+      parts.year,
+      (parts.month || 1) - 1,
+      parts.day || 1,
+      (parts.hour ?? 0) % 24,
+      parts.minute || 0,
+      parts.second || 0,
+      ms,
+    )
+    const diff = desiredUtc - renderedUtc
+    if (diff === 0) break
+    guess += diff
+  }
+  return guess
+}
+
+export function zonedDayRangeToISO(
+  startYMD: string,
+  endYMD: string,
+  tz: string,
+): { fromISO: string; toISO: string } {
+  const [sy, sm, sd] = startYMD.split('-').map(Number)
+  const [ey, em, ed] = endYMD.split('-').map(Number)
+  const fromMs = zonedDateTimeToUtcMs(sy, sm, sd, 0, 0, 0, 0, tz)
+  const toMs = zonedDateTimeToUtcMs(ey, em, ed, 23, 59, 59, 999, tz)
+  return {
+    fromISO: new Date(fromMs).toISOString(),
+    toISO: new Date(toMs).toISOString(),
+  }
+}

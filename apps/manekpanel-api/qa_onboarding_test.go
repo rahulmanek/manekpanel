@@ -2360,7 +2360,7 @@ func TestLedgerPaginationAndZeroRetention(t *testing.T) {
 		t.Fatalf("expected negative retention_days to be rejected, got 200")
 	}
 
-	reqPage := httptest.NewRequest(http.MethodGet, "/api/v1/mail/ledger?limit=25&offset=50&domain=acme.test&route=direct&since_hours=24", nil)
+	reqPage := httptest.NewRequest(http.MethodGet, "/api/v1/mail/ledger?limit=25&offset=50&domain=acme.test&route=direct&from=2026-12-17T00:00:00Z&to=2026-12-24T23:59:59Z", nil)
 	reqPage.Host = cfg.Hostname
 	reqPage.Header.Set("Cookie", "panel_session=owner-tok")
 	recPage := httptest.NewRecorder()
