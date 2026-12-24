@@ -14,9 +14,7 @@ import {
   RotateCw,
   Route,
   ScrollText,
-  Search,
   ShieldAlert,
-  X,
   XCircle,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
@@ -30,7 +28,23 @@ import {
 } from '@/components/DateRangePicker'
 import { FilterDropdown } from '@/components/FilterDropdown'
 import { formatPanelDateTime, formatPanelShortDateTime, formatPanelTimeOnly, getShortTimeZoneLabel, resolvePanelTimeZone } from '@/lib/time'
-import { AlertBanner, Badge, Button, Card, CopyChip, Drawer, EmptyState, PageHeader, Pagination, SkeletonRows, TabLink, buttonClasses } from '@/components/ui'
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CopyChip,
+  Drawer,
+  EmptyState,
+  FilterChip,
+  FilterChipBar,
+  PageHeader,
+  Pagination,
+  SearchInput,
+  SkeletonRows,
+  TabLink,
+  buttonClasses,
+} from '@/components/ui'
 import type { NavTab } from '@/navigation'
 
 type SourceMode = 'mailbox' | 'server' | 'all'
@@ -583,29 +597,14 @@ export function LedgerView({
 
         {/* Modern Toolbar Filter Strip */}
         <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface-container-low/60 px-4 py-2.5">
-          <div className="relative min-w-[230px] flex-1">
-            <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
-            <input
-              value={inputQuery}
-              onChange={(e) => setInputQuery(e.target.value)}
-              placeholder="Search sender, recipient, subject, error, Queue ID, Message-ID..."
-              aria-label="Search mail ledger"
-              className="h-[30px] w-full rounded border border-outline-variant bg-surface-container-lowest pr-7 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
-            />
-            {inputQuery && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => {
-                  setInputQuery('')
-                  setDebouncedQuery('')
-                }}
-                className="absolute top-1.5 right-2 rounded p-0.5 text-on-surface-variant hover:text-on-surface"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={inputQuery}
+            onChange={setInputQuery}
+            onClear={() => setDebouncedQuery('')}
+            placeholder="Search sender, recipient, subject, error, Queue ID, Message-ID..."
+            ariaLabel="Search mail ledger"
+            className="min-w-[230px] flex-1"
+          />
 
           <DateRangePicker
             value={dateRange}
@@ -654,110 +653,62 @@ export function LedgerView({
 
         {/* Active Filter Chips */}
         {hasActiveFilters && (
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-outline-variant bg-surface-container-lowest/70 px-4 py-2 text-[11px]">
-            <span className="mr-1 font-mono uppercase tracking-wide text-on-surface-variant">Active:</span>
+          <FilterChipBar onClearAll={resetAllFilters}>
             {isGlobalAdmin && sourceMode !== 'mailbox' && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-medium text-on-surface">
-                Scope: {sourceMode === 'server' ? 'Server Mail' : 'All Traffic'}
-                <button
-                  type="button"
-                  aria-label="Reset scope filter"
-                  onClick={() => setSourceMode('mailbox')}
-                  className="text-on-surface-variant hover:text-on-surface"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
+              <FilterChip
+                label="Scope"
+                value={sourceMode === 'server' ? 'Server Mail' : 'All Traffic'}
+                onClear={() => setSourceMode('mailbox')}
+              />
             )}
             {status && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-medium text-on-surface">
-                Status: {STATUS_TABS.find((t) => t.value === status)?.label ?? status}
-                <button
-                  type="button"
-                  aria-label="Clear status filter"
-                  onClick={() => setStatus('')}
-                  className="text-on-surface-variant hover:text-on-surface"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
+              <FilterChip
+                label="Status"
+                value={STATUS_TABS.find((t) => t.value === status)?.label ?? status}
+                onClear={() => setStatus('')}
+              />
             )}
             {dateRange.preset && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-medium text-on-surface">
-                Date: {formatDateRangeLabel(dateRange, displayTz)}
-                <button
-                  type="button"
-                  aria-label="Clear date filter"
-                  onClick={() => setDateRange({ preset: '', fromYMD: '', toYMD: '' })}
-                  className="text-on-surface-variant hover:text-on-surface"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
+              <FilterChip
+                label="Date"
+                value={formatDateRangeLabel(dateRange, displayTz)}
+                onClear={() => setDateRange({ preset: '', fromYMD: '', toYMD: '' })}
+              />
             )}
             {sourceMode !== 'server' && dirFilter && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-medium text-on-surface">
-                Direction: {dirFilter === 'inbound' ? 'Incoming' : 'Outgoing'}
-                <button
-                  type="button"
-                  aria-label="Clear direction filter"
-                  onClick={() => setDirFilter('')}
-                  className="text-on-surface-variant hover:text-on-surface"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
+              <FilterChip
+                label="Direction"
+                value={dirFilter === 'inbound' ? 'Incoming' : 'Outgoing'}
+                onClear={() => setDirFilter('')}
+              />
             )}
             {domainFilter && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-mono font-medium text-on-surface">
-                Domain: {domainFilter}
-                <button
-                  type="button"
-                  aria-label="Clear domain filter"
-                  onClick={() => setDomainFilter('')}
-                  className="text-on-surface-variant hover:text-on-surface"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
+              <FilterChip
+                label="Domain"
+                value={domainFilter}
+                mono
+                onClear={() => setDomainFilter('')}
+              />
             )}
             {routeFilter && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-medium text-on-surface">
-                Route: {formatRouteLabel(routeFilter, true)}
-                <button
-                  type="button"
-                  aria-label="Clear route filter"
-                  onClick={() => setRouteFilter('')}
-                  className="text-on-surface-variant hover:text-on-surface"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
+              <FilterChip
+                label="Route"
+                value={formatRouteLabel(routeFilter, true)}
+                onClear={() => setRouteFilter('')}
+              />
             )}
             {debouncedQuery && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-mono font-medium text-on-surface">
-                Search: &ldquo;{debouncedQuery}&rdquo;
-                <button
-                  type="button"
-                  aria-label="Clear query filter"
-                  onClick={() => {
-                    setInputQuery('')
-                    setDebouncedQuery('')
-                  }}
-                  className="text-on-surface-variant hover:text-on-surface"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
+              <FilterChip
+                label="Search"
+                value={`"${debouncedQuery}"`}
+                mono
+                onClear={() => {
+                  setInputQuery('')
+                  setDebouncedQuery('')
+                }}
+              />
             )}
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="ml-auto font-medium text-primary hover:underline"
-            >
-              Clear all
-            </button>
-          </div>
+          </FilterChipBar>
         )}
 
         {/* Ledger Table */}

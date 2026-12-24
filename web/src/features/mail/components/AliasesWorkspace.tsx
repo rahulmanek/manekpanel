@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Forward, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { Check, Forward, Globe, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
+import { FilterDropdown } from '@/components/FilterDropdown'
 import { ForwardTargetsInput, validateForwardTargets } from '@/components/ForwardTargetsInput'
 import {
   AlertBanner,
@@ -15,6 +16,7 @@ import {
   EmptyState,
   Input,
   Modal,
+  SearchInput,
   SkeletonRows,
 } from '@/components/ui'
 
@@ -257,30 +259,27 @@ export function AliasesWorkspace({
         title={`Forwarders & Aliases (${filteredAliases.length})`}
         action={
           <>
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search alias or target..."
-                className="w-44 rounded border border-outline-variant bg-surface-container-lowest py-1 pr-3 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
-              />
-            </div>
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Search alias or target..."
+              ariaLabel="Search forwarders and aliases"
+              className="w-48"
+            />
             {!lockedDomainID && !selectedDomainID && domains.length > 0 && (
-              <select
+              <FilterDropdown
                 value={activeDomainID}
-                onChange={(e) => {
-                  setFallbackDomainID(e.target.value)
-                  onSelectDomainID?.(e.target.value)
+                onChange={(next) => {
+                  setFallbackDomainID(next)
+                  onSelectDomainID?.(next)
                 }}
-                className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-xs text-on-surface focus:border-primary focus:outline-none"
-              >
-                {domains.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
+                allLabel="Select Domain"
+                allowAll={false}
+                searchable={domains.length > 5}
+                mono
+                icon={<Globe className="h-3.5 w-3.5" />}
+                options={domains.map((d) => ({ value: d.id, label: d.name }))}
+              />
             )}
             <Button
               size="sm"

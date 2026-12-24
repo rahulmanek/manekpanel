@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { GitBranch, Mail, RefreshCw, RotateCcw, Search, Trash2, X } from 'lucide-react'
+import { GitBranch, Mail, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
 import { classifyQueuedItem } from '@/lib/mail'
@@ -15,6 +15,7 @@ import {
   EmptyState,
   PageHeader,
   Pagination,
+  SearchInput,
   SkeletonRows,
 } from '@/components/ui'
 
@@ -164,26 +165,13 @@ export function MailQueueView({ onInspectLedger }: { onInspectLedger?: (ledgerID
       <Card noPadding>
         {/* Filter Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant bg-surface-container-low/60 px-4 py-2.5">
-          <div className="relative min-w-[240px] max-w-md flex-1">
-            <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search Queue ID, sender, recipient, subject, or error..."
-              aria-label="Search outbound mail queue"
-              className="w-full rounded border border-outline-variant bg-surface-container-lowest py-1.5 pr-7 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
-            />
-            {search && (
-              <button
-                type="button"
-                aria-label="Clear queue search"
-                onClick={() => setSearch('')}
-                className="absolute top-2 right-2 rounded p-0.5 text-on-surface-variant hover:text-on-surface"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search Queue ID, sender, recipient, subject, or error..."
+            ariaLabel="Search outbound mail queue"
+            className="min-w-[240px] max-w-md flex-1"
+          />
           <span className="font-mono text-[11px] tabular-nums text-on-surface-variant">
             {filteredItems.length} queued message{filteredItems.length === 1 ? '' : 's'}
           </span>

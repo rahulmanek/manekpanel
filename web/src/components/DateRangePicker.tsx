@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { usePopover } from '@/lib/usePopover'
 import {
   addMonthsYM,
   formatYMDDisplay,
@@ -159,8 +160,6 @@ export function DateRangePicker({
   timeZone: string
   tzLabel?: string
 }) {
-  const [open, setOpen] = useState(false)
-  const [alignRight, setAlignRight] = useState(false)
   const todayYMD = useMemo(() => getZonedTodayYMD(timeZone), [timeZone])
   const [draftStart, setDraftStart] = useState<string>('')
   const [draftEnd, setDraftEnd] = useState<string>('')
@@ -169,46 +168,24 @@ export function DateRangePicker({
     const [y, m] = todayYMD.split('-').map(Number)
     return addMonthsYM({ year: y, month: m }, -1)
   })
-
-  const rootRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onDocDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onDocDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDocDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  const { open, alignRight, rootRef, closePopover, togglePopover } = usePopover<HTMLDivElement>(650)
 
   const openPopover = () => {
-    const eff =
-      value.preset && value.preset !== 'custom' && value.preset !== '1h' && value.preset !== '24h'
-        ? computePresetRange(value.preset, timeZone)
-        : value
-    setDraftStart(eff.fromYMD)
-    setDraftEnd(eff.toYMD)
-    setHoverYMD('')
-    const anchor = eff.toYMD || todayYMD
-    const [ay, am] = anchor.split('-').map(Number)
-    if (ay && am) {
-      setLeftMonth(addMonthsYM({ year: ay, month: am }, -1))
+    if (!open) {
+      const eff =
+        value.preset && value.preset !== 'custom' && value.preset !== '1h' && value.preset !== '24h'
+          ? computePresetRange(value.preset, timeZone)
+          : value
+      setDraftStart(eff.fromYMD)
+      setDraftEnd(eff.toYMD)
+      setHoverYMD('')
+      const anchor = eff.toYMD || todayYMD
+      const [ay, am] = anchor.split('-').map(Number)
+      if (ay && am) {
+        setLeftMonth(addMonthsYM({ year: ay, month: am }, -1))
+      }
     }
-    if (rootRef.current && typeof window !== 'undefined') {
-      const rect = rootRef.current.getBoundingClientRect()
-      const popW = Math.min(window.innerWidth * 0.94, 650)
-      setAlignRight(rect.left + popW > window.innerWidth - 16 && rect.right - popW >= 8)
-    }
-    setOpen((prev) => !prev)
+    togglePopover()
   }
 
   const rightMonth = useMemo(() => addMonthsYM(leftMonth, 1), [leftMonth])
@@ -235,23 +212,23 @@ export function DateRangePicker({
     setDraftStart(fromYMD)
     setDraftEnd(toYMD)
     onChange({ preset: 'custom', fromYMD, toYMD })
-    setOpen(false)
+    closePopover()
   }
 
   const handlePresetClick = (presetId: TimePresetId) => {
     if (presetId === '') {
       onChange({ preset: '', fromYMD: '', toYMD: '' })
-      setOpen(false)
+      closePopover()
       return
     }
     if (presetId === '1h' || presetId === '24h') {
       onChange({ preset: presetId, fromYMD: '', toYMD: '' })
-      setOpen(false)
+      closePopover()
       return
     }
     const next = computePresetRange(presetId, timeZone)
     onChange(next)
-    setOpen(false)
+    closePopover()
   }
 
   const isFiltered = Boolean(value.preset)
@@ -385,7 +362,7 @@ export function DateRangePicker({
             onClick={(e) => {
               e.stopPropagation()
               onChange({ preset: '', fromYMD: '', toYMD: '' })
-              setOpen(false)
+              closePopover()
             }}
             className="inline-flex h-full items-center pr-2 pl-0.5 text-on-surface-variant hover:text-on-surface"
           >

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Search, X } from 'lucide-react'
+import { usePopover } from '@/lib/usePopover'
 
 export interface FilterOption {
   value: string
@@ -12,6 +13,7 @@ export function FilterDropdown({
   options,
   onChange,
   allLabel,
+  allowAll = true,
   icon,
   searchable = false,
   searchPlaceholder = 'Filter options...',
@@ -24,6 +26,7 @@ export function FilterDropdown({
   options: FilterOption[]
   onChange: (next: string) => void
   allLabel: string
+  allowAll?: boolean
   icon?: React.ReactNode
   searchable?: boolean
   searchPlaceholder?: string
@@ -32,33 +35,12 @@ export function FilterDropdown({
   mono?: boolean
   ariaLabel?: string
 }) {
-  const [open, setOpen] = useState(false)
-  const [alignRight, setAlignRight] = useState(true)
   const [query, setQuery] = useState('')
-  const rootRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onDocDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false)
-        setQuery('')
-      }
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false)
-        setQuery('')
-      }
-    }
-    document.addEventListener('mousedown', onDocDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDocDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  const { open, alignRight, rootRef, closePopover, togglePopover } = usePopover<HTMLDivElement>(
+    256,
+    () => setQuery(''),
+  )
 
   useEffect(() => {
     if (open && searchable) {
@@ -80,7 +62,7 @@ export function FilterDropdown({
     )
   }, [options, query])
 
-  const isActive = Boolean(value && !disabled)
+  const isFiltered = Boolean(allowAll && value && !disabled)
   const displayLabel = disabled
     ? disabledLabel || allLabel
     : selectedOption
@@ -93,7 +75,7 @@ export function FilterDropdown({
         className={`inline-flex h-[30px] items-center rounded border text-xs transition ${
           disabled
             ? 'border-outline-variant bg-surface-container-lowest/60 text-on-surface-variant opacity-60'
-            : isActive
+            : isFiltered
               ? 'border-primary/60 bg-primary/10 text-on-surface'
               : open
                 ? 'border-primary bg-surface-container-lowest text-on-surface'
@@ -106,30 +88,25 @@ export function FilterDropdown({
           aria-label={ariaLabel || allLabel}
           aria-expanded={open}
           onClick={() => {
-            if (!open && rootRef.current && typeof window !== 'undefined') {
-              const rect = rootRef.current.getBoundingClientRect()
-              setAlignRight(rect.left + 256 > window.innerWidth - 16 && rect.right - 256 >= 8)
-            }
-            setOpen((v) => !v)
             setQuery('')
+            togglePopover()
           }}
           className={`inline-flex h-full items-center gap-1.5 px-2.5 ${mono ? 'font-mono' : ''} disabled:cursor-not-allowed`}
         >
           {icon && (
-            <span className={`shrink-0 ${isActive ? 'text-primary' : 'text-on-surface-variant'}`}>{icon}</span>
+            <span className={`shrink-0 ${isFiltered ? 'text-primary' : 'text-on-surface-variant'}`}>{icon}</span>
           )}
           <span className="max-w-[165px] truncate">{displayLabel}</span>
-          {!isActive && <ChevronDown className="h-3.5 w-3.5 shrink-0 text-on-surface-variant" />}
+          {!isFiltered && <ChevronDown className="h-3.5 w-3.5 shrink-0 text-on-surface-variant" />}
         </button>
-        {isActive && (
+        {isFiltered && (
           <button
             type="button"
             aria-label={`Clear ${allLabel}`}
             onClick={(e) => {
               e.stopPropagation()
               onChange('')
-              setOpen(false)
-              setQuery('')
+              closePopover()
             }}
             className="inline-flex h-full items-center pr-2 pl-0.5 text-on-surface-variant hover:text-on-surface"
           >
@@ -158,12 +135,12 @@ export function FilterDropdown({
           )}
 
           <div className="max-h-60 divide-y divide-outline-variant/40 overflow-y-auto py-1">
-            {!query.trim() && (
+            {allowAll && !query.trim() && (
               <button
                 type="button"
                 onClick={() => {
                   onChange('')
-                  setOpen(false)
+                  closePopover()
                 }}
                 className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition ${
                   !value ? 'bg-primary/10 font-semibold text-primary' : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
@@ -185,8 +162,7 @@ export function FilterDropdown({
                     type="button"
                     onClick={() => {
                       onChange(opt.value)
-                      setOpen(false)
-                      setQuery('')
+                      closePopover()
                     }}
                     className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition ${
                       active

@@ -2,20 +2,22 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRight,
+  ArrowUpDown,
   Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Filter,
   Forward,
   Globe,
   Mail,
   Plus,
-  Search,
   Settings2,
   Trash2,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
+import { FilterDropdown } from '@/components/FilterDropdown'
 import {
   AlertBanner,
   Badge,
@@ -27,6 +29,7 @@ import {
   EmptyState,
   Input,
   PasswordInput,
+  SearchInput,
   Select,
   SkeletonRows,
 } from '@/components/ui'
@@ -412,37 +415,37 @@ export function MailboxesWorkspace({
           title={scopedDomain ? `Mailboxes on ${scopedDomain.name} (${filteredMailboxes.length})` : `All Mailboxes (${filteredMailboxes.length})`}
           action={
             <>
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search email..."
-                  className="w-44 rounded border border-outline-variant bg-surface-container-lowest py-1 pr-3 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
-                />
-              </div>
-              <select
-                aria-label="Filter mailboxes"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as MailboxFilterMode)}
-                className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-xs text-on-surface focus:border-primary focus:outline-none"
-              >
-                <option value="all">Filter: All</option>
-                <option value="suspended">Suspended Only</option>
-                <option value="autoresponder">With Auto-Reply</option>
-                <option value="near_quota">Near Quota (≥85%)</option>
-                <option value="direct">Route: Direct IP</option>
-                <option value="relay">Route: SMTP Relay</option>
-              </select>
-              <select
-                aria-label="Sort mailboxes"
+              <SearchInput
+                value={search}
+                onChange={setSearch}
+                placeholder="Search email..."
+                ariaLabel="Search email accounts"
+                className="w-48"
+              />
+              <FilterDropdown
+                value={statusFilter === 'all' ? '' : statusFilter}
+                onChange={(next) => setStatusFilter((next || 'all') as MailboxFilterMode)}
+                allLabel="Filter: All"
+                icon={<Filter className="h-3.5 w-3.5" />}
+                options={[
+                  { value: 'suspended', label: 'Suspended Only' },
+                  { value: 'autoresponder', label: 'With Auto-Reply' },
+                  { value: 'near_quota', label: 'Near Quota (≥85%)' },
+                  { value: 'direct', label: 'Route: Direct IP' },
+                  { value: 'relay', label: 'Route: SMTP Relay' },
+                ]}
+              />
+              <FilterDropdown
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as MailboxSortMode)}
-                className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-xs text-on-surface focus:border-primary focus:outline-none"
-              >
-                <option value="email_asc">Sort: Email A–Z</option>
-                <option value="usage_desc">Sort: Storage High–Low</option>
-              </select>
+                onChange={(next) => setSortBy(next as MailboxSortMode)}
+                allLabel="Sort: Email A–Z"
+                allowAll={false}
+                icon={<ArrowUpDown className="h-3.5 w-3.5" />}
+                options={[
+                  { value: 'email_asc', label: 'Sort: Email A–Z' },
+                  { value: 'usage_desc', label: 'Sort: Storage High–Low' },
+                ]}
+              />
               <Button
                 size="sm"
                 disabled={isReadOnly || domains.length === 0}

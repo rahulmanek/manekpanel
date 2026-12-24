@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Eye, GitBranch, RefreshCw, RotateCcw, Search, ShieldCheck, Trash2, X } from 'lucide-react'
+import { ArrowLeftRight, Check, Eye, GitBranch, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
+import { FilterDropdown } from '@/components/FilterDropdown'
 import { formatPanelDateTime, formatPanelShortDateTime, getShortTimeZoneLabel, resolvePanelTimeZone } from '@/lib/time'
 import {
   AlertBanner,
@@ -14,6 +15,7 @@ import {
   EmptyState,
   PageHeader,
   Pagination,
+  SearchInput,
   SkeletonRows,
 } from '@/components/ui'
 
@@ -257,42 +259,27 @@ export function QuarantineView({ onInspectLedger }: { onInspectLedger?: (ledgerI
 
         {/* Search & Direction Filter Strip */}
         <div className="flex flex-wrap items-center gap-2 bg-surface-container-low/60 px-4 py-2.5">
-          <div className="relative min-w-[240px] flex-1">
-            <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
-            <input
-              value={inputSearch}
-              onChange={(e) => setInputSearch(e.target.value)}
-              placeholder="Search subject, sender, recipient, or domain..."
-              aria-label="Search quarantined messages"
-              className="w-full rounded border border-outline-variant bg-surface-container-lowest py-1.5 pr-7 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
-            />
-            {inputSearch && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => {
-                  setInputSearch('')
-                  setDebouncedSearch('')
-                }}
-                className="absolute top-2 right-2 rounded p-0.5 text-on-surface-variant hover:text-on-surface"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-          <select
-            aria-label="Filter direction"
+          <SearchInput
+            value={inputSearch}
+            onChange={setInputSearch}
+            onClear={() => setDebouncedSearch('')}
+            placeholder="Search subject, sender, recipient, or domain..."
+            ariaLabel="Search quarantined messages"
+            className="min-w-[240px] flex-1"
+          />
+          <FilterDropdown
             value={dirFilter}
-            onChange={(e) => {
-              setDirFilter(e.target.value as DirectionFilter)
+            onChange={(next) => {
+              setDirFilter(next as DirectionFilter)
               setSelectedID(null)
             }}
-            className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 text-xs text-on-surface focus:border-primary focus:outline-none"
-          >
-            <option value="">All Directions</option>
-            <option value="inbound">Inbound</option>
-            <option value="outbound">Outbound</option>
-          </select>
+            allLabel="All Directions"
+            icon={<ArrowLeftRight className="h-3.5 w-3.5" />}
+            options={[
+              { value: 'inbound', label: 'Inbound' },
+              { value: 'outbound', label: 'Outbound' },
+            ]}
+          />
         </div>
       </Card>
 

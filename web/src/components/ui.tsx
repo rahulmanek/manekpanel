@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { AlertCircle, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, Eye, EyeOff, Info, Sparkles, X } from 'lucide-react'
+import { AlertCircle, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, Eye, EyeOff, Info, Search, Sparkles, X } from 'lucide-react'
 import { buildRoutePath, handleSpaLinkClick } from '@/lib/router'
 import type { NavTab } from '@/navigation'
 import { toSearchTargetId } from '@/search'
@@ -782,6 +782,102 @@ export function Pagination({
           <ChevronRight className="h-3.5 w-3.5" />
         </button>
       </nav>
+    </div>
+  )
+}
+
+export function SearchInput({
+  value,
+  onChange,
+  onClear,
+  placeholder = 'Search...',
+  ariaLabel,
+  className = '',
+}: {
+  value: string
+  onChange: (next: string) => void
+  onClear?: () => void
+  placeholder?: string
+  ariaLabel?: string
+  className?: string
+}) {
+  return (
+    <div className={`relative ${className}`}>
+      <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={ariaLabel || placeholder}
+        className="h-[30px] w-full rounded border border-outline-variant bg-surface-container-lowest pr-7 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+      />
+      {value && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            onChange('')
+            onClear?.()
+          }}
+          className="absolute top-1.5 right-2 rounded p-0.5 text-on-surface-variant hover:text-on-surface"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function FilterChip({
+  label,
+  value,
+  onClear,
+  mono = false,
+}: {
+  label: string
+  value: string
+  onClear: () => void
+  mono?: boolean
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 font-medium text-on-surface ${
+        mono ? 'font-mono' : ''
+      }`}
+    >
+      <span>
+        {label}: {value}
+      </span>
+      <button
+        type="button"
+        aria-label={`Clear ${label.toLowerCase()} filter`}
+        onClick={onClear}
+        className="text-on-surface-variant hover:text-on-surface"
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </span>
+  )
+}
+
+export function FilterChipBar({
+  onClearAll,
+  children,
+}: {
+  onClearAll: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 border-b border-outline-variant bg-surface-container-lowest/70 px-4 py-2 text-[11px]">
+      <span className="mr-1 font-mono uppercase tracking-wide text-on-surface-variant">Active:</span>
+      {children}
+      <button
+        type="button"
+        onClick={onClearAll}
+        className="ml-auto font-medium text-primary hover:underline"
+      >
+        Clear all
+      </button>
     </div>
   )
 }
