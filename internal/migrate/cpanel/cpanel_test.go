@@ -407,3 +407,15 @@ func TestStreamPrefetchedMessages(t *testing.T) {
 		}
 	})
 }
+
+func TestShouldIncludeDiscoveredMailbox(t *testing.T) {
+	if !shouldIncludeDiscoveredMailbox(true, 0) {
+		t.Fatal("expected active shadow account with 0 messages to be included")
+	}
+	if shouldIncludeDiscoveredMailbox(false, 0) {
+		t.Fatal("expected leftover directory without shadow entry and 0 messages to be skipped")
+	}
+	if !shouldIncludeDiscoveredMailbox(false, 12) {
+		t.Fatal("expected orphaned Maildir without shadow entry but with archived messages to be preserved")
+	}
+}

@@ -313,6 +313,9 @@ func scanOneDomain(
 		for _, e := range mailEntries {
 			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
 				lp := strings.ToLower(e.Name())
+				if lp == "cur" || lp == "new" || lp == "tmp" {
+					continue
+				}
 				if !localSet[lp] {
 					localSet[lp] = true
 					localParts = append(localParts, lp)
@@ -328,8 +331,14 @@ func scanOneDomain(
 			break
 		}
 		emailAddr := lp + "@" + seed.DomainName
-		sh := shadowMap[lp]
+		sh, inShadow := shadowMap[lp]
 		maildirPath := JoinClean(mailDomDir, lp)
+		folders, totMsgs, totBytes := ScanRemoteMaildirSFTP(sftpCli, maildirPath)
+		// Skip leftover/deleted Maildir directories that have neither a cPanel shadow account nor any messages.
+		if !shouldIncludeDiscoveredMailbox(inShadow, totMsgs) {
+			continue
+		}
+
 		quotaBytes := quotaMap[lp]
 		if quotaBytes == 0 {
 			if mdsBytes, err := sftpReadBounded(sftpCli, JoinClean(maildirPath, "maildirsize"), 64*1024); err == nil {
@@ -346,18 +355,19 @@ func scanOneDomain(
 			ShadowHash:  sh.Hash,
 			IsLocked:    sh.Locked || dom.IsSuspended,
 			QuotaBytes:  quotaBytes,
+			Folders:     folders,
+			SourceMsgs:  totMsgs,
+			SourceBytes: totBytes,
 		}
-		if sh.Hash == "" {
+		if !inShadow {
+			mb.IsLocked = true
+			mb.Warnings = append(mb.Warnings, fmt.Sprintf("Orphaned Maildir folder (no active cPanel account; %d archived messages found); account will be imported disabled", totMsgs))
+		} else if sh.Hash == "" {
 			mb.IsLocked = true
 			mb.Warnings = append(mb.Warnings, "No shadow password entry found; account will be imported disabled")
 		} else if sh.Locked {
 			mb.Warnings = append(mb.Warnings, "Password locked/suspended in cPanel shadow")
 		}
-
-		folders, totMsgs, totBytes := ScanRemoteMaildirSFTP(sftpCli, maildirPath)
-		mb.Folders = folders
-		mb.SourceMsgs = totMsgs
-		mb.SourceBytes = totBytes
 
 		arPath := JoinClean(seed.HomeDir, ".autorespond", emailAddr)
 		if arBytes, err := sftpReadBounded(sftpCli, arPath, 512*1024); err == nil {
@@ -402,6 +412,10 @@ func scanOneDomain(
 		dom.Mailboxes = append(dom.Mailboxes, mb)
 	}
 	return dom, foundSQLite
+}
+
+func shouldIncludeDiscoveredMailbox(inShadow bool, sourceMsgs int) bool {
+	return inShadow || sourceMsgs > 0
 }
 
 func readRemoteRoundcubeSQLite(ctx context.Context, sftpCli *sftp.Client, etcDomDir, localPart, emailAddr string) (idents []RoundcubeIdentity, contacts []RoundcubeContact, found bool, err error) {
