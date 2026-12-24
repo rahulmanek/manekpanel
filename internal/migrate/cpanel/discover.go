@@ -294,9 +294,23 @@ func scanOneDomain(
 
 	etcDomDir := JoinClean(seed.HomeDir, "etc", seed.DomainName)
 	shadowMap := map[string]ShadowEntry{}
-	if shBytes, err := sftpReadBounded(sftpCli, JoinClean(etcDomDir, "shadow"), 2*1024*1024); err == nil {
+	shBytes, shErr := sftpReadBounded(sftpCli, JoinClean(etcDomDir, "shadow"), 2*1024*1024)
+	if shErr == nil {
 		shadowMap = ParseShadowFile(string(shBytes))
 	}
+	passwdSet := map[string]bool{}
+	pwBytes, pwErr := sftpReadBounded(sftpCli, JoinClean(etcDomDir, "passwd"), 2*1024*1024)
+	if pwErr == nil {
+		for lp := range ParseEtcPasswdHomes(string(pwBytes)) {
+			clean := strings.ToLower(strings.TrimSpace(lp))
+			if clean != "" {
+				passwdSet[clean] = true
+			}
+		}
+	}
+	// Only treat missing shadow/passwd entries as deleted when at least one cPanel auth file was readable (or confirmed absent).
+	shadowAuthoritative := shErr == nil || os.IsNotExist(shErr) || pwErr == nil || os.IsNotExist(pwErr)
+
 	quotaMap := map[string]int64{}
 	if qBytes, err := sftpReadBounded(sftpCli, JoinClean(etcDomDir, "quota"), 2*1024*1024); err == nil {
 		quotaMap = ParseQuotaFile(string(qBytes))
@@ -309,14 +323,17 @@ func scanOneDomain(
 		localSet[lp] = true
 		localParts = append(localParts, lp)
 	}
+	for lp := range passwdSet {
+		if !localSet[lp] {
+			localSet[lp] = true
+			localParts = append(localParts, lp)
+		}
+	}
 	if mailEntries, err := sftpCli.ReadDir(mailDomDir); err == nil {
 		for _, e := range mailEntries {
 			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
 				lp := strings.ToLower(e.Name())
-				if lp == "cur" || lp == "new" || lp == "tmp" {
-					continue
-				}
-				if !localSet[lp] {
+				if !localSet[lp] && lp != "cur" && lp != "new" && lp != "tmp" {
 					localSet[lp] = true
 					localParts = append(localParts, lp)
 				}
@@ -332,10 +349,11 @@ func scanOneDomain(
 		}
 		emailAddr := lp + "@" + seed.DomainName
 		sh, inShadow := shadowMap[lp]
+		inAccountFile := inShadow || passwdSet[lp]
 		maildirPath := JoinClean(mailDomDir, lp)
 		folders, totMsgs, totBytes := ScanRemoteMaildirSFTP(sftpCli, maildirPath)
-		// Skip leftover/deleted Maildir directories that have neither a cPanel shadow account nor any messages.
-		if !shouldIncludeDiscoveredMailbox(inShadow, totMsgs) {
+		// Skip leftover/deleted Maildir directories that have neither a cPanel account entry nor any messages.
+		if shadowAuthoritative && !shouldIncludeDiscoveredMailbox(inAccountFile, totMsgs) {
 			continue
 		}
 
@@ -359,7 +377,7 @@ func scanOneDomain(
 			SourceMsgs:  totMsgs,
 			SourceBytes: totBytes,
 		}
-		if !inShadow {
+		if !inAccountFile {
 			mb.IsLocked = true
 			mb.Warnings = append(mb.Warnings, fmt.Sprintf("Orphaned Maildir folder (no active cPanel account; %d archived messages found); account will be imported disabled", totMsgs))
 		} else if sh.Hash == "" {
