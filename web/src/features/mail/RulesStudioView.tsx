@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRight,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
   Copy,
   FlaskConical,
   Globe,
@@ -1273,7 +1276,9 @@ function AccountFiltersTab({
   const isReadOnly = role === 'readonly'
 
   const [mailboxSearch, setMailboxSearch] = useState('')
-  const [domainFilter, setDomainFilter] = useState<string>('all')
+  const [selectedDomain, setSelectedDomain] = useState<string>('')
+  const [pickingDomain, setPickingDomain] = useState(false)
+  const [domainSearch, setDomainSearch] = useState('')
   const [attachPolicyID, setAttachPolicyID] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [customDir, setCustomDir] = useState<Direction>('inbound')
@@ -1297,42 +1302,90 @@ function AccountFiltersTab({
   })
   const allMbs = mbsQ.data?.items ?? []
 
+  const policiesQ = useQuery({
+    queryKey: ['mail-policies'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/mail/policies')),
+  })
+  const allPolicies = policiesQ.data?.items ?? []
+
+  const policyCountByEmail = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const p of allPolicies) {
+      for (const em of p.mailboxes ?? []) {
+        const key = em.toLowerCase()
+        map.set(key, (map.get(key) ?? 0) + 1)
+      }
+    }
+    return map
+  }, [allPolicies])
+
   const domainOptions = useMemo(() => {
-    const counts = new Map<string, number>()
+    const counts = new Map<string, { count: number; withPolicies: number }>()
     for (const m of allMbs) {
       const dom = m.email.includes('@') ? m.email.split('@')[1].toLowerCase() : 'other'
-      counts.set(dom, (counts.get(dom) ?? 0) + 1)
+      const cur = counts.get(dom) ?? { count: 0, withPolicies: 0 }
+      cur.count++
+      if ((policyCountByEmail.get(m.email.toLowerCase()) ?? 0) > 0) {
+        cur.withPolicies++
+      }
+      counts.set(dom, cur)
     }
     return Array.from(counts.entries())
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([domain, count]) => ({ domain, count }))
-  }, [allMbs])
+      .map(([domain, stats]) => ({ domain, count: stats.count, withPolicies: stats.withPolicies }))
+  }, [allMbs, policyCountByEmail])
 
-  const filteredMbs = useMemo(() => {
-    const q = mailboxSearch.trim().toLowerCase()
-    return allMbs.filter((m) => {
-      const dom = m.email.includes('@') ? m.email.split('@')[1].toLowerCase() : 'other'
-      if (domainFilter !== 'all' && dom !== domainFilter) return false
-      if (q && !m.email.toLowerCase().includes(q)) return false
-      return true
-    })
-  }, [allMbs, domainFilter, mailboxSearch])
+  const selectedMbObj = useMemo(
+    () => (selectedMailboxID ? allMbs.find((m) => m.id === selectedMailboxID) ?? null : null),
+    [allMbs, selectedMailboxID],
+  )
 
-  const groupedMbs = useMemo(() => {
-    const groups = new Map<string, MailboxDTO[]>()
-    for (const m of filteredMbs) {
-      const dom = m.email.includes('@') ? m.email.split('@')[1].toLowerCase() : 'other'
-      const list = groups.get(dom)
-      if (list) list.push(m)
-      else groups.set(dom, [m])
+  useEffect(() => {
+    if (!selectedMbObj) return
+    const dom = selectedMbObj.email.includes('@') ? selectedMbObj.email.split('@')[1].toLowerCase() : 'other'
+    setSelectedDomain(dom)
+    setPickingDomain(false)
+  }, [selectedMbObj])
+
+  const activeDomain = useMemo(() => {
+    if (selectedDomain && domainOptions.some((d) => d.domain === selectedDomain)) {
+      return selectedDomain
     }
-    return Array.from(groups.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([domain, items]) => ({
-        domain,
-        items: [...items].sort((a, b) => a.email.localeCompare(b.email)),
-      }))
-  }, [filteredMbs])
+    if (selectedMbObj) {
+      const dom = selectedMbObj.email.includes('@') ? selectedMbObj.email.split('@')[1].toLowerCase() : 'other'
+      if (domainOptions.some((d) => d.domain === dom)) return dom
+    }
+    return domainOptions[0]?.domain ?? ''
+  }, [selectedDomain, selectedMbObj, domainOptions])
+
+  const activeDomainInfo = useMemo(
+    () => domainOptions.find((d) => d.domain === activeDomain) ?? null,
+    [domainOptions, activeDomain],
+  )
+
+  const filteredDomains = useMemo(() => {
+    const q = domainSearch.trim().toLowerCase()
+    if (!q) return domainOptions
+    return domainOptions.filter((d) => d.domain.includes(q))
+  }, [domainOptions, domainSearch])
+
+  const domainMailboxes = useMemo(() => {
+    return allMbs
+      .filter((m) => (m.email.includes('@') ? m.email.split('@')[1].toLowerCase() : 'other') === activeDomain)
+      .sort((a, b) => a.email.localeCompare(b.email))
+  }, [allMbs, activeDomain])
+
+  const isGlobalSearch = mailboxSearch.trim() !== ''
+
+  const visibleMailboxes = useMemo(() => {
+    const q = mailboxSearch.trim().toLowerCase()
+    if (q) {
+      return allMbs
+        .filter((m) => m.email.toLowerCase().includes(q))
+        .sort((a, b) => a.email.localeCompare(b.email))
+    }
+    return domainMailboxes
+  }, [allMbs, domainMailboxes, mailboxSearch])
 
   const spamQ = useQuery({
     queryKey: ['admin-spam'],
@@ -1342,18 +1395,12 @@ function AccountFiltersTab({
   const spamEnabled = Boolean(spamQ.data?.enabled)
 
   const activeMB =
-    filteredMbs.find((m) => m.id === selectedMailboxID) ??
-    allMbs.find((m) => m.id === selectedMailboxID) ??
-    groupedMbs[0]?.items[0] ??
-    filteredMbs[0] ??
+    domainMailboxes.find((m) => m.id === selectedMailboxID) ??
+    (isGlobalSearch ? visibleMailboxes.find((m) => m.id === selectedMailboxID) : undefined) ??
+    domainMailboxes[0] ??
+    visibleMailboxes[0] ??
     allMbs[0] ??
     null
-
-  const policiesQ = useQuery({
-    queryKey: ['mail-policies'],
-    queryFn: async () => unwrap(await api.GET('/api/v1/mail/policies')),
-  })
-  const allPolicies = policiesQ.data?.items ?? []
 
   const attachedQ = useQuery({
     queryKey: ['mail-mailbox-policies', activeMB?.id],
@@ -1491,17 +1538,6 @@ function AccountFiltersTab({
   const attached = attachedQ.data?.items ?? []
   const unassigned = allPolicies.filter((p) => !attached.some((a) => a.id === p.id))
 
-  const policyCountByEmail = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const p of allPolicies) {
-      for (const em of p.mailboxes ?? []) {
-        const key = em.toLowerCase()
-        map.set(key, (map.get(key) ?? 0) + 1)
-      }
-    }
-    return map
-  }, [allPolicies])
-
   const movePolicy = (idx: number, delta: -1 | 1) => {
     if (setPoliciesMut.isPending) return
     const ids = attached.map((p) => p.id)
@@ -1511,130 +1547,233 @@ function AccountFiltersTab({
     setPoliciesMut.mutate(ids)
   }
 
-  return (
-    <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-      {/* Left Rail — Domain Filter + Grouped Mailboxes */}
-      <Card
-        title={`Mailboxes (${filteredMbs.length})`}
-        action={
-          domainFilter !== 'all' ? (
-            <button
-              type="button"
-              onClick={() => setDomainFilter('all')}
-              className="text-[11px] font-medium text-primary hover:underline"
-            >
-              All Domains
-            </button>
-          ) : undefined
-        }
-        className="lg:col-span-4 lg:sticky lg:top-6"
-        noPadding
-      >
-        <div className="space-y-2 border-b border-outline-variant bg-surface-container px-3 py-2.5">
-          {domainOptions.length > 1 && (
-            <select
-              value={domainFilter}
-              onChange={(e) => {
-                const nextDom = e.target.value
-                setDomainFilter(nextDom)
-                setEditingRule(null)
-                if (nextDom !== 'all') {
-                  const firstInDom = allMbs
-                    .filter((m) => (m.email.split('@')[1] ?? '').toLowerCase() === nextDom)
-                    .sort((a, b) => a.email.localeCompare(b.email))[0]
-                  if (firstInDom) onSelectMailboxID(firstInDom.id)
-                }
-              }}
-              aria-label="Filter mailboxes by domain"
-              className="w-full rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 font-mono text-xs text-on-surface focus:border-primary focus:outline-none"
-            >
-              <option value="all">All Domains ({domainOptions.length})</option>
-              {domainOptions.map((d) => (
-                <option key={d.domain} value={d.domain}>
-                  {d.domain} ({d.count})
-                </option>
-              ))}
-            </select>
-          )}
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
-            <input
-              value={mailboxSearch}
-              onChange={(e) => setMailboxSearch(e.target.value)}
-              placeholder="Find mailbox..."
-              aria-label="Find mailbox"
-              className="w-full rounded border border-outline-variant bg-surface-container-lowest py-1.5 pr-2.5 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
-            />
-          </div>
-        </div>
+  const switchToDomain = (dom: string) => {
+    setSelectedDomain(dom)
+    setPickingDomain(false)
+    setDomainSearch('')
+    setMailboxSearch('')
+    setEditingRule(null)
+    const inDom = allMbs
+      .filter((m) => (m.email.includes('@') ? m.email.split('@')[1].toLowerCase() : 'other') === dom)
+      .sort((a, b) => a.email.localeCompare(b.email))
+    const preferred = inDom.find((m) => (policyCountByEmail.get(m.email.toLowerCase()) ?? 0) > 0) ?? inDom[0]
+    if (preferred) onSelectMailboxID(preferred.id)
+  }
 
-        {mbsQ.isLoading ? (
-          <div className="p-4 text-xs text-on-surface-variant">Loading mailboxes...</div>
-        ) : groupedMbs.length === 0 ? (
-          <div className="p-6 text-center text-xs text-on-surface-variant">No matching mailboxes</div>
-        ) : (
-          <div className="max-h-[calc(100vh-18rem)] divide-y divide-outline-variant overflow-y-auto">
-            {groupedMbs.map((grp) => (
-              <div key={grp.domain}>
-                {domainFilter === 'all' && (
+  return (
+    <div className="grid gap-5 lg:grid-cols-[290px_minmax(0,1fr)] lg:items-start">
+      {/* Left Rail — Strictly 1 Domain At A Time (Zero Multi-Domain Clutter) */}
+      <aside className="flex flex-col overflow-hidden rounded border border-outline-variant bg-surface-container-low lg:sticky lg:top-6 lg:max-h-[calc(100vh-11rem)]">
+        {pickingDomain ? (
+          <>
+            <div className="flex items-center justify-between gap-2 border-b border-outline-variant bg-surface-container px-3.5 py-2.5">
+              <div className="text-xs font-semibold text-on-surface">
+                Select Domain ({domainOptions.length})
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPickingDomain(false)
+                  setDomainSearch('')
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-on-surface-variant hover:text-on-surface"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" /> Back
+              </button>
+            </div>
+            <div className="border-b border-outline-variant bg-surface-container px-3 py-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
+                <input
+                  autoFocus
+                  value={domainSearch}
+                  onChange={(e) => setDomainSearch(e.target.value)}
+                  placeholder="Filter domains..."
+                  aria-label="Filter domains"
+                  className="w-full rounded border border-outline-variant bg-surface-container-lowest py-1.5 pr-7 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+                />
+                {domainSearch && (
                   <button
                     type="button"
-                    disabled={domainOptions.length <= 1}
-                    onClick={() => {
-                      if (domainOptions.length <= 1) return
-                      setDomainFilter(grp.domain)
-                      if (grp.items[0]) onSelectMailboxID(grp.items[0].id)
-                    }}
-                    className={`flex w-full items-center justify-between bg-surface-container/60 px-3.5 py-1.5 text-left transition ${
-                      domainOptions.length > 1 ? 'hover:bg-surface-container' : 'cursor-default'
-                    }`}
-                    title={domainOptions.length > 1 ? `Show only ${grp.domain}` : grp.domain}
+                    onClick={() => setDomainSearch('')}
+                    aria-label="Clear domain filter"
+                    className="absolute top-2 right-2 text-on-surface-variant hover:text-on-surface"
                   >
-                    <span className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] font-semibold text-on-surface-variant">
-                      <Globe className="h-3 w-3 shrink-0 text-primary/80" />
-                      <span className="truncate">{grp.domain}</span>
-                    </span>
-                    <span className="font-mono text-[10px] text-outline">{grp.items.length}</span>
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 )}
-                <div className="divide-y divide-outline-variant/50">
-                  {grp.items.map((m) => {
-                    const isSel = activeMB?.id === m.id
-                    const pCount = policyCountByEmail.get(m.email.toLowerCase()) ?? 0
-                    const localPart = m.email.includes('@') ? m.email.split('@')[0] : m.email
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          onSelectMailboxID(m.id)
-                          setEditingRule(null)
-                        }}
-                        className={`flex w-full items-center justify-between gap-2 border-l-2 py-2 pr-3.5 pl-4 text-left transition ${
-                          isSel ? 'border-l-primary bg-surface-container' : 'border-l-transparent hover:bg-surface-container/50'
-                        }`}
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <Mail className={`h-3.5 w-3.5 shrink-0 ${isSel ? 'text-primary' : 'text-on-surface-variant'}`} />
-                          <span className="truncate font-mono text-xs font-medium text-on-surface">{localPart}</span>
+              </div>
+            </div>
+            <div className="flex-1 divide-y divide-outline-variant/60 overflow-y-auto">
+              {filteredDomains.length === 0 ? (
+                <div className="p-6 text-center text-xs text-on-surface-variant">No matching domains</div>
+              ) : (
+                filteredDomains.map((d) => {
+                  const isCurrent = d.domain === activeDomain
+                  return (
+                    <button
+                      key={d.domain}
+                      type="button"
+                      onClick={() => switchToDomain(d.domain)}
+                      className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition ${
+                        isCurrent ? 'bg-primary/10 text-primary' : 'text-on-surface hover:bg-surface-container'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        {isCurrent ? (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        ) : (
+                          <Globe className="h-3.5 w-3.5 shrink-0 text-on-surface-variant" />
+                        )}
+                        <span className={`truncate font-mono text-xs ${isCurrent ? 'font-semibold' : 'font-medium'}`}>
+                          {d.domain}
                         </span>
-                        {pCount > 0 && (
-                          <span className="shrink-0 rounded bg-surface-container-high px-1.5 py-0.5 font-mono text-[10px] text-on-surface-variant">
-                            {pCount} {pCount === 1 ? 'policy' : 'policies'}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {d.withPolicies > 0 && (
+                          <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-primary">
+                            {d.withPolicies} filtered
                           </span>
                         )}
-                      </button>
-                    )
-                  })}
+                        <span className="rounded bg-surface-container-high px-1.5 py-0.5 font-mono text-[10px] text-on-surface-variant">
+                          {d.count}
+                        </span>
+                      </span>
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Selected Domain Switcher Header */}
+            <div className="border-b border-outline-variant bg-surface-container px-3.5 py-3">
+              {domainOptions.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => setPickingDomain(true)}
+                  className="group flex w-full items-center justify-between gap-2 rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-2 text-left transition hover:border-primary/60"
+                  title="Switch client domain"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <Globe className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      <span className="truncate font-mono text-xs font-semibold text-on-surface">
+                        {activeDomain || 'No domains'}
+                      </span>
+                    </div>
+                    {activeDomainInfo && (
+                      <div className="mt-0.5 font-mono text-[10px] text-on-surface-variant">
+                        {activeDomainInfo.count} {activeDomainInfo.count === 1 ? 'account' : 'accounts'}
+                        {activeDomainInfo.withPolicies > 0 && ` · ${activeDomainInfo.withPolicies} filtered`}
+                      </div>
+                    )}
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded bg-surface-container px-1.5 py-1 text-[11px] font-medium text-on-surface-variant transition group-hover:text-primary">
+                    Switch <ChevronDown className="h-3 w-3" />
+                  </span>
+                </button>
+              ) : (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Globe className="h-3.5 w-3.5 shrink-0 text-primary" />
+                    <span className="truncate font-mono text-xs font-semibold text-on-surface">
+                      {activeDomain || 'Mailboxes'}
+                    </span>
+                  </div>
+                  {activeDomainInfo && (
+                    <span className="font-mono text-[10px] text-on-surface-variant">
+                      {activeDomainInfo.count}
+                    </span>
+                  )}
                 </div>
+              )}
+
+              <div className="relative mt-2.5">
+                <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-on-surface-variant" />
+                <input
+                  value={mailboxSearch}
+                  onChange={(e) => setMailboxSearch(e.target.value)}
+                  placeholder={domainOptions.length > 1 ? 'Find account across all domains...' : 'Filter accounts...'}
+                  aria-label="Find mailbox"
+                  className="w-full rounded border border-outline-variant bg-surface-container-lowest py-1.5 pr-7 pl-8 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+                />
+                {mailboxSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setMailboxSearch('')}
+                    aria-label="Clear search"
+                    className="absolute top-2 right-2 text-on-surface-variant hover:text-on-surface"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
-            ))}
-          </div>
+            </div>
+
+            {/* Mailbox List (ONLY Selected Domain, or Cross-Domain Search Hits) */}
+            {mbsQ.isLoading ? (
+              <div className="p-4 text-xs text-on-surface-variant">Loading accounts...</div>
+            ) : visibleMailboxes.length === 0 ? (
+              <div className="p-6 text-center text-xs text-on-surface-variant">
+                {isGlobalSearch ? 'No matching email accounts' : 'No email accounts in this domain'}
+              </div>
+            ) : (
+              <div className="flex-1 divide-y divide-outline-variant/50 overflow-y-auto">
+                {isGlobalSearch && (
+                  <div className="bg-surface-container/50 px-3.5 py-1.5 font-mono text-[10px] text-on-surface-variant">
+                    {visibleMailboxes.length} match{visibleMailboxes.length === 1 ? '' : 'es'} across all domains
+                  </div>
+                )}
+                {visibleMailboxes.map((m) => {
+                  const isSel = activeMB?.id === m.id
+                  const pCount = policyCountByEmail.get(m.email.toLowerCase()) ?? 0
+                  const [localPart, domPart] = m.email.includes('@') ? m.email.split('@') : [m.email, '']
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        if (isGlobalSearch && domPart) setSelectedDomain(domPart.toLowerCase())
+                        onSelectMailboxID(m.id)
+                        setEditingRule(null)
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 border-l-2 px-3.5 py-2.5 text-left transition ${
+                        isSel
+                          ? 'border-l-primary bg-primary/10'
+                          : 'border-l-transparent hover:bg-surface-container/60'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Mail className={`h-3.5 w-3.5 shrink-0 ${isSel ? 'text-primary' : 'text-on-surface-variant'}`} />
+                        <span className="min-w-0">
+                          <span className={`block truncate font-mono text-xs ${isSel ? 'font-semibold text-primary' : 'font-medium text-on-surface'}`}>
+                            {localPart}
+                          </span>
+                          {isGlobalSearch && domPart && (
+                            <span className="block truncate font-mono text-[10px] text-on-surface-variant">
+                              @{domPart}
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      {pCount > 0 && (
+                        <span className="shrink-0 rounded bg-surface-container-high px-1.5 py-0.5 font-mono text-[10px] text-on-surface-variant">
+                          {pCount} {pCount === 1 ? 'policy' : 'policies'}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </>
         )}
-      </Card>
+      </aside>
 
       {/* Right Workspace — Full Pipeline + Full-Width Simulator */}
-      <div className="min-w-0 space-y-5 lg:col-span-8">
+      <div className="min-w-0 space-y-5">
         {!activeMB ? (
           <Card>
             <EmptyState
