@@ -166,6 +166,9 @@ func dispatchAdminOps(req rpc.Request) (any, bool, error) {
 		return nil, true, setHostTimezone(p.Timezone)
 
 	default:
+		if res, handled, err := dispatchSecurityOps(req); handled {
+			return res, true, err
+		}
 		return nil, false, nil
 	}
 }
@@ -194,6 +197,16 @@ func applyFirewall(script string) error {
 }
 
 func detectCustomSSHPort() int {
+	if raw, err := os.ReadFile(sshdManagedDropInPath); err == nil {
+		for _, line := range strings.Split(string(raw), "\n") {
+			fields := strings.Fields(strings.TrimSpace(line))
+			if len(fields) == 2 && strings.EqualFold(fields[0], "Port") {
+				if p, err := strconv.Atoi(fields[1]); err == nil && p > 0 && p <= 65535 {
+					return p
+				}
+			}
+		}
+	}
 	if raw, err := os.ReadFile("/etc/manekpanel/install.env"); err == nil {
 		for _, line := range strings.Split(string(raw), "\n") {
 			if strings.HasPrefix(line, "SSH_PORT=") {
@@ -313,6 +326,7 @@ func applyFail2banConfig(p rpc.Fail2banConfigParams) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	syncFail2banSSHDJail(ctx, detectCustomSSHPort(), p.MaxRetry, p.FindTimeSec, p.BanTimeSec)
 	out, err := exec.CommandContext(ctx, "systemctl", "reload-or-restart", "fail2ban").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("fail2ban reload: %v (%s)", err, strings.TrimSpace(string(out)))

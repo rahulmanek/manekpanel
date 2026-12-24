@@ -22,6 +22,7 @@ const SUB_TAB_TO_SLUG: Partial<Record<NavTab, Record<string, string>>> = {
     identity: 'general',
     dns: 'dns',
     mta: 'delivery',
+    security: 'security',
     retention: 'updates',
   },
   firewall: {
@@ -221,6 +222,7 @@ const SUB_TAB_TITLES: Partial<Record<NavTab, Record<string, string>>> = {
     identity: 'General',
     dns: 'Mail Identity & DNS',
     mta: 'Delivery & Limits',
+    security: 'Security & SSH',
     retention: 'Updates & Retention',
   },
   profile: {

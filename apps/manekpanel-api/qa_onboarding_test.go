@@ -33,6 +33,7 @@ import (
 	"github.com/rahulmanek/manekpanel/internal/mail/stalwart"
 	"github.com/rahulmanek/manekpanel/internal/mail/telemetry"
 	"github.com/rahulmanek/manekpanel/internal/migrate/cpanel"
+	"github.com/rahulmanek/manekpanel/internal/security/host"
 	"github.com/rahulmanek/manekpanel/internal/security/firewall"
 	"github.com/rahulmanek/manekpanel/internal/web/nginx"
 )
@@ -87,6 +88,7 @@ func TestQAOnboardingEndToEnd(t *testing.T) {
 		{http.MethodGet, "/api/v1/hosting/sftp"},
 		{http.MethodGet, "/api/v1/admin/firewall"},
 		{http.MethodGet, "/api/v1/admin/security-settings"},
+		{http.MethodGet, "/api/v1/admin/host-security"},
 		{http.MethodGet, "/api/v1/admin/server-settings"},
 		{http.MethodGet, "/api/v1/admin/mail-server-settings"},
 		{http.MethodGet, "/api/v1/admin/retention-settings"},
@@ -328,6 +330,12 @@ func TestQAOnboardingEndToEnd(t *testing.T) {
 		"/api/v1/hosting/sftp",
 		"/api/v1/admin/firewall",
 		"/api/v1/admin/security-settings",
+		"/api/v1/admin/host-security",
+		"/api/v1/admin/host-security/ssh",
+		"/api/v1/admin/host-security/ssh-keys",
+		"/api/v1/admin/host-security/ssh-keys/generate",
+		"/api/v1/admin/host-security/ssh-keys/revoke",
+		"/api/v1/admin/host-security/sysctl",
 		"/api/v1/admin/server-settings",
 		"/api/v1/admin/jobs",
 		"/api/v1/admin/jobs/{id}/retry",
@@ -2615,5 +2623,266 @@ func TestMigrationReinspectPrunesRemovedMailboxes(t *testing.T) {
 	}, true)
 	if len(mockDB.mailboxes) != 0 || mockDB.dom.MailboxCount != 0 {
 		t.Fatalf("expected 0 mailboxes after re-inspecting empty domain, got len=%d count=%d", len(mockDB.mailboxes), mockDB.dom.MailboxCount)
+	}
+}
+
+func TestHostSecurityRBACAndAntiLockoutContracts(t *testing.T) {
+	box, err := crypto.NewEphemeralBox()
+	if err != nil {
+		t.Fatalf("NewEphemeralBox: %v", err)
+	}
+	tenantID := uuid.New()
+	ownerSess := "hostsec-owner"
+	adminSess := "hostsec-admin"
+	tenantSess := "hostsec-tenant"
+
+	fakeDB := &qaDynamicDB{
+		settings: db.SystemSetting{
+			ID:                     1,
+			PanelHostname:          "post.example.invalid",
+			LoginMaxAttempts:       10,
+			LoginWindowMinutes:     5,
+			Fail2banMaxretry:       5,
+			Fail2banFindtimeMinutes: 10,
+			Fail2banBantimeMinutes: 60,
+		},
+		sessions: map[string]db.GetSessionByTokenHashRow{
+			crypto.HashSHA256Hex(ownerSess): {
+				ID: uuid.New(), UserID: uuid.New(), UserEmail: "owner@example.invalid", UserRole: "owner",
+				UserTenantID: db.ToPgUUID(&tenantID), TotpEnabled: true,
+			},
+			crypto.HashSHA256Hex(adminSess): {
+				ID: uuid.New(), UserID: uuid.New(), UserEmail: "admin@example.invalid", UserRole: "admin",
+				UserTenantID: db.ToPgUUID(&tenantID),
+			},
+			crypto.HashSHA256Hex(tenantSess): {
+				ID: uuid.New(), UserID: uuid.New(), UserEmail: "tenant@example.invalid", UserRole: "tenant",
+				UserTenantID: db.ToPgUUID(&tenantID),
+			},
+		},
+		domains: map[string]db.CreateDomainRow{},
+	}
+
+	// Stateful in-memory Unix-socket agent simulating live host OS SSH + keys + sysctl.
+	var mu sync.Mutex
+	authKeysContent := ""
+	hostState := rpc.HostSecurityStatusResult{
+		SSHDActive:          true,
+		SSHDUnit:            "ssh",
+		SSHDConfigValid:     true,
+		ManagedDropInActive: true,
+		SSHDirPermOK:        true,
+		AuthKeysPermOK:      true,
+		AuthorizedKeysPath:  "/root/.ssh/authorized_keys",
+		Fail2banSSHDActive:  true,
+		SSH: host.SSHPolicy{
+			Port:                   22,
+			PasswordAuthentication: true,
+			PubkeyAuthentication:   true,
+			PermitRootLogin:        "prohibit-password",
+			MaxAuthTries:           6,
+			LoginGraceTimeSec:      120,
+			AllowTcpForwarding:     true,
+		},
+	}
+
+	sockPath := filepath.Join(t.TempDir(), "agent.sock")
+	ln, err := net.Listen("unix", sockPath)
+	if err != nil {
+		t.Fatalf("listen unix sock: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+
+	go func() {
+		for {
+			conn, aErr := ln.Accept()
+			if aErr != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				sc := bufio.NewScanner(c)
+				if !sc.Scan() {
+					return
+				}
+				var req rpc.Request
+				if jErr := json.Unmarshal(sc.Bytes(), &req); jErr != nil {
+					return
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				resp := rpc.Response{ID: req.ID}
+				snapshot := func() rpc.HostSecurityStatusResult {
+					keys, _ := host.ParseAuthorizedKeysFile(authKeysContent)
+					cp := hostState
+					cp.AuthorizedKeys = keys
+					cp.ActiveFirewallSSHPort = cp.SSH.Port
+					return cp
+				}
+				switch req.Method {
+				case "GetHostSecurityStatus":
+					b, _ := json.Marshal(snapshot())
+					resp.Result = b
+				case "ApplySSHPolicy":
+					var p rpc.ApplySSHPolicyParams
+					_ = json.Unmarshal(req.Params, &p)
+					keys, _ := host.ParseAuthorizedKeysFile(authKeysContent)
+					if vErr := host.ValidateSSHPolicy(p.Policy, len(keys)); vErr != nil {
+						resp.Error = vErr.Error()
+					} else {
+						hostState.SSH = p.Policy
+						b, _ := json.Marshal(snapshot())
+						resp.Result = b
+					}
+				case "GenerateSSHKey":
+					var p rpc.GenerateSSHKeyParams
+					_ = json.Unmarshal(req.Params, &p)
+					line, pemTxt, info, gErr := host.GenerateEd25519Keypair(p.Comment)
+					if gErr != nil {
+						resp.Error = gErr.Error()
+					} else {
+						updated, added, aErr := host.AddAuthorizedKey(authKeysContent, line, info.Comment)
+						if aErr != nil {
+							resp.Error = aErr.Error()
+						} else {
+							authKeysContent = updated
+							st := snapshot()
+							b, _ := json.Marshal(rpc.SSHKeyGenerateResult{Status: &st, Key: added, PrivateKeyPEM: pemTxt})
+							resp.Result = b
+						}
+					}
+				case "AddSSHKey":
+					var p rpc.AddSSHKeyParams
+					_ = json.Unmarshal(req.Params, &p)
+					updated, added, aErr := host.AddAuthorizedKey(authKeysContent, p.PublicKey, p.Comment)
+					if aErr != nil {
+						resp.Error = aErr.Error()
+					} else {
+						authKeysContent = updated
+						st := snapshot()
+						b, _ := json.Marshal(rpc.SSHKeyManageResult{Status: &st, Key: added})
+						resp.Result = b
+					}
+				case "RemoveSSHKey":
+					var p rpc.RemoveSSHKeyParams
+					_ = json.Unmarshal(req.Params, &p)
+					updated, _, _, rErr := host.RemoveAuthorizedKey(authKeysContent, p.Fingerprint, hostState.SSH.PasswordAuthentication)
+					if rErr != nil {
+						resp.Error = rErr.Error()
+					} else {
+						authKeysContent = updated
+						st := snapshot()
+						b, _ := json.Marshal(rpc.SSHKeyManageResult{Status: &st})
+						resp.Result = b
+					}
+				case "ApplySysctlHardening":
+					var p rpc.SysctlHardeningParams
+					_ = json.Unmarshal(req.Params, &p)
+					hostState.Sysctl = p.Sysctl
+					b, _ := json.Marshal(snapshot())
+					resp.Result = b
+				case "ApplyFirewall":
+					resp.Result = json.RawMessage(`{}`)
+				default:
+					resp.Error = "unknown method " + req.Method
+				}
+				out, _ := json.Marshal(resp)
+				_, _ = c.Write(append(out, '\n'))
+			}(conn)
+		}
+	}()
+
+	cfg := config.Load()
+	cfg.Hostname = "post.example.invalid"
+	srv := newServer(cfg, &db.Store{Q: db.New(fakeDB)}, box, rpc.NewClient(sockPath), nil, nil)
+
+	doReq := func(method, path, body, sess string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Host = cfg.Hostname
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if sess != "" {
+			csrf := "csrf-" + sess
+			req.Header.Set("Cookie", fmt.Sprintf("panel_session=%s; panel_csrf=%s", sess, csrf))
+			if method != http.MethodGet {
+				req.Header.Set("X-CSRF-Token", csrf)
+			}
+		}
+		rec := httptest.NewRecorder()
+		srv.handler().ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 1. Admin can view read-only posture (can_manage=false), tenant blocked (403).
+	if rec := doReq(http.MethodGet, "/api/v1/admin/host-security", "", tenantSess); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for tenant GET host-security, got %d", rec.Code)
+	}
+	adminGet := doReq(http.MethodGet, "/api/v1/admin/host-security", "", adminSess)
+	if adminGet.Code != http.StatusOK || strings.Contains(adminGet.Body.String(), `"can_manage":true`) {
+		t.Fatalf("expected read-only 200 for admin GET host-security, got %d: %s", adminGet.Code, adminGet.Body.String())
+	}
+
+	// 2. Non-owners (admin & tenant) must get 403 on ALL mutating host-security endpoints.
+	for _, sess := range []string{adminSess, tenantSess} {
+		for _, ep := range []struct{ m, p, b string }{
+			{http.MethodPut, "/api/v1/admin/host-security/ssh", `{"port":22,"password_authentication":true,"pubkey_authentication":true,"permit_root_login":"prohibit-password","max_auth_tries":3,"login_grace_time_sec":30,"x11_forwarding":false,"allow_tcp_forwarding":true}`},
+			{http.MethodPost, "/api/v1/admin/host-security/ssh-keys", `{"public_key":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyDataShouldFailOrRBAC first"}`},
+			{http.MethodPost, "/api/v1/admin/host-security/ssh-keys/generate", `{"comment":"laptop"}`},
+			{http.MethodPost, "/api/v1/admin/host-security/ssh-keys/revoke", `{"fingerprint":"SHA256:dummy"}`},
+			{http.MethodPut, "/api/v1/admin/host-security/sysctl", `{"syncookies":true,"disable_redirects":true,"reverse_path_filter":true,"restrict_kernel_logs":true}`},
+		} {
+			if rec := doReq(ep.m, ep.p, ep.b, sess); rec.Code != http.StatusForbidden {
+				t.Fatalf("expected 403 for non-owner %s on %s %s, got %d: %s", sess, ep.m, ep.p, rec.Code, rec.Body.String())
+			}
+		}
+	}
+
+	// 3. Anti-lockout: owner cannot turn OFF SSH password auth when 0 keys are installed.
+	if rec := doReq(http.MethodPut, "/api/v1/admin/host-security/ssh", `{"port":22,"password_authentication":false,"pubkey_authentication":true,"permit_root_login":"prohibit-password","max_auth_tries":3,"login_grace_time_sec":30,"x11_forwarding":false,"allow_tcp_forwarding":true}`, ownerSess); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 anti-lockout when disabling password auth with 0 keys, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 4. Reject reserved port collision (443) and private key accidental upload.
+	if rec := doReq(http.MethodPut, "/api/v1/admin/host-security/ssh", `{"port":443,"password_authentication":true,"pubkey_authentication":true,"permit_root_login":"prohibit-password","max_auth_tries":3,"login_grace_time_sec":30,"x11_forwarding":false,"allow_tcp_forwarding":true}`, ownerSess); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when setting SSH port 443, got %d", rec.Code)
+	}
+	if rec := doReq(http.MethodPost, "/api/v1/admin/host-security/ssh-keys", `{"public_key":"-----BEGIN OPENSSH PRIVATE KEY-----\nabc"}`, ownerSess); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when pasting PRIVATE key, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 5. Generate Ed25519 keypair, lock SSH password auth, verify last-key anti-lockout, and apply sysctl hardening.
+	genRec := doReq(http.MethodPost, "/api/v1/admin/host-security/ssh-keys/generate", `{"comment":"ceo-laptop"}`, ownerSess)
+	if genRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 generating keypair, got %d: %s", genRec.Code, genRec.Body.String())
+	}
+	var genDTO SSHKeyGeneratedDTO
+	if err := json.Unmarshal(genRec.Body.Bytes(), &genDTO); err != nil {
+		t.Fatalf("decode generate resp: %v", err)
+	}
+	if !strings.Contains(genDTO.PrivateKeyPEM, "BEGIN OPENSSH PRIVATE KEY") || genDTO.Key.Fingerprint == "" {
+		t.Fatalf("unexpected generated DTO: %+v", genDTO)
+	}
+
+	lockRec := doReq(http.MethodPut, "/api/v1/admin/host-security/ssh", `{"port":2222,"password_authentication":false,"pubkey_authentication":true,"permit_root_login":"prohibit-password","max_auth_tries":3,"login_grace_time_sec":30,"x11_forwarding":false,"allow_tcp_forwarding":true}`, ownerSess)
+	if lockRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 locking SSH password auth with key installed, got %d: %s", lockRec.Code, lockRec.Body.String())
+	}
+
+	revBody, _ := json.Marshal(map[string]string{"fingerprint": genDTO.Key.Fingerprint})
+	if rec := doReq(http.MethodPost, "/api/v1/admin/host-security/ssh-keys/revoke", string(revBody), ownerSess); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 refusing to delete last key while password auth is OFF, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	sysRec := doReq(http.MethodPut, "/api/v1/admin/host-security/sysctl", `{"syncookies":true,"disable_redirects":true,"reverse_path_filter":true,"restrict_kernel_logs":true}`, ownerSess)
+	if sysRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 applying sysctl hardening, got %d: %s", sysRec.Code, sysRec.Body.String())
+	}
+	var finalDTO HostSecurityStateDTO
+	if err := json.Unmarshal(sysRec.Body.Bytes(), &finalDTO); err != nil {
+		t.Fatalf("decode sysctl resp: %v", err)
+	}
+	if finalDTO.SecurityScore != 100 || finalDTO.Host == nil || finalDTO.Host.SSH.Port != 2222 || finalDTO.Host.SSH.PasswordAuthentication {
+		t.Fatalf("expected 100%% hardened state on port 2222, got score=%d host=%+v", finalDTO.SecurityScore, finalDTO.Host)
 	}
 }

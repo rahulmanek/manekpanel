@@ -66,7 +66,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'backups', label: 'Backups', group: 'Server & Security', keywords: ['s3', 'snapshot', 'restore', 'verify', 'export', 'import', 'mpbak', 'r2'], roles: OWNER_ONLY },
   { id: 'firewall', label: 'Firewall & Bans', group: 'Server & Security', keywords: ['fail2ban', 'ports', 'ratelimit', 'firewall'], roles: ADMIN_ROLES },
   { id: 'system', label: 'Server Health', group: 'Server & Security', keywords: ['cpu', 'memory', 'services', 'logs', 'audit', 'jobs', 'health'], roles: ADMIN_ROLES },
-  { id: 'settings', label: 'Server Settings', group: 'Server & Security', keywords: ['hostname', 'brand', 'branding', 'logo', 'favicon', 'svg', 'whitelabel', 'dkim', 'spf', 'dmarc', 'bounce', 'dsn', 'mta', 'limits', 'tls', 'ipv4', 'ipv6', 'port25', 'telemetry', 'timezone', 'retention', 'update', 'upgrade', 'version'], roles: ADMIN_ROLES },
+  { id: 'settings', label: 'Server Settings', group: 'Server & Security', keywords: ['hostname', 'brand', 'branding', 'logo', 'favicon', 'svg', 'whitelabel', 'dkim', 'spf', 'dmarc', 'bounce', 'dsn', 'mta', 'limits', 'tls', 'ipv4', 'ipv6', 'port25', 'telemetry', 'timezone', 'retention', 'update', 'upgrade', 'version', 'ssh', 'sshd', 'keys', 'authorized_keys', 'password', 'hardening', 'sysctl', 'security'], roles: ADMIN_ROLES },
   { id: 'ops', label: 'Server Console', group: 'Server & Security', keywords: ['terminal', 'pty', 'cron', 'nodes'], roles: OWNER_ONLY },
 
   // User profile page (accessible from the sidebar footer, Search, and /profile)

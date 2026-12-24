@@ -12,6 +12,7 @@ import {
   RefreshCw,
   RotateCcw,
   Server,
+  Shield,
   Sliders,
   Upload,
 } from 'lucide-react'
@@ -19,6 +20,7 @@ import { api, unwrap } from '@/api/client'
 import { buildTimezoneOptions, formatPanelDateTime } from '@/lib/time'
 import type { NavTab } from '@/navigation'
 import { useViewSubTab } from '@/search'
+import { HostSecurityTab } from '@/features/admin/HostSecurityTab'
 import {
   AlertBanner,
   Badge,
@@ -35,7 +37,7 @@ import {
   TabLink,
 } from '@/components/ui'
 
-type SettingsTab = 'identity' | 'dns' | 'mta' | 'retention'
+type SettingsTab = 'identity' | 'dns' | 'mta' | 'security' | 'retention'
 
 export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void; onNavigate?: (tab: NavTab) => void } = {}) {
   const qc = useQueryClient()
@@ -545,6 +547,7 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
               { id: 'identity', label: 'General' },
               { id: 'dns', label: 'Mail Identity & DNS' },
               { id: 'mta', label: 'Delivery & Limits' },
+              { id: 'security', label: 'Security & SSH' },
               { id: 'retention', label: 'Updates & Retention' },
             ]}
           />
@@ -570,6 +573,14 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
               disabled={outboundNetQ.isFetching}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${outboundNetQ.isFetching ? 'animate-spin' : ''}`} /> Run Live Check
+            </Button>
+          ) : subTab === 'security' ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void qc.invalidateQueries({ queryKey: ['admin-host-security'] })}
+            >
+              <Shield className="h-3.5 w-3.5" /> Refresh Security Audit
             </Button>
           ) : null
         }
@@ -1355,6 +1366,9 @@ export function ServerSettingsView({ onNavigate }: { onOpenProfile?: () => void;
           )}
         </div>
       )}
+
+      {/* TAB 4: SECURITY & SSH */}
+      {subTab === 'security' && <HostSecurityTab onNavigate={onNavigate} />}
 
       {subTab === 'retention' && (
         <div className="space-y-5">

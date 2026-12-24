@@ -48,6 +48,7 @@ type authUser struct {
 	DisplayName       string
 	DefaultLandingTab string
 	UIDensity         string
+	TOTPEnabled       bool
 }
 
 type server struct {
@@ -134,6 +135,7 @@ func newServer(
 	s.registerAuthRoutes()
 	s.registerAdminRoutes()
 	s.registerAdminOpsRoutes()
+	s.registerHostSecurityRoutes()
 	s.registerServerSettingsRoutes()
 	s.registerJobRoutes()
 	s.registerMailDomainRoutes()
@@ -378,6 +380,7 @@ func (s *server) requireAuth(ctx context.Context, cookieHeader string) (*authUse
 		DisplayName:       sess.UserDisplayName,
 		DefaultLandingTab: sess.UserDefaultLandingTab,
 		UIDensity:         sess.UserUiDensity,
+		TOTPEnabled:       sess.TotpEnabled,
 	}, nil
 }
 

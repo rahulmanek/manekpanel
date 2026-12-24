@@ -299,6 +299,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/host-security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect live host SSH configuration, root authorized keys, kernel sysctl hardening, and security audit score */
+        get: operations["admin-host-security-get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/host-security/ssh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Apply SSH authentication policy, port, and hardening controls on the host (Owner only) */
+        put: operations["admin-host-security-ssh-update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/host-security/ssh-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate and install an OpenSSH public key into root authorized_keys (Owner only) */
+        post: operations["admin-host-security-ssh-key-add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/host-security/ssh-keys/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate a new Ed25519 SSH keypair, authorize its public key for root, and return the private key once (Owner only) */
+        post: operations["admin-host-security-ssh-key-generate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/host-security/ssh-keys/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove an authorized SSH public key by SHA-256 fingerprint with anti-lockout protection (Owner only) */
+        post: operations["admin-host-security-ssh-key-revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/host-security/sysctl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Apply kernel network hardening (SYN cookies, ICMP redirect block, rp_filter, kernel log restrictions) and auto security updates (Owner only) */
+        put: operations["admin-host-security-sysctl-update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/jobs": {
         parameters: {
             query?: never;
@@ -2244,6 +2346,57 @@ export interface components {
             /** @default 0.0.0.0/0 */
             source_cidr: string;
         };
+        "Admin-host-security-ssh-key-addRequest": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Admin-host-security-ssh-key-addRequest.json
+             */
+            readonly $schema?: string;
+            comment?: string;
+            public_key: string;
+        };
+        "Admin-host-security-ssh-key-addResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Admin-host-security-ssh-key-addResponse.json
+             */
+            readonly $schema?: string;
+            added_key: components["schemas"]["SSHKeyInfo"];
+            status: components["schemas"]["HostSecurityStateDTO"];
+        };
+        "Admin-host-security-ssh-key-generateRequest": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Admin-host-security-ssh-key-generateRequest.json
+             */
+            readonly $schema?: string;
+            comment?: string;
+        };
+        "Admin-host-security-ssh-key-revokeRequest": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Admin-host-security-ssh-key-revokeRequest.json
+             */
+            readonly $schema?: string;
+            fingerprint: string;
+        };
+        "Admin-host-security-sysctl-updateRequest": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Admin-host-security-sysctl-updateRequest.json
+             */
+            readonly $schema?: string;
+            disable_redirects: boolean;
+            enable_unattended_upgrades?: boolean;
+            restrict_kernel_logs: boolean;
+            reverse_path_filter: boolean;
+            syncookies: boolean;
+        };
         "Admin-jobs-listResponse": {
             /**
              * Format: uri
@@ -3231,6 +3384,65 @@ export interface components {
         HeaderMod: {
             Name: string;
             Value: string;
+        };
+        HostSecurityPanelDTO: {
+            /** Format: int32 */
+            fail2ban_bantime_minutes: number;
+            /** Format: int32 */
+            fail2ban_maxretry: number;
+            /** Format: int64 */
+            firewall_rule_count: number;
+            /** Format: int32 */
+            login_max_attempts: number;
+            /** Format: int32 */
+            login_window_minutes: number;
+            totp_enabled: boolean;
+        };
+        HostSecurityStateDTO: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/HostSecurityStateDTO.json
+             */
+            readonly $schema?: string;
+            agent_error?: string;
+            agent_online: boolean;
+            can_manage: boolean;
+            checks: components["schemas"]["SecurityAuditCheckDTO"][] | null;
+            host?: components["schemas"]["HostSecurityStatusResult"];
+            hostname: string;
+            panel: components["schemas"]["HostSecurityPanelDTO"];
+            role: string;
+            /** Format: int64 */
+            security_score: number;
+        };
+        HostSecurityStatusResult: {
+            /** Format: int64 */
+            active_firewall_ssh_port: number;
+            auth_keys_perm_ok: boolean;
+            authorized_keys: components["schemas"]["SSHKeyInfo"][] | null;
+            authorized_keys_path: string;
+            fail2ban_sshd_active: boolean;
+            /** Format: int64 */
+            fail2ban_sshd_banned: number;
+            higher_priority_dropins?: string[] | null;
+            /** Format: int64 */
+            ignored_key_lines: number;
+            kbd_interactive_enabled: boolean;
+            listening_ports?: number[] | null;
+            managed_dropin_active: boolean;
+            overridden_dropins?: string[] | null;
+            socket_activated: boolean;
+            ssh: components["schemas"]["SSHPolicy"];
+            ssh_dir_perm_ok: boolean;
+            sshd_active: boolean;
+            sshd_config_error?: string;
+            sshd_config_valid: boolean;
+            sshd_unit: string;
+            sysctl: components["schemas"]["SysctlHardening"];
+            unattended_upgrades_enabled: boolean;
+            unattended_upgrades_installed: boolean;
+            warnings?: string[] | null;
         };
         "Hosting-databases-createRequest": {
             /**
@@ -4903,11 +5115,59 @@ export interface components {
             webhook_path: string;
             webhook_url: string;
         };
+        SSHKeyGeneratedDTO: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SSHKeyGeneratedDTO.json
+             */
+            readonly $schema?: string;
+            key: components["schemas"]["SSHKeyInfo"];
+            private_key_pem: string;
+            ssh_command: string;
+            status: components["schemas"]["HostSecurityStateDTO"];
+        };
+        SSHKeyInfo: {
+            /** Format: int64 */
+            bits: number;
+            comment: string;
+            fingerprint: string;
+            key_type: string;
+            preview: string;
+            public_key: string;
+            weak: boolean;
+        };
+        SSHPolicy: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SSHPolicy.json
+             */
+            readonly $schema?: string;
+            allow_tcp_forwarding: boolean;
+            /** Format: int64 */
+            login_grace_time_sec: number;
+            /** Format: int64 */
+            max_auth_tries: number;
+            password_authentication: boolean;
+            permit_root_login: string;
+            /** Format: int64 */
+            port: number;
+            pubkey_authentication: boolean;
+            x11_forwarding: boolean;
+        };
         SecretEnvelope: {
             db_password?: string;
             hook_secret?: string;
             master_key_hex?: string;
             stalwart_admin_key?: string;
+        };
+        SecurityAuditCheckDTO: {
+            detail: string;
+            id: string;
+            label: string;
+            passed: boolean;
+            severity: string;
         };
         ServerDNSRecordDTO: {
             host_fqdn: string;
@@ -4997,6 +5257,12 @@ export interface components {
             spam_threshold: number;
             trust_contacts: boolean;
             trust_replies: boolean;
+        };
+        SysctlHardening: {
+            disable_redirects: boolean;
+            restrict_kernel_logs: boolean;
+            reverse_path_filter: boolean;
+            syncookies: boolean;
         };
         SystemStatusResult: {
             /** Format: int64 */
@@ -5914,6 +6180,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Admin-firewall-deleteResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-host-security-get": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostSecurityStateDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-host-security-ssh-update": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SSHPolicy"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostSecurityStateDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-host-security-ssh-key-add": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Admin-host-security-ssh-key-addRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Admin-host-security-ssh-key-addResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-host-security-ssh-key-generate": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Admin-host-security-ssh-key-generateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSHKeyGeneratedDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-host-security-ssh-key-revoke": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Admin-host-security-ssh-key-revokeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostSecurityStateDTO"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "admin-host-security-sysctl-update": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Admin-host-security-sysctl-updateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostSecurityStateDTO"];
                 };
             };
             /** @description Error */

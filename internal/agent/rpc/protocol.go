@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rahulmanek/manekpanel/internal/backup"
+	"github.com/rahulmanek/manekpanel/internal/security/host"
 )
 
 // Request represents an allowlisted RPC call from manekpanel-api to manekpanel-agent.
@@ -315,6 +316,67 @@ type PanelUpdateStatusResult struct {
 	LogLines []string `json:"log_lines"`
 }
 
+// --- Host & SSH Hardening RPC ---
+
+type HostSecurityStatusResult struct {
+	SSHDActive                  bool                 `json:"sshd_active"`
+	SSHDUnit                    string               `json:"sshd_unit"`
+	SSHDConfigValid             bool                 `json:"sshd_config_valid"`
+	SSHDConfigError             string               `json:"sshd_config_error,omitempty"`
+	SocketActivated             bool                 `json:"socket_activated"`
+	KbdInteractiveEnabled       bool                 `json:"kbd_interactive_enabled"`
+	ManagedDropInActive         bool                 `json:"managed_dropin_active"`
+	OverriddenDropIns           []string             `json:"overridden_dropins,omitempty"`
+	HigherPriorityDropIns       []string             `json:"higher_priority_dropins,omitempty"`
+	ListeningPorts              []int                `json:"listening_ports,omitempty"`
+	SSH                         host.SSHPolicy       `json:"ssh"`
+	AuthorizedKeysPath          string               `json:"authorized_keys_path"`
+	SSHDirPermOK                bool                 `json:"ssh_dir_perm_ok"`
+	AuthKeysPermOK              bool                 `json:"auth_keys_perm_ok"`
+	AuthorizedKeys              []host.SSHKeyInfo    `json:"authorized_keys"`
+	IgnoredKeyLines             int                  `json:"ignored_key_lines"`
+	Sysctl                      host.SysctlHardening `json:"sysctl"`
+	Fail2banSSHDActive          bool                 `json:"fail2ban_sshd_active"`
+	Fail2banSSHDBanned          int                  `json:"fail2ban_sshd_banned"`
+	UnattendedUpgradesInstalled bool                 `json:"unattended_upgrades_installed"`
+	UnattendedUpgradesEnabled   bool                 `json:"unattended_upgrades_enabled"`
+	ActiveFirewallSSHPort       int                  `json:"active_firewall_ssh_port"`
+	Warnings                    []string             `json:"warnings,omitempty"`
+}
+
+type ApplySSHPolicyParams struct {
+	Policy host.SSHPolicy `json:"policy"`
+}
+
+type AddSSHKeyParams struct {
+	PublicKey string `json:"public_key"`
+	Comment   string `json:"comment,omitempty"`
+}
+
+type GenerateSSHKeyParams struct {
+	Comment string `json:"comment,omitempty"`
+}
+
+type RemoveSSHKeyParams struct {
+	Fingerprint string `json:"fingerprint"`
+}
+
+type SSHKeyManageResult struct {
+	Status *HostSecurityStatusResult `json:"status"`
+	Key    host.SSHKeyInfo           `json:"key,omitempty"`
+}
+
+type SSHKeyGenerateResult struct {
+	Status        *HostSecurityStatusResult `json:"status"`
+	Key           host.SSHKeyInfo           `json:"key"`
+	PrivateKeyPEM string                    `json:"private_key_pem"`
+}
+
+type SysctlHardeningParams struct {
+	Sysctl                    host.SysctlHardening `json:"sysctl"`
+	EnableUnattendedUpgrades  *bool                `json:"enable_unattended_upgrades,omitempty"`
+}
+
 // Client talks to manekpanel-agent over a local Unix domain socket.
 type Client struct {
 	socketPath string
@@ -618,4 +680,52 @@ func (c *Client) PanelUpdateStatus(ctx context.Context) (*PanelUpdateStatusResul
 // SetServerTimezone updates the host OS timezone via timedatectl.
 func (c *Client) SetServerTimezone(ctx context.Context, tz string) error {
 	return c.Call(ctx, "SetServerTimezone", ServerTimezoneParams{Timezone: tz}, nil)
+}
+
+func (c *Client) GetHostSecurityStatus(ctx context.Context) (*HostSecurityStatusResult, error) {
+	var res HostSecurityStatusResult
+	if err := c.Call(ctx, "GetHostSecurityStatus", nil, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *Client) ApplySSHPolicy(ctx context.Context, p ApplySSHPolicyParams) (*HostSecurityStatusResult, error) {
+	var res HostSecurityStatusResult
+	if err := c.Call(ctx, "ApplySSHPolicy", p, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *Client) AddSSHKey(ctx context.Context, p AddSSHKeyParams) (*SSHKeyManageResult, error) {
+	var res SSHKeyManageResult
+	if err := c.Call(ctx, "AddSSHKey", p, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *Client) GenerateSSHKey(ctx context.Context, p GenerateSSHKeyParams) (*SSHKeyGenerateResult, error) {
+	var res SSHKeyGenerateResult
+	if err := c.Call(ctx, "GenerateSSHKey", p, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *Client) RemoveSSHKey(ctx context.Context, p RemoveSSHKeyParams) (*SSHKeyManageResult, error) {
+	var res SSHKeyManageResult
+	if err := c.Call(ctx, "RemoveSSHKey", p, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *Client) ApplySysctlHardening(ctx context.Context, p SysctlHardeningParams) (*HostSecurityStatusResult, error) {
+	var res HostSecurityStatusResult
+	if err := c.Call(ctx, "ApplySysctlHardening", p, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
 }

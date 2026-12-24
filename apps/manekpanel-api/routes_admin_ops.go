@@ -1220,6 +1220,16 @@ func (s *server) registerAdminOpsRoutes() {
 }
 
 func (s *server) applyFirewallRuleset(ctx context.Context) error {
+	sshPort := 22
+	if s.agent != nil {
+		if st, err := s.agent.GetHostSecurityStatus(ctx); err == nil && st != nil && st.SSH.Port > 0 {
+			sshPort = st.SSH.Port
+		}
+	}
+	return s.applyFirewallRulesetWithSSHPort(ctx, sshPort)
+}
+
+func (s *server) applyFirewallRulesetWithSSHPort(ctx context.Context, sshPort int) error {
 	if s.agent == nil {
 		return nil
 	}
@@ -1238,7 +1248,7 @@ func (s *server) applyFirewallRuleset(ctx context.Context) error {
 			IsActive:   r.IsActive,
 		})
 	}
-	script, err := firewall.RenderNftables(rules)
+	script, err := firewall.RenderNftablesWithSSHPort(rules, sshPort)
 	if err != nil {
 		return err
 	}
