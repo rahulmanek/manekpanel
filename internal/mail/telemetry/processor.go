@@ -376,11 +376,18 @@ func BuildFlowchart(entry db.MailLedger, events []db.MailEvent, recipients []db.
 		case "dsn_bounce":
 			dsnNote = firstNonEmpty(strVal(det["details"]), "Bounce email (DSN) delivered to the sender")
 		case "local_ingest":
-			hasDelivered = true
-			if evType == "message-ingest.spam" {
-				smtpNote = firstNonEmpty(strVal(det["details"]), strVal(det["reason"]), "Delivered to mailbox (Spam / Junk folder)")
+			if evType == "message-ingest.error" {
+				smtpErr = true
+				smtpNote = firstNonEmpty(strVal(det["details"]), strVal(det["reason"]), "Local mailbox ingestion failed")
 			} else {
-				smtpNote = firstNonEmpty(strVal(det["details"]), strVal(det["reason"]), "Delivered to local mailbox")
+				hasDelivered = true
+				if evType == "message-ingest.spam" {
+					smtpNote = firstNonEmpty(strVal(det["details"]), strVal(det["reason"]), "Delivered to mailbox (Spam / Junk folder)")
+				} else if evType == "message-ingest.duplicate" {
+					smtpNote = firstNonEmpty(strVal(det["details"]), strVal(det["reason"]), "Duplicate message skipped (already in mailbox)")
+				} else {
+					smtpNote = firstNonEmpty(strVal(det["details"]), strVal(det["reason"]), "Delivered to local mailbox")
+				}
 			}
 		case "brevo_webhook", "relay_webhook":
 			relEv := firstNonEmpty(strVal(det["event_type"]), strVal(det["event"]), ev.Status)

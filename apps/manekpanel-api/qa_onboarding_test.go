@@ -2423,6 +2423,12 @@ func TestInboundSpamIngestTelemetryMapping(t *testing.T) {
 	if st, ss, rs, reason := mapTelemetryEvent(telemetry.RawEvent{Type: "message-ingest.spam"}, "direct", false); st != "local_ingest" || ss != "delivered" || rs != "delivered" || reason == "" {
 		t.Fatalf("expected message-ingest.spam -> local_ingest delivered, got stage=%q status=%q rcpt=%q reason=%q", st, ss, rs, reason)
 	}
+	if st, ss, rs, reason := mapTelemetryEvent(telemetry.RawEvent{Type: "message-ingest.duplicate"}, "direct", false); st != "local_ingest" || ss != "delivered" || rs != "delivered" || !strings.Contains(reason, "Duplicate") {
+		t.Fatalf("expected message-ingest.duplicate -> local_ingest delivered duplicate, got stage=%q status=%q rcpt=%q reason=%q", st, ss, rs, reason)
+	}
+	if st, ss, rs, reason := mapTelemetryEvent(telemetry.RawEvent{Type: "message-ingest.error"}, "direct", false); st != "local_ingest" || ss != "bounced" || rs != "bounced" || reason == "" {
+		t.Fatalf("expected message-ingest.error -> local_ingest bounced, got stage=%q status=%q rcpt=%q reason=%q", st, ss, rs, reason)
+	}
 }
 
 type systemRelayTestDB struct {

@@ -35,6 +35,8 @@ func TelemetryEventsAllowlist() []string {
 		"tls-rpt.record-fetch",
 		"message-ingest.ham",
 		"message-ingest.spam",
+		"message-ingest.duplicate",
+		"message-ingest.error",
 	}
 }
 

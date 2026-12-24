@@ -621,6 +621,10 @@ func mapTelemetryEvent(ev telemetry.RawEvent, routeUsed string, isRelay bool) (s
 		return "local_ingest", "delivered", "delivered", "Delivered to local mailbox"
 	case "message-ingest.spam":
 		return "local_ingest", "delivered", "delivered", "Delivered to mailbox (Spam / Junk folder)"
+	case "message-ingest.duplicate":
+		return "local_ingest", "delivered", "delivered", "Duplicate message skipped (already in mailbox)"
+	case "message-ingest.error":
+		return "local_ingest", "bounced", "bounced", "Local mailbox ingestion failed"
 	case "delivery.completed", "queue.authenticated-message-queued":
 		return "", "", "", ""
 	default:

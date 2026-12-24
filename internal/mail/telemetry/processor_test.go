@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -161,5 +162,27 @@ func TestInboundLocalIngestSpamFlowchartMarksDelivered(t *testing.T) {
 	}
 	if fc.Nodes[6].Key != "outcome" || fc.Nodes[6].Status != "ok" {
 		t.Fatalf("expected delivered outcome ok, got %+v", fc.Nodes[6])
+	}
+
+	dupDet, _ := json.Marshal(map[string]any{"type": "message-ingest.duplicate"})
+	dupFC := BuildFlowchart(
+		db.MailLedger{
+			Direction:   "inbound",
+			DomainName:  "example.test",
+			FromAddr:    "sender@bank.test",
+			ToAddrs:     []string{"info@example.test"},
+			RouteUsed:   "direct",
+			FinalStatus: "delivered",
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		},
+		[]db.MailEvent{
+			{Stage: "data", Status: "accepted", OccurredAt: now},
+			{Stage: "local_ingest", Status: "delivered", DetailJson: dupDet, OccurredAt: now},
+		},
+		[]db.MailLedgerRecipient{{RecipientEmail: "info@example.test", Status: "delivered"}},
+	)
+	if dupFC.Nodes[5].Status != "ok" || !strings.Contains(dupFC.Nodes[5].Subtitle, "Duplicate") {
+		t.Fatalf("expected duplicate ingest node subtitle, got %+v", dupFC.Nodes[5])
 	}
 }
