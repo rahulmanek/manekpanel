@@ -570,43 +570,51 @@ func (s *server) registerProfileRoutes() {
 		Tags:        []string{"Profile"},
 	}, func(ctx context.Context, in *struct {
 		Cookie string `header:"Cookie"`
-		Limit  int32  `query:"limit" default:"30"`
+		Limit  int32  `query:"limit" default:"25"`
 		Offset int32  `query:"offset" default:"0"`
 	}) (*struct {
 		Body struct {
-			Items []db.AuditLog `json:"items"`
+			Items  []db.AuditLog `json:"items"`
+			Total  int64         `json:"total"`
+			Limit  int32         `json:"limit"`
+			Offset int32         `json:"offset"`
 		}
 	}, error) {
 		u, err := s.requireRole(ctx, in.Cookie, "owner", "admin", "tenant", "readonly")
 		if err != nil {
 			return nil, err
 		}
-		limit := in.Limit
-		if limit < 1 {
-			limit = 30
-		} else if limit > 100 {
-			limit = 100
-		}
-		offset := in.Offset
-		if offset < 0 {
-			offset = 0
-		}
+		limit, offset := clampPagination(in.Limit, in.Offset, 25, 200)
+		uid := pgtype.UUID{Bytes: u.ID, Valid: true}
 		rows, err := s.store.Q.ListUserAuditLogs(ctx, db.ListUserAuditLogsParams{
-			UserID: pgtype.UUID{Bytes: u.ID, Valid: true},
+			UserID: uid,
 			Limit:  limit,
 			Offset: offset,
 		})
 		if err != nil {
 			return nil, huma.Error500InternalServerError(err.Error())
 		}
+		if rows == nil {
+			rows = []db.AuditLog{}
+		}
+		total, _ := s.store.Q.CountUserAuditLogs(ctx, uid)
+		if int64(offset)+int64(len(rows)) > total {
+			total = int64(offset) + int64(len(rows))
+		}
 		return &struct {
 			Body struct {
-				Items []db.AuditLog `json:"items"`
+				Items  []db.AuditLog `json:"items"`
+				Total  int64         `json:"total"`
+				Limit  int32         `json:"limit"`
+				Offset int32         `json:"offset"`
 			}
 		}{
 			Body: struct {
-				Items []db.AuditLog `json:"items"`
-			}{Items: rows},
+				Items  []db.AuditLog `json:"items"`
+				Total  int64         `json:"total"`
+				Limit  int32         `json:"limit"`
+				Offset int32         `json:"offset"`
+			}{Items: rows, Total: total, Limit: limit, Offset: offset},
 		}, nil
 	})
 }

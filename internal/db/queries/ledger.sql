@@ -199,7 +199,12 @@ FROM mail_events e
 JOIN mail_ledger l ON l.id = e.ledger_id
 WHERE e.stage IN ('relay_webhook', 'brevo_webhook')
 ORDER BY e.occurred_at DESC
-LIMIT $1;
+LIMIT $1 OFFSET $2;
+
+-- name: CountRecentRelayWebhookEvents :one
+SELECT COUNT(*)::bigint
+FROM mail_events e
+WHERE e.stage IN ('relay_webhook', 'brevo_webhook');
 
 -- name: CreateQuarantineItem :one
 INSERT INTO quarantine_items (
@@ -270,9 +275,17 @@ SELECT q.id, q.ledger_id, q.raw_eml_path, q.status
 FROM quarantine_items q
 JOIN mail_ledger l ON l.id = q.ledger_id
 WHERE l.domain_id = $1
-   OR l.domain_name = lower($2)
-   OR lower(l.from_addr) LIKE '%@' || lower($2)
-   OR EXISTS (SELECT 1 FROM unnest(l.to_addrs) t WHERE lower(t) LIKE '%@' || lower($2));
+   OR (
+       l.domain_id IS NULL
+       AND (
+           lower(l.domain_name) = lower($2)
+           OR split_part(trim(both ' <>' from lower(l.from_addr)), '@', 2) = lower($2)
+           OR EXISTS (
+               SELECT 1 FROM unnest(l.to_addrs) t
+               WHERE split_part(trim(both ' <>' from lower(t)), '@', 2) = lower($2)
+           )
+       )
+   );
 
 -- name: ListQuarantineByMailbox :many
 SELECT q.id, q.ledger_id, q.raw_eml_path
@@ -286,9 +299,17 @@ USING mail_ledger l
 WHERE q.ledger_id = l.id
   AND (
     l.domain_id = $1
-    OR l.domain_name = lower($2)
-    OR lower(l.from_addr) LIKE '%@' || lower($2)
-    OR EXISTS (SELECT 1 FROM unnest(l.to_addrs) t WHERE lower(t) LIKE '%@' || lower($2))
+    OR (
+      l.domain_id IS NULL
+      AND (
+        lower(l.domain_name) = lower($2)
+        OR split_part(trim(both ' <>' from lower(l.from_addr)), '@', 2) = lower($2)
+        OR EXISTS (
+          SELECT 1 FROM unnest(l.to_addrs) t
+          WHERE split_part(trim(both ' <>' from lower(t)), '@', 2) = lower($2)
+        )
+      )
+    )
   );
 
 -- name: DeleteQuarantineByMailbox :exec
@@ -308,16 +329,32 @@ DELETE FROM quarantine_items WHERE id = $1;
 -- name: CountLedgerByDomainMatch :one
 SELECT COUNT(*)::int FROM mail_ledger
 WHERE domain_id = $1
-   OR domain_name = lower($2)
-   OR lower(from_addr) LIKE '%@' || lower($2)
-   OR EXISTS (SELECT 1 FROM unnest(to_addrs) t WHERE lower(t) LIKE '%@' || lower($2));
+   OR (
+       domain_id IS NULL
+       AND (
+           lower(domain_name) = lower($2)
+           OR split_part(trim(both ' <>' from lower(from_addr)), '@', 2) = lower($2)
+           OR EXISTS (
+               SELECT 1 FROM unnest(to_addrs) t
+               WHERE split_part(trim(both ' <>' from lower(t)), '@', 2) = lower($2)
+           )
+       )
+   );
 
 -- name: DeleteLedgerByDomainMatch :exec
 DELETE FROM mail_ledger
 WHERE domain_id = $1
-   OR domain_name = lower($2)
-   OR lower(from_addr) LIKE '%@' || lower($2)
-   OR EXISTS (SELECT 1 FROM unnest(to_addrs) t WHERE lower(t) LIKE '%@' || lower($2));
+   OR (
+       domain_id IS NULL
+       AND (
+           lower(domain_name) = lower($2)
+           OR split_part(trim(both ' <>' from lower(from_addr)), '@', 2) = lower($2)
+           OR EXISTS (
+               SELECT 1 FROM unnest(to_addrs) t
+               WHERE split_part(trim(both ' <>' from lower(t)), '@', 2) = lower($2)
+           )
+       )
+   );
 
 -- name: PruneOldMailTelemetry :exec
 DELETE FROM mail_send_counters WHERE window_hour < NOW() - INTERVAL '48 hours';

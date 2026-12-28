@@ -413,6 +413,18 @@ func (s *server) audit(ctx context.Context, userID *uuid.UUID, action, targetTyp
 	})
 }
 
+func clampPagination(limit, offset, defLimit, maxLimit int32) (int32, int32) {
+	if limit < 1 {
+		limit = defLimit
+	} else if maxLimit > 0 && limit > maxLimit {
+		limit = maxLimit
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	return limit, offset
+}
+
 func (s *server) broadcastLedgerEvent(payload any) {
 	b, err := json.Marshal(payload)
 	if err != nil {

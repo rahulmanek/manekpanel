@@ -42,6 +42,28 @@ func (q *Queries) ClearDefaultSmarthost(ctx context.Context) error {
 	return err
 }
 
+const countAuditLogs = `-- name: CountAuditLogs :one
+SELECT COUNT(*)::bigint FROM audit_logs
+`
+
+func (q *Queries) CountAuditLogs(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countAuditLogs)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countUserAuditLogs = `-- name: CountUserAuditLogs :one
+SELECT COUNT(*)::bigint FROM audit_logs WHERE user_id = $1
+`
+
+func (q *Queries) CountUserAuditLogs(ctx context.Context, userID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countUserAuditLogs, userID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT COUNT(*) FROM users WHERE deleted_at IS NULL
 `

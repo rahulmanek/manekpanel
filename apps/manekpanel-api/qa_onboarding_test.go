@@ -2886,3 +2886,217 @@ func TestHostSecurityRBACAndAntiLockoutContracts(t *testing.T) {
 		t.Fatalf("expected 100%% hardened state on port 2222, got score=%d host=%+v", finalDTO.SecurityScore, finalDTO.Host)
 	}
 }
+
+func TestHostnameReservationAndSubdomainIsolation(t *testing.T) {
+	box, err := crypto.NewEphemeralBox()
+	if err != nil {
+		t.Fatalf("NewEphemeralBox: %v", err)
+	}
+	tenantID := uuid.New()
+	ownerSess := "hostiso-owner"
+	fakeDB := &qaDynamicDB{
+		settings: db.SystemSetting{
+			ID:            1,
+			PanelHostname: "post.idevelop.pro",
+		},
+		sessions: map[string]db.GetSessionByTokenHashRow{
+			crypto.HashSHA256Hex(ownerSess): {
+				ID: uuid.New(), UserID: uuid.New(), UserEmail: "owner@idevelop.pro", UserRole: "owner",
+				UserTenantID: db.ToPgUUID(&tenantID),
+			},
+		},
+		domains: map[string]db.CreateDomainRow{},
+	}
+
+	cfg := config.Load()
+	cfg.Hostname = "post.idevelop.pro"
+	srv := newServer(cfg, &db.Store{Q: db.New(fakeDB)}, box, nil, nil, nil)
+
+	doReq := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Host = cfg.Hostname
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		csrf := "csrf-" + ownerSess
+		req.Header.Set("Cookie", fmt.Sprintf("panel_session=%s; panel_csrf=%s", ownerSess, csrf))
+		if method != http.MethodGet {
+			req.Header.Set("X-CSRF-Token", csrf)
+		}
+		rec := httptest.NewRecorder()
+		srv.handler().ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 1. Adding the server's primary hostname as a mail domain or website (or alias) must be rejected.
+	if rec := doReq(http.MethodPost, "/api/v1/mail/domains", `{"name":"post.idevelop.pro","mail_routing":"local"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when adding server hostname as mail domain, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(http.MethodPost, "/api/v1/hosting/websites", `{"domain":"post.idevelop.pro","runtime_type":"static"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when adding server hostname as website, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(http.MethodPost, "/api/v1/hosting/websites", `{"domain":"blogs.idevelop.pro","aliases":["post.idevelop.pro"],"runtime_type":"static"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when alias matches server hostname, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. Parent domain (idevelop.pro) and sibling subdomain (blogs.idevelop.pro) are both allowed.
+	if rec := doReq(http.MethodPost, "/api/v1/mail/domains", `{"name":"idevelop.pro","mail_routing":"local"}`); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 adding parent domain idevelop.pro, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(http.MethodPost, "/api/v1/mail/domains", `{"name":"blogs.idevelop.pro","mail_routing":"local"}`); rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 adding subdomain blogs.idevelop.pro, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 3. Longest-match domain linking prefers shop.idevelop.pro over idevelop.pro regardless of alphabetical order.
+	idRoot := uuid.New()
+	idBlogs := uuid.New()
+	idShop := uuid.New()
+	doms := []db.ListDomainsRow{
+		{ID: idBlogs, Name: "blogs.idevelop.pro"},
+		{ID: idRoot, Name: "idevelop.pro"},
+		{ID: idShop, Name: "shop.idevelop.pro"},
+	}
+	if got := matchLongestDomainID(doms, "shop.idevelop.pro"); !got.Valid || uuid.UUID(got.Bytes) != idShop {
+		t.Fatalf("expected shop.idevelop.pro to match idShop, got %v", got)
+	}
+	if got := matchLongestDomainID(doms, "cdn.shop.idevelop.pro"); !got.Valid || uuid.UUID(got.Bytes) != idShop {
+		t.Fatalf("expected cdn.shop.idevelop.pro to match idShop, got %v", got)
+	}
+	if got := matchLongestDomainID(doms, "api.idevelop.pro"); !got.Valid || uuid.UUID(got.Bytes) != idRoot {
+		t.Fatalf("expected api.idevelop.pro to fall back to idevelop.pro, got %v", got)
+	}
+	if got := matchLongestDomainID(doms, "myidevelop.pro"); got.Valid {
+		t.Fatalf("expected unrelated myidevelop.pro not to match, got %v", got)
+	}
+
+	// 4. SQL query contracts guarantee sibling/other-domain isolation (no unguarded wildcard sweeps).
+	hostingSQL, err := os.ReadFile(filepath.Join("..", "..", "internal", "db", "queries", "hosting.sql"))
+	if err != nil {
+		t.Fatalf("read hosting.sql: %v", err)
+	}
+	hs := string(hostingSQL)
+	if strings.Contains(hs, "LIKE '%.'") || strings.Contains(hs, "LIKE '/var/www/%.'") {
+		t.Fatalf("hosting.sql must not use unguarded LIKE subdomain wildcards")
+	}
+	if !strings.Contains(hs, "domain_id IS NULL") || !strings.Contains(hs, "other.id IS DISTINCT FROM $1") {
+		t.Fatalf("hosting.sql must enforce domain_id IS NULL and specific-domain exclusion")
+	}
+
+	ledgerSQL, err := os.ReadFile(filepath.Join("..", "..", "internal", "db", "queries", "ledger.sql"))
+	if err != nil {
+		t.Fatalf("read ledger.sql: %v", err)
+	}
+	ls := string(ledgerSQL)
+	if strings.Contains(ls, "LIKE '%@'") {
+		t.Fatalf("ledger.sql must use exact @domain extraction rather than LIKE '%%@'")
+	}
+	if !strings.Contains(ls, "l.domain_id IS NULL") {
+		t.Fatalf("ledger.sql quarantine/ledger match must scope name fallback to unlinked domain_id IS NULL rows")
+	}
+}
+
+type growingPaginationTestDB struct {
+	*qaDynamicDB
+	lastArgs map[string][]any
+}
+
+func (g *growingPaginationTestDB) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	g.mu.Lock()
+	if g.lastArgs == nil {
+		g.lastArgs = map[string][]any{}
+	}
+	switch {
+	case strings.Contains(sql, "name: ListAuditLogs"):
+		g.lastArgs["ListAuditLogs"] = append([]any(nil), args...)
+	case strings.Contains(sql, "name: ListUserAuditLogs"):
+		g.lastArgs["ListUserAuditLogs"] = append([]any(nil), args...)
+	case strings.Contains(sql, "name: ListBackgroundJobs"):
+		g.lastArgs["ListBackgroundJobs"] = append([]any(nil), args...)
+	case strings.Contains(sql, "name: ListBackupRuns"):
+		g.lastArgs["ListBackupRuns"] = append([]any(nil), args...)
+	case strings.Contains(sql, "name: ListRecentRelayWebhookEvents"):
+		g.lastArgs["ListRecentRelayWebhookEvents"] = append([]any(nil), args...)
+	}
+	g.mu.Unlock()
+	return g.qaDynamicDB.Query(ctx, sql, args...)
+}
+
+func (g *growingPaginationTestDB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	switch {
+	case strings.Contains(sql, "name: CountAuditLogs"):
+		return qaFnRow(func(dest ...any) error { *(dest[0].(*int64)) = 184; return nil })
+	case strings.Contains(sql, "name: CountUserAuditLogs"):
+		return qaFnRow(func(dest ...any) error { *(dest[0].(*int64)) = 42; return nil })
+	case strings.Contains(sql, "name: CountBackgroundJobs"):
+		return qaFnRow(func(dest ...any) error { *(dest[0].(*int64)) = 63; return nil })
+	case strings.Contains(sql, "name: CountBackupRuns"):
+		return qaFnRow(func(dest ...any) error { *(dest[0].(*int64)) = 91; return nil })
+	case strings.Contains(sql, "name: CountRecentRelayWebhookEvents"):
+		return qaFnRow(func(dest ...any) error { *(dest[0].(*int64)) = 215; return nil })
+	}
+	return g.qaDynamicDB.QueryRow(ctx, sql, args...)
+}
+
+func TestGrowingTablesPaginationContracts(t *testing.T) {
+	box, err := crypto.NewEphemeralBox()
+	if err != nil {
+		t.Fatalf("NewEphemeralBox: %v", err)
+	}
+	tenantID := uuid.New()
+	ownerSess := "pg-owner-sess"
+	mockDB := &growingPaginationTestDB{
+		qaDynamicDB: &qaDynamicDB{
+			settings: db.SystemSetting{ID: 1, PanelHostname: "panel.example.invalid"},
+			sessions: map[string]db.GetSessionByTokenHashRow{
+				crypto.HashSHA256Hex(ownerSess): {
+					ID: uuid.New(), UserID: uuid.New(), UserEmail: "owner@example.invalid", UserRole: "owner",
+					UserTenantID: db.ToPgUUID(&tenantID),
+				},
+			},
+			domains: map[string]db.CreateDomainRow{},
+		},
+	}
+
+	cfg := config.Load()
+	cfg.Hostname = "panel.example.invalid"
+	srv := newServer(cfg, &db.Store{Q: db.New(mockDB)}, box, nil, nil, nil)
+
+	doGet := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = cfg.Hostname
+		req.Header.Set("Cookie", fmt.Sprintf("panel_session=%s; panel_csrf=csrf-%s", ownerSess, ownerSess))
+		rec := httptest.NewRecorder()
+		srv.handler().ServeHTTP(rec, req)
+		return rec
+	}
+
+	for _, tc := range []struct {
+		path   string
+		expect []string
+	}{
+		{"/api/v1/admin/audit?limit=25&offset=50", []string{`"total":184`, `"limit":25`, `"offset":50`}},
+		{"/api/v1/admin/audit?limit=9999&offset=-5", []string{`"total":184`, `"limit":200`, `"offset":0`}},
+		{"/api/v1/admin/jobs?limit=25&offset=25", []string{`"total":63`, `"limit":25`, `"offset":25`}},
+		{"/api/v1/admin/backups?runs_limit=50&runs_offset=50", []string{`"runs_total":91`, `"runs_limit":50`, `"runs_offset":50`}},
+		{"/api/v1/admin/relays/webhook-events?limit=25&offset=75", []string{`"total":215`, `"limit":25`, `"offset":75`}},
+		{"/api/v1/profile/activity?limit=25&offset=25", []string{`"total":42`, `"limit":25`, `"offset":25`}},
+	} {
+		rec := doGet(tc.path)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s expected 200, got %d: %s", tc.path, rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		for _, sub := range tc.expect {
+			if !strings.Contains(body, sub) {
+				t.Fatalf("%s expected body containing %s, got: %s", tc.path, sub, body)
+			}
+		}
+	}
+
+	if got := mockDB.lastArgs["ListBackupRuns"]; len(got) != 2 || got[0].(int32) != 50 || got[1].(int32) != 50 {
+		t.Fatalf("expected ListBackupRuns params (50, 50), got %v", got)
+	}
+	if got := mockDB.lastArgs["ListBackgroundJobs"]; len(got) != 2 || got[0].(int32) != 25 || got[1].(int32) != 25 {
+		t.Fatalf("expected ListBackgroundJobs params (25, 25), got %v", got)
+	}
+}

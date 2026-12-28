@@ -63,6 +63,28 @@ func (q *Queries) CompleteBackgroundJob(ctx context.Context, arg CompleteBackgro
 	return err
 }
 
+const countBackgroundJobs = `-- name: CountBackgroundJobs :one
+SELECT COUNT(*)::bigint FROM background_jobs
+`
+
+func (q *Queries) CountBackgroundJobs(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countBackgroundJobs)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countBackupRuns = `-- name: CountBackupRuns :one
+SELECT COUNT(*)::bigint FROM backup_runs
+`
+
+func (q *Queries) CountBackupRuns(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countBackupRuns)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createBackgroundJob = `-- name: CreateBackgroundJob :one
 INSERT INTO background_jobs (job_type, target_id, target_label, payload_json, status, current_step, progress_pct)
 VALUES ($1, $2, $3, $4, 'pending', $5, 0)
@@ -637,11 +659,16 @@ func (q *Queries) GetSystemSettings(ctx context.Context) (SystemSetting, error) 
 }
 
 const listBackgroundJobs = `-- name: ListBackgroundJobs :many
-SELECT id, job_type, target_id, target_label, payload_json, status, current_step, progress_pct, error_text, attempts, created_at, started_at, finished_at FROM background_jobs ORDER BY created_at DESC LIMIT $1
+SELECT id, job_type, target_id, target_label, payload_json, status, current_step, progress_pct, error_text, attempts, created_at, started_at, finished_at FROM background_jobs ORDER BY created_at DESC LIMIT $1 OFFSET $2
 `
 
-func (q *Queries) ListBackgroundJobs(ctx context.Context, limit int32) ([]BackgroundJob, error) {
-	rows, err := q.db.Query(ctx, listBackgroundJobs, limit)
+type ListBackgroundJobsParams struct {
+	Limit  int32 `json:"limit"`
+	Offset int32 `json:"offset"`
+}
+
+func (q *Queries) ListBackgroundJobs(ctx context.Context, arg ListBackgroundJobsParams) ([]BackgroundJob, error) {
+	rows, err := q.db.Query(ctx, listBackgroundJobs, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -675,11 +702,16 @@ func (q *Queries) ListBackgroundJobs(ctx context.Context, limit int32) ([]Backgr
 }
 
 const listBackupRuns = `-- name: ListBackupRuns :many
-SELECT id, target_id, run_type, snapshot_id, status, size_bytes, log_output, manifest_json, verified_at, started_at, finished_at FROM backup_runs ORDER BY started_at DESC LIMIT $1
+SELECT id, target_id, run_type, snapshot_id, status, size_bytes, log_output, manifest_json, verified_at, started_at, finished_at FROM backup_runs ORDER BY started_at DESC LIMIT $1 OFFSET $2
 `
 
-func (q *Queries) ListBackupRuns(ctx context.Context, limit int32) ([]BackupRun, error) {
-	rows, err := q.db.Query(ctx, listBackupRuns, limit)
+type ListBackupRunsParams struct {
+	Limit  int32 `json:"limit"`
+	Offset int32 `json:"offset"`
+}
+
+func (q *Queries) ListBackupRuns(ctx context.Context, arg ListBackupRunsParams) ([]BackupRun, error) {
+	rows, err := q.db.Query(ctx, listBackupRuns, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}

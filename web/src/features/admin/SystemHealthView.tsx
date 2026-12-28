@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   RefreshCw,
@@ -8,6 +8,7 @@ import {
   Terminal,
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
+import { usePagination } from '@/lib/usePagination'
 import type { NavTab } from '@/navigation'
 import { useViewSubTab } from '@/search'
 import {
@@ -17,6 +18,7 @@ import {
   Card,
   PageHeader,
   PageTabs,
+  Pagination,
   SkeletonRows,
   TabLink,
   buttonClasses,
@@ -29,6 +31,9 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
   const [pendingService, setPendingService] = useState<string | null>(null)
   const [svcErr, setSvcErr] = useState('')
   const [svcMsg, setSvcMsg] = useState('')
+
+  const auditPg = usePagination(25)
+  const jobsPg = usePagination(25)
 
   const sysQ = useQuery({
     queryKey: ['admin-system'],
@@ -43,18 +48,43 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
   })
 
   const auditQ = useQuery({
-    queryKey: ['admin-audit'],
-    queryFn: async () => unwrap(await api.GET('/api/v1/admin/audit', { params: { query: { limit: 40 } } })),
+    queryKey: ['admin-audit', auditPg.pageSize, auditPg.offset],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/admin/audit', {
+          params: { query: { limit: auditPg.pageSize, offset: auditPg.offset } },
+        }),
+      ),
+    placeholderData: keepPreviousData,
   })
 
   const jobsQ = useQuery({
-    queryKey: ['admin-jobs'],
-    queryFn: async () => unwrap(await api.GET('/api/v1/admin/jobs', { params: { query: { limit: 30 } } })),
+    queryKey: ['admin-jobs', jobsPg.pageSize, jobsPg.offset],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/admin/jobs', {
+          params: { query: { limit: jobsPg.pageSize, offset: jobsPg.offset } },
+        }),
+      ),
+    placeholderData: keepPreviousData,
     refetchInterval: (q) => {
       const hasActive = (q.state.data?.items ?? []).some((j) => j.status === 'pending' || j.status === 'running')
       return hasActive ? 3_000 : 15_000
     },
   })
+
+  const auditItems = auditQ.data?.items ?? []
+  const auditTotal = auditQ.data?.total ?? auditItems.length
+  const jobItems = jobsQ.data?.items ?? []
+  const jobsTotal = jobsQ.data?.total ?? jobItems.length
+
+  useEffect(() => {
+    if (auditQ.data) auditPg.clampToTotal(auditTotal)
+  }, [auditQ.data, auditTotal, auditPg.clampToTotal])
+
+  useEffect(() => {
+    if (jobsQ.data) jobsPg.clampToTotal(jobsTotal)
+  }, [jobsQ.data, jobsTotal, jobsPg.clampToTotal])
 
   const reloadMut = useMutation({
     mutationFn: async (service: string) => {
@@ -100,7 +130,7 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
             tabs={[
               { id: 'services', label: 'Overview & Services' },
               { id: 'logs', label: 'Logs & Audit' },
-              { id: 'jobs', label: `Background Jobs (${(jobsQ.data?.items ?? []).length})` },
+              { id: 'jobs', label: `Background Jobs (${jobsTotal})` },
             ]}
           />
         }
@@ -235,36 +265,59 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
             </pre>
           </Card>
 
-          <Card title={`Audit Trail (${(auditQ.data?.items ?? []).length})`} noPadding>
-            {(auditQ.data?.items ?? []).length === 0 ? (
+          <Card
+            title={`Audit Trail (${auditTotal})`}
+            action={
+              <Button variant="secondary" size="sm" onClick={() => void auditQ.refetch()} disabled={auditQ.isFetching}>
+                <RefreshCw className={`h-3.5 w-3.5 ${auditQ.isFetching ? 'animate-spin' : ''}`} /> Refresh
+              </Button>
+            }
+            noPadding
+          >
+            {auditQ.isLoading ? (
+              <div className="p-4">
+                <SkeletonRows count={4} />
+              </div>
+            ) : auditItems.length === 0 ? (
               <div className="p-4 text-xs text-on-surface-variant">No audit events recorded yet.</div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
-                    <tr>
-                      <th className="px-4 py-2.5">Timestamp</th>
-                      <th className="px-4 py-2.5">Action</th>
-                      <th className="px-4 py-2.5">Target</th>
-                      <th className="px-4 py-2.5">IP Address</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline-variant">
-                    {(auditQ.data?.items ?? []).map((a) => (
-                      <tr key={a.id} className="hover:bg-surface-container/50">
-                        <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-on-surface-variant">
-                          {new Date(a.created_at).toLocaleString()}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono font-medium text-primary">{a.action}</td>
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-on-surface-variant">
-                          {a.target_type} {a.target_id}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-on-surface-variant">{a.ip_addr || '—'}</td>
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
+                      <tr>
+                        <th className="px-4 py-2.5">Timestamp</th>
+                        <th className="px-4 py-2.5">Action</th>
+                        <th className="px-4 py-2.5">Target</th>
+                        <th className="px-4 py-2.5">IP Address</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-outline-variant">
+                      {auditItems.map((a) => (
+                        <tr key={a.id} className="hover:bg-surface-container/50">
+                          <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-on-surface-variant">
+                            {new Date(a.created_at).toLocaleString()}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono font-medium text-primary">{a.action}</td>
+                          <td className="px-4 py-2.5 font-mono text-[11px] text-on-surface-variant">
+                            {a.target_type} {a.target_id}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-[11px] text-on-surface-variant">{a.ip_addr || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Pagination
+                  page={auditPg.page}
+                  pageSize={auditPg.pageSize}
+                  total={auditTotal}
+                  onPageChange={auditPg.setPage}
+                  onPageSizeChange={auditPg.setPageSize}
+                  itemLabel="audit events"
+                  disabled={auditQ.isFetching}
+                />
+              </>
             )}
           </Card>
         </div>
@@ -272,7 +325,7 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
 
       {subTab === 'jobs' && (
         <Card
-          title="Background Jobs & Cleanup Queue"
+          title={`Background Jobs & Cleanup Queue (${jobsTotal})`}
           subtitle="Durable async worker queue for permanent domain wipes, Trash expiry, and nightly retention"
           action={
             <Button variant="secondary" size="sm" onClick={() => void jobsQ.refetch()} disabled={jobsQ.isFetching}>
@@ -285,48 +338,59 @@ export function SystemHealthView({ onNavigate }: { onNavigate?: (tab: NavTab) =>
             <div className="p-4">
               <SkeletonRows count={3} />
             </div>
-          ) : (jobsQ.data?.items ?? []).length === 0 ? (
+          ) : jobItems.length === 0 ? (
             <div className="p-4 text-xs text-on-surface-variant">No background cleanup jobs queued yet.</div>
           ) : (
-            <div className="divide-y divide-outline-variant">
-              {(jobsQ.data?.items ?? []).map((job) => (
-                <div key={job.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge
-                        tone={
-                          job.status === 'completed'
-                            ? 'success'
-                            : job.status === 'failed'
-                              ? 'danger'
-                              : job.status === 'running'
-                                ? 'warn'
-                                : 'info'
-                        }
-                      >
-                        {job.status}
-                      </Badge>
-                      <span className="font-mono text-xs font-semibold text-on-surface">{job.job_type}</span>
-                      <span className="font-mono text-xs text-primary">{job.target_label}</span>
-                      <span className="font-mono text-[11px] text-on-surface-variant">({job.progress_pct}%)</span>
-                    </div>
-                    <p className="font-mono text-[11px] text-on-surface-variant">
-                      {job.current_step} · {new Date(job.created_at).toLocaleString()}
-                    </p>
-                    {job.error_text && (
-                      <p className="rounded bg-error-container px-2 py-1 font-mono text-[11px] text-on-error-container">
-                        {job.error_text}
+            <>
+              <div className="divide-y divide-outline-variant">
+                {jobItems.map((job) => (
+                  <div key={job.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge
+                          tone={
+                            job.status === 'completed'
+                              ? 'success'
+                              : job.status === 'failed'
+                                ? 'danger'
+                                : job.status === 'running'
+                                  ? 'warn'
+                                  : 'info'
+                          }
+                        >
+                          {job.status}
+                        </Badge>
+                        <span className="font-mono text-xs font-semibold text-on-surface">{job.job_type}</span>
+                        <span className="font-mono text-xs text-primary">{job.target_label}</span>
+                        <span className="font-mono text-[11px] text-on-surface-variant">({job.progress_pct}%)</span>
+                      </div>
+                      <p className="font-mono text-[11px] text-on-surface-variant">
+                        {job.current_step} · {new Date(job.created_at).toLocaleString()}
                       </p>
+                      {job.error_text && (
+                        <p className="rounded bg-error-container px-2 py-1 font-mono text-[11px] text-on-error-container">
+                          {job.error_text}
+                        </p>
+                      )}
+                    </div>
+                    {job.status === 'failed' && (
+                      <Button variant="secondary" size="sm" onClick={() => retryJobMut.mutate(job.id)} disabled={retryJobMut.isPending}>
+                        <RotateCcw className="h-3.5 w-3.5" /> Retry
+                      </Button>
                     )}
                   </div>
-                  {job.status === 'failed' && (
-                    <Button variant="secondary" size="sm" onClick={() => retryJobMut.mutate(job.id)} disabled={retryJobMut.isPending}>
-                      <RotateCcw className="h-3.5 w-3.5" /> Retry
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              <Pagination
+                page={jobsPg.page}
+                pageSize={jobsPg.pageSize}
+                total={jobsTotal}
+                onPageChange={jobsPg.setPage}
+                onPageSizeChange={jobsPg.setPageSize}
+                itemLabel="jobs"
+                disabled={jobsQ.isFetching}
+              />
+            </>
           )}
         </Card>
       )}

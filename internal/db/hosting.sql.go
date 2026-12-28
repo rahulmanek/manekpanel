@@ -287,11 +287,27 @@ const linkSFTPToDomain = `-- name: LinkSFTPToDomain :exec
 UPDATE sftp_accounts
 SET domain_id = $1
 WHERE domain_id IS NULL
+  AND left(lower(home_dir), 9) = '/var/www/'
+  AND split_part(substring(lower(home_dir) from 10), '/', 1) <> ''
   AND (
-    lower(home_dir) = '/var/www/' || lower($2)
-    OR lower(home_dir) LIKE '/var/www/' || lower($2) || '/%'
-    OR lower(home_dir) LIKE '/var/www/%.' || lower($2)
-    OR lower(home_dir) LIKE '/var/www/%.' || lower($2) || '/%'
+      split_part(substring(lower(home_dir) from 10), '/', 1) = lower($2)
+      OR right(
+          split_part(substring(lower(home_dir) from 10), '/', 1),
+          char_length(lower($2)) + 1
+      ) = '.' || lower($2)
+  )
+  AND split_part(substring(lower(home_dir) from 10), '/', 1) <> COALESCE((SELECT lower(panel_hostname) FROM system_settings WHERE id = 1), '')
+  AND NOT EXISTS (
+      SELECT 1 FROM domains other
+      WHERE other.id IS DISTINCT FROM $1
+        AND char_length(other.name) > char_length(lower($2))
+        AND (
+            split_part(substring(lower(sftp_accounts.home_dir) from 10), '/', 1) = lower(other.name)
+            OR right(
+                split_part(substring(lower(sftp_accounts.home_dir) from 10), '/', 1),
+                char_length(lower(other.name)) + 1
+            ) = '.' || lower(other.name)
+        )
   )
 `
 
@@ -309,7 +325,21 @@ const linkWebsitesToDomain = `-- name: LinkWebsitesToDomain :exec
 UPDATE websites
 SET domain_id = $1
 WHERE domain_id IS NULL
-  AND (domain = lower($2) OR domain LIKE '%.' || lower($2) OR lower($2) = ANY(aliases))
+  AND (
+      lower(domain) = lower($2)
+      OR right(lower(domain), char_length(lower($2)) + 1) = '.' || lower($2)
+      OR EXISTS (SELECT 1 FROM unnest(aliases) a WHERE lower(a) = lower($2))
+  )
+  AND lower(domain) <> COALESCE((SELECT lower(panel_hostname) FROM system_settings WHERE id = 1), '')
+  AND NOT EXISTS (
+      SELECT 1 FROM domains other
+      WHERE other.id IS DISTINCT FROM $1
+        AND (
+            lower(websites.domain) = lower(other.name)
+            OR right(lower(websites.domain), char_length(lower(other.name)) + 1) = '.' || lower(other.name)
+        )
+        AND char_length(other.name) > char_length(lower($2))
+  )
 `
 
 type LinkWebsitesToDomainParams struct {
@@ -456,10 +486,31 @@ func (q *Queries) ListSFTPAccounts(ctx context.Context) ([]SftpAccount, error) {
 const listSFTPAccountsByDomain = `-- name: ListSFTPAccountsByDomain :many
 SELECT id, tenant_id, domain_id, username, home_dir, password_hash, read_only, is_active, created_at, updated_at FROM sftp_accounts
 WHERE domain_id = $1
-   OR lower(home_dir) = '/var/www/' || lower($2)
-   OR lower(home_dir) LIKE '/var/www/' || lower($2) || '/%'
-   OR lower(home_dir) LIKE '/var/www/%.' || lower($2)
-   OR lower(home_dir) LIKE '/var/www/%.' || lower($2) || '/%'
+   OR (
+       domain_id IS NULL
+       AND left(lower(home_dir), 9) = '/var/www/'
+       AND split_part(substring(lower(home_dir) from 10), '/', 1) <> ''
+       AND (
+           split_part(substring(lower(home_dir) from 10), '/', 1) = lower($2)
+           OR right(
+               split_part(substring(lower(home_dir) from 10), '/', 1),
+               char_length(lower($2)) + 1
+           ) = '.' || lower($2)
+       )
+       AND split_part(substring(lower(home_dir) from 10), '/', 1) <> COALESCE((SELECT lower(panel_hostname) FROM system_settings WHERE id = 1), '')
+       AND NOT EXISTS (
+           SELECT 1 FROM domains other
+           WHERE other.id IS DISTINCT FROM $1
+             AND char_length(other.name) > char_length(lower($2))
+             AND (
+                 split_part(substring(lower(sftp_accounts.home_dir) from 10), '/', 1) = lower(other.name)
+                 OR right(
+                     split_part(substring(lower(sftp_accounts.home_dir) from 10), '/', 1),
+                     char_length(lower(other.name)) + 1
+                 ) = '.' || lower(other.name)
+             )
+       )
+   )
 ORDER BY username ASC
 `
 
@@ -614,9 +665,24 @@ func (q *Queries) ListWebsites(ctx context.Context) ([]Website, error) {
 const listWebsitesByDomainMatch = `-- name: ListWebsitesByDomainMatch :many
 SELECT id, tenant_id, domain_id, domain, aliases, doc_root, runtime_type, php_version, upstream_port, ssl_enabled, ssl_expires_at, status, created_at, updated_at FROM websites
 WHERE domain_id = $1
-   OR domain = lower($2)
-   OR domain LIKE '%.' || lower($2)
-   OR lower($2) = ANY(aliases)
+   OR (
+       domain_id IS NULL
+       AND (
+           lower(domain) = lower($2)
+           OR right(lower(domain), char_length(lower($2)) + 1) = '.' || lower($2)
+           OR EXISTS (SELECT 1 FROM unnest(aliases) a WHERE lower(a) = lower($2))
+       )
+       AND lower(domain) <> COALESCE((SELECT lower(panel_hostname) FROM system_settings WHERE id = 1), '')
+       AND NOT EXISTS (
+           SELECT 1 FROM domains other
+           WHERE other.id IS DISTINCT FROM $1
+             AND (
+                 lower(websites.domain) = lower(other.name)
+                 OR right(lower(websites.domain), char_length(lower(other.name)) + 1) = '.' || lower(other.name)
+             )
+             AND char_length(other.name) > char_length(lower($2))
+       )
+   )
 ORDER BY domain ASC
 `
 

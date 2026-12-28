@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Check,
   ChevronDown,
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
+import { usePagination } from '@/lib/usePagination'
 import { useViewSubTab } from '@/search'
 import {
   AlertBanner,
@@ -33,6 +34,7 @@ import {
   Input,
   PageHeader,
   PageTabs,
+  Pagination,
   PasswordInput,
   Select,
   SkeletonRows,
@@ -214,11 +216,25 @@ export function RelayProfilesView() {
     },
   })
 
+  const cbPg = usePagination(25)
+
   const webhookEventsQ = useQuery({
-    queryKey: ['admin-relay-webhook-events'],
+    queryKey: ['admin-relay-webhook-events', cbPg.pageSize, cbPg.offset],
     enabled: subTab === 'webhooks',
-    queryFn: async () => unwrap(await api.GET('/api/v1/admin/relays/webhook-events', { params: { query: { limit: 30 } } })),
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/admin/relays/webhook-events', {
+          params: { query: { limit: cbPg.pageSize, offset: cbPg.offset } },
+        }),
+      ),
+    placeholderData: keepPreviousData,
   })
+
+  const cbItems = webhookEventsQ.data?.items ?? []
+  const cbTotal = webhookEventsQ.data?.total ?? cbItems.length
+  useEffect(() => {
+    if (webhookEventsQ.data) cbPg.clampToTotal(cbTotal)
+  }, [webhookEventsQ.data, cbTotal, cbPg.clampToTotal])
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://your-panel-host'
 
@@ -688,12 +704,12 @@ export function RelayProfilesView() {
             )}
           </Card>
 
-          <Card title={`Recent Delivery Callbacks (${(webhookEventsQ.data?.items ?? []).length})`} noPadding>
+          <Card title={`Recent Delivery Callbacks (${cbTotal})`} noPadding>
             {webhookEventsQ.isLoading ? (
               <div className="p-4">
                 <SkeletonRows count={3} />
               </div>
-            ) : (webhookEventsQ.data?.items ?? []).length === 0 ? (
+            ) : cbItems.length === 0 ? (
               <div className="p-5">
                 <EmptyState
                   icon={Webhook}
@@ -702,52 +718,63 @@ export function RelayProfilesView() {
                 />
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
-                    <tr>
-                      <th className="px-4 py-2.5">Received</th>
-                      <th className="px-4 py-2.5">Route &amp; Status</th>
-                      <th className="px-4 py-2.5">Message</th>
-                      <th className="px-4 py-2.5">Message-ID</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline-variant">
-                    {(webhookEventsQ.data?.items ?? []).map((ev) => (
-                      <tr key={ev.id} className="hover:bg-surface-container/50">
-                        <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-on-surface-variant">
-                          {new Date(ev.occurred_at).toLocaleString()}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <div className="flex items-center gap-1.5">
-                            <Badge tone="info">{ev.route_used || 'relay'}</Badge>
-                            <Badge
-                              tone={
-                                ev.status === 'delivered'
-                                  ? 'success'
-                                  : ev.status === 'deferred'
-                                    ? 'warn'
-                                    : 'danger'
-                              }
-                            >
-                              {ev.status}
-                            </Badge>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-mono text-[11px] text-on-surface">
-                            {ev.from_addr} → {(ev.to_addrs ?? []).join(', ')}
-                          </div>
-                          <div className="text-on-surface-variant">{ev.subject || '(no subject)'}</div>
-                        </td>
-                        <td className="max-w-xs truncate px-4 py-3 font-mono text-[11px] text-on-surface-variant">
-                          {ev.message_id || '—'}
-                        </td>
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
+                      <tr>
+                        <th className="px-4 py-2.5">Received</th>
+                        <th className="px-4 py-2.5">Route &amp; Status</th>
+                        <th className="px-4 py-2.5">Message</th>
+                        <th className="px-4 py-2.5">Message-ID</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-outline-variant">
+                      {cbItems.map((ev) => (
+                        <tr key={ev.id} className="hover:bg-surface-container/50">
+                          <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-on-surface-variant">
+                            {new Date(ev.occurred_at).toLocaleString()}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <div className="flex items-center gap-1.5">
+                              <Badge tone="info">{ev.route_used || 'relay'}</Badge>
+                              <Badge
+                                tone={
+                                  ev.status === 'delivered'
+                                    ? 'success'
+                                    : ev.status === 'deferred'
+                                      ? 'warn'
+                                      : 'danger'
+                                }
+                              >
+                                {ev.status}
+                              </Badge>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-mono text-[11px] text-on-surface">
+                              {ev.from_addr} → {(ev.to_addrs ?? []).join(', ')}
+                            </div>
+                            <div className="text-on-surface-variant">{ev.subject || '(no subject)'}</div>
+                          </td>
+                          <td className="max-w-xs truncate px-4 py-3 font-mono text-[11px] text-on-surface-variant">
+                            {ev.message_id || '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Pagination
+                  page={cbPg.page}
+                  pageSize={cbPg.pageSize}
+                  total={cbTotal}
+                  onPageChange={cbPg.setPage}
+                  onPageSizeChange={cbPg.setPageSize}
+                  itemLabel="callbacks"
+                  disabled={webhookEventsQ.isFetching}
+                />
+              </>
             )}
           </Card>
 

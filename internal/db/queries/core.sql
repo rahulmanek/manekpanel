@@ -121,6 +121,9 @@ WHERE user_id = $1
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3;
 
+-- name: CountUserAuditLogs :one
+SELECT COUNT(*)::bigint FROM audit_logs WHERE user_id = $1;
+
 -- name: GetTenantUsageCounts :one
 SELECT
     (SELECT COUNT(*)::BIGINT FROM domains d WHERE d.tenant_id = $1 AND d.deleted_at IS NULL) AS domains_count,
@@ -141,6 +144,9 @@ RETURNING *;
 
 -- name: ListAuditLogs :many
 SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT $1 OFFSET $2;
+
+-- name: CountAuditLogs :one
+SELECT COUNT(*)::bigint FROM audit_logs;
 
 -- name: PruneOldAuditLogs :exec
 DELETE FROM audit_logs WHERE created_at < NOW() - make_interval(days => $1);

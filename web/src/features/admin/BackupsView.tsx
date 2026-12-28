@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
   CheckCircle2,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { api, readCookie, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
+import { usePagination } from '@/lib/usePagination'
 import {
   AlertBanner,
   Badge,
@@ -29,6 +30,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  Pagination,
   PasswordInput,
   Select,
   SkeletonRows,
@@ -108,14 +110,28 @@ export function BackupsView() {
   const [uploadPct, setUploadPct] = useState('')
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
+  const runsPg = usePagination(25)
+
   const backupsQ = useQuery({
-    queryKey: ['admin-backups'],
-    queryFn: async () => unwrap(await api.GET('/api/v1/admin/backups')),
+    queryKey: ['admin-backups', runsPg.pageSize, runsPg.offset],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/admin/backups', {
+          params: { query: { runs_limit: runsPg.pageSize, runs_offset: runsPg.offset } },
+        }),
+      ),
+    placeholderData: keepPreviousData,
     refetchInterval: (q) => {
       const hasRunning = (q.state.data?.runs ?? []).some((r) => r.status === 'running')
       return hasRunning ? 3000 : false
     },
   })
+
+  const runsList = backupsQ.data?.runs ?? []
+  const runsTotal = backupsQ.data?.runs_total ?? runsList.length
+  useEffect(() => {
+    if (backupsQ.data) runsPg.clampToTotal(runsTotal)
+  }, [backupsQ.data, runsTotal, runsPg.clampToTotal])
 
   const diskQ = useQuery({
     queryKey: ['admin-backups-disk'],
@@ -581,74 +597,85 @@ export function BackupsView() {
       </Card>
 
       {/* Run & Restore History */}
-      <Card title={`Recent Operations (${(backupsQ.data?.runs ?? []).length})`} noPadding>
-        {(backupsQ.data?.runs ?? []).length === 0 ? (
+      <Card title={`Recent Operations (${runsTotal})`} noPadding>
+        {runsList.length === 0 ? (
           <div className="p-4 text-xs text-on-surface-variant">No backup, verify, restore, or capsule jobs recorded yet.</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
-                <tr>
-                  <th className="px-4 py-2.5">Type &amp; Status</th>
-                  <th className="px-4 py-2.5">Target / Bundle</th>
-                  <th className="px-4 py-2.5">Included Components</th>
-                  <th className="px-4 py-2.5">Snapshot / File</th>
-                  <th className="px-4 py-2.5">Size</th>
-                  <th className="px-4 py-2.5">Started</th>
-                  <th className="px-4 py-2.5 text-right">Log</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant">
-                {(backupsQ.data?.runs ?? []).map((run) => {
-                  const comps = run.manifest?.components
-                  return (
-                    <tr key={run.id} className="hover:bg-surface-container/50">
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge tone="neutral">{run.run_type || 'backup'}</Badge>
-                          <Badge tone={run.status === 'completed' ? 'success' : run.status === 'failed' ? 'danger' : 'warn'}>
-                            {run.status}
-                          </Badge>
-                          {run.verified_at && (
-                            <Badge tone="success">
-                              <CheckCircle2 className="mr-1 h-3 w-3" /> Verified
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
+                  <tr>
+                    <th className="px-4 py-2.5">Type &amp; Status</th>
+                    <th className="px-4 py-2.5">Target / Bundle</th>
+                    <th className="px-4 py-2.5">Included Components</th>
+                    <th className="px-4 py-2.5">Snapshot / File</th>
+                    <th className="px-4 py-2.5">Size</th>
+                    <th className="px-4 py-2.5">Started</th>
+                    <th className="px-4 py-2.5 text-right">Log</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-outline-variant">
+                  {runsList.map((run) => {
+                    const comps = run.manifest?.components
+                    return (
+                      <tr key={run.id} className="hover:bg-surface-container/50">
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge tone="neutral">{run.run_type || 'backup'}</Badge>
+                            <Badge tone={run.status === 'completed' ? 'success' : run.status === 'failed' ? 'danger' : 'warn'}>
+                              {run.status}
                             </Badge>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 font-medium text-on-surface">
-                        {run.target_id ? targetNameByID.get(run.target_id) || run.target_id.slice(0, 8) : 'Portable Capsule'}
-                      </td>
-                      <td className="px-4 py-3">
-                        {comps ? (
-                          <div className="flex flex-wrap gap-1 font-mono text-[10px]">
-                            {comps.postgres?.ok && <Badge tone="info">PG ×{comps.postgres.items}</Badge>}
-                            {comps.mariadb?.ok && <Badge tone="info">MariaDB ×{comps.mariadb.items}</Badge>}
-                            {comps.mail?.ok && <Badge tone="info">Mail ✓</Badge>}
-                            {comps.websites?.ok && <Badge tone="info">Sites ×{comps.websites.items}</Badge>}
+                            {run.verified_at && (
+                              <Badge tone="success">
+                                <CheckCircle2 className="mr-1 h-3 w-3" /> Verified
+                              </Badge>
+                            )}
                           </div>
-                        ) : (
-                          <span className="text-on-surface-variant">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs text-on-surface-variant">{run.snapshot_id || '—'}</td>
-                      <td className="px-4 py-3 font-mono text-xs tabular-nums text-on-surface-variant">
-                        {formatBytes(run.size_bytes)}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-[11px] text-on-surface-variant">
-                        {new Date(run.started_at).toLocaleString()}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <Button variant="secondary" size="sm" onClick={() => setViewRun(run)}>
-                          <FileText className="h-3.5 w-3.5" /> View Log
-                        </Button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                        <td className="px-4 py-3 font-medium text-on-surface">
+                          {run.target_id ? targetNameByID.get(run.target_id) || run.target_id.slice(0, 8) : 'Portable Capsule'}
+                        </td>
+                        <td className="px-4 py-3">
+                          {comps ? (
+                            <div className="flex flex-wrap gap-1 font-mono text-[10px]">
+                              {comps.postgres?.ok && <Badge tone="info">PG ×{comps.postgres.items}</Badge>}
+                              {comps.mariadb?.ok && <Badge tone="info">MariaDB ×{comps.mariadb.items}</Badge>}
+                              {comps.mail?.ok && <Badge tone="info">Mail ✓</Badge>}
+                              {comps.websites?.ok && <Badge tone="info">Sites ×{comps.websites.items}</Badge>}
+                            </div>
+                          ) : (
+                            <span className="text-on-surface-variant">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs text-on-surface-variant">{run.snapshot_id || '—'}</td>
+                        <td className="px-4 py-3 font-mono text-xs tabular-nums text-on-surface-variant">
+                          {formatBytes(run.size_bytes)}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-[11px] text-on-surface-variant">
+                          {new Date(run.started_at).toLocaleString()}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Button variant="secondary" size="sm" onClick={() => setViewRun(run)}>
+                            <FileText className="h-3.5 w-3.5" /> View Log
+                          </Button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              page={runsPg.page}
+              pageSize={runsPg.pageSize}
+              total={runsTotal}
+              onPageChange={runsPg.setPage}
+              onPageSizeChange={runsPg.setPageSize}
+              itemLabel="operations"
+              disabled={backupsQ.isFetching}
+            />
+          </>
         )}
       </Card>
 

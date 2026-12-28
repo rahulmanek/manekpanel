@@ -4,8 +4,6 @@ import {
   ArrowRight,
   ArrowUpDown,
   Check,
-  ChevronLeft,
-  ChevronRight,
   ExternalLink,
   Filter,
   Forward,
@@ -28,6 +26,7 @@ import {
   Drawer,
   EmptyState,
   Input,
+  Pagination,
   PasswordInput,
   SearchInput,
   Select,
@@ -787,49 +786,17 @@ export function MailboxesWorkspace({
                 </table>
               </div>
 
-              {/* Pagination Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
-                <span>
-                  Showing{' '}
-                  <strong className="font-mono text-on-surface">
-                    {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filteredMailboxes.length)}
-                  </strong>{' '}
-                  of <strong className="font-mono text-on-surface">{filteredMailboxes.length}</strong>
-                </span>
-                <div className="flex items-center gap-3">
-                  <select
-                    aria-label="Rows per page"
-                    value={pageSize}
-                    onChange={(e) => setPageSize(Number(e.target.value))}
-                    className="rounded border border-outline-variant bg-surface-container-lowest px-2 py-1 text-xs text-on-surface"
-                  >
-                    <option value={25}>25 / page</option>
-                    <option value={50}>50 / page</option>
-                    <option value={100}>100 / page</option>
-                  </select>
-                  <div className="inline-flex items-center gap-1">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={safePage <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                    </Button>
-                    <span className="px-2 font-mono text-xs text-on-surface">
-                      {safePage} / {totalPages}
-                    </span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={safePage >= totalPages}
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    >
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              </div>
+              <Pagination
+                page={safePage}
+                pageSize={pageSize}
+                total={filteredMailboxes.length}
+                onPageChange={setPage}
+                onPageSizeChange={(nextSize) => {
+                  setPageSize(nextSize)
+                  setPage(1)
+                }}
+                itemLabel="mailboxes"
+              />
             </>
           )}
         </Card>

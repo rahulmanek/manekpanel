@@ -249,9 +249,17 @@ func (s *server) registerHostingRoutes() {
 		if err != nil {
 			return nil, err
 		}
-		dom := strings.ToLower(strings.TrimSpace(in.Body.Domain))
+		dom := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Body.Domain), "."))
 		if !nginx.IsValidDomain(dom) {
 			return nil, huma.Error400BadRequest("invalid domain name")
+		}
+		if s.isReservedPanelHostname(ctx, dom) {
+			return nil, huma.Error400BadRequest(dom + " is reserved for the ManekPanel Control Panel and Webmail")
+		}
+		for _, a := range in.Body.Aliases {
+			if s.isReservedPanelHostname(ctx, a) {
+				return nil, huma.Error400BadRequest("alias " + strings.ToLower(strings.TrimSpace(a)) + " is reserved for the ManekPanel Control Panel and Webmail")
+			}
 		}
 		if domRow, dErr := s.store.Q.GetDomainByName(ctx, dom); dErr == nil {
 			if err := s.requireTenantAccess(u, domRow.TenantID); err != nil {
@@ -301,6 +309,11 @@ func (s *server) registerHostingRoutes() {
 		aliases := in.Body.Aliases
 		if aliases == nil {
 			aliases = []string{}
+		}
+		for _, a := range aliases {
+			if s.isReservedPanelHostname(ctx, a) {
+				return nil, huma.Error400BadRequest("alias " + strings.ToLower(strings.TrimSpace(a)) + " is reserved for the ManekPanel Control Panel and Webmail")
+			}
 		}
 		site, err := s.store.Q.CreateWebsite(ctx, db.CreateWebsiteParams{
 			TenantID:     u.TenantID,
@@ -375,6 +388,11 @@ func (s *server) registerHostingRoutes() {
 		aliases := in.Body.Aliases
 		if aliases == nil {
 			aliases = []string{}
+		}
+		for _, a := range aliases {
+			if s.isReservedPanelHostname(ctx, a) {
+				return nil, huma.Error400BadRequest("alias " + strings.ToLower(strings.TrimSpace(a)) + " is reserved for the ManekPanel Control Panel and Webmail")
+			}
 		}
 		phpVer := strings.TrimSpace(in.Body.PHPVersion)
 		if in.Body.RuntimeType == "php" {
@@ -1271,37 +1289,64 @@ func (s *server) issueWebsiteSSL(ctx context.Context, u *authUser, site db.Websi
 	return updated, nil
 }
 
+func (s *server) isReservedPanelHostname(ctx context.Context, fqdn string) bool {
+	target := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(fqdn), "."))
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s.effectiveHostname(ctx)), "."))
+	if target == "" || host == "" || host == "localhost" || host == "mail.localhost" || host == "127.0.0.1" || host == "::1" {
+		return false
+	}
+	return target == host
+}
+
+func matchLongestDomainID(doms []db.ListDomainsRow, host string) pgtype.UUID {
+	f := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if f == "" {
+		return pgtype.UUID{}
+	}
+	var bestID uuid.UUID
+	bestLen := -1
+	for _, d := range doms {
+		dn := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(d.Name), "."))
+		if dn == "" {
+			continue
+		}
+		if f == dn || strings.HasSuffix(f, "."+dn) {
+			if len(dn) > bestLen {
+				bestLen = len(dn)
+				bestID = d.ID
+			}
+		}
+	}
+	if bestLen < 0 {
+		return pgtype.UUID{}
+	}
+	return db.ToPgUUID(&bestID)
+}
+
 func (s *server) matchActiveDomainID(ctx context.Context, fqdn string) pgtype.UUID {
+	if s.isReservedPanelHostname(ctx, fqdn) {
+		return pgtype.UUID{}
+	}
 	doms, err := s.store.Q.ListDomains(ctx)
 	if err != nil {
 		return pgtype.UUID{}
 	}
-	f := strings.ToLower(strings.TrimSpace(fqdn))
-	for _, d := range doms {
-		dn := strings.ToLower(d.Name)
-		if f == dn || strings.HasSuffix(f, "."+dn) {
-			id := d.ID
-			return db.ToPgUUID(&id)
-		}
-	}
-	return pgtype.UUID{}
+	return matchLongestDomainID(doms, fqdn)
 }
 
 func (s *server) matchDomainFromPath(ctx context.Context, home string) pgtype.UUID {
+	h := strings.ToLower(strings.TrimSpace(home))
+	const prefix = "/var/www/"
+	if !strings.HasPrefix(h, prefix) {
+		return pgtype.UUID{}
+	}
+	siteHost := strings.SplitN(strings.TrimPrefix(h, prefix), "/", 2)[0]
+	if siteHost == "" || s.isReservedPanelHostname(ctx, siteHost) {
+		return pgtype.UUID{}
+	}
 	doms, err := s.store.Q.ListDomains(ctx)
 	if err != nil {
 		return pgtype.UUID{}
 	}
-	h := strings.ToLower(strings.TrimSpace(home))
-	for _, d := range doms {
-		dn := strings.ToLower(d.Name)
-		if h == "/var/www/"+dn ||
-			strings.HasPrefix(h, "/var/www/"+dn+"/") ||
-			strings.Contains(h, "."+dn+"/") ||
-			strings.HasSuffix(h, "."+dn) {
-			id := d.ID
-			return db.ToPgUUID(&id)
-		}
-	}
-	return pgtype.UUID{}
+	return matchLongestDomainID(doms, siteHost)
 }

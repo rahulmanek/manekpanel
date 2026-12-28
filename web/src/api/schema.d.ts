@@ -2062,6 +2062,12 @@ export interface components {
              */
             readonly $schema?: string;
             items: components["schemas"]["AuditLog"][] | null;
+            /** Format: int32 */
+            limit: number;
+            /** Format: int32 */
+            offset: number;
+            /** Format: int64 */
+            total: number;
         };
         "Admin-backups-createRequest": {
             /**
@@ -2150,6 +2156,12 @@ export interface components {
             readonly $schema?: string;
             exports: components["schemas"]["ExportFileDTO"][] | null;
             runs: components["schemas"]["BackupRunDTO"][] | null;
+            /** Format: int32 */
+            runs_limit: number;
+            /** Format: int32 */
+            runs_offset: number;
+            /** Format: int64 */
+            runs_total: number;
             targets: components["schemas"]["BackupTargetDTO"][] | null;
         };
         "Admin-backups-restoreRequest": {
@@ -2405,6 +2417,12 @@ export interface components {
              */
             readonly $schema?: string;
             items: components["schemas"]["BackgroundJob"][] | null;
+            /** Format: int32 */
+            limit: number;
+            /** Format: int32 */
+            offset: number;
+            /** Format: int64 */
+            total: number;
         };
         "Admin-mail-server-settings-updateRequest": {
             /**
@@ -2617,6 +2635,12 @@ export interface components {
              */
             readonly $schema?: string;
             items: components["schemas"]["ListRecentRelayWebhookEventsRow"][] | null;
+            /** Format: int32 */
+            limit: number;
+            /** Format: int32 */
+            offset: number;
+            /** Format: int64 */
+            total: number;
         };
         "Admin-retention-settings-getResponse": {
             /**
@@ -4841,6 +4865,12 @@ export interface components {
              */
             readonly $schema?: string;
             items: components["schemas"]["AuditLog"][] | null;
+            /** Format: int32 */
+            limit: number;
+            /** Format: int32 */
+            offset: number;
+            /** Format: int64 */
+            total: number;
         };
         "Profile-password-changeRequest": {
             /**
@@ -5550,7 +5580,10 @@ export interface operations {
     };
     "admin-backups-list": {
         parameters: {
-            query?: never;
+            query?: {
+                runs_limit?: number;
+                runs_offset?: number;
+            };
             header?: {
                 Cookie?: string;
             };
@@ -6403,6 +6436,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                offset?: number;
             };
             header?: {
                 Cookie?: string;
@@ -7066,6 +7100,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                offset?: number;
             };
             header?: {
                 Cookie?: string;

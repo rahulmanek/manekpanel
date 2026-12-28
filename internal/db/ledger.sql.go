@@ -17,9 +17,17 @@ import (
 const countLedgerByDomainMatch = `-- name: CountLedgerByDomainMatch :one
 SELECT COUNT(*)::int FROM mail_ledger
 WHERE domain_id = $1
-   OR domain_name = lower($2)
-   OR lower(from_addr) LIKE '%@' || lower($2)
-   OR EXISTS (SELECT 1 FROM unnest(to_addrs) t WHERE lower(t) LIKE '%@' || lower($2))
+   OR (
+       domain_id IS NULL
+       AND (
+           lower(domain_name) = lower($2)
+           OR split_part(trim(both ' <>' from lower(from_addr)), '@', 2) = lower($2)
+           OR EXISTS (
+               SELECT 1 FROM unnest(to_addrs) t
+               WHERE split_part(trim(both ' <>' from lower(t)), '@', 2) = lower($2)
+           )
+       )
+   )
 `
 
 type CountLedgerByDomainMatchParams struct {
@@ -174,6 +182,19 @@ func (q *Queries) CountQuarantineItemsByTenant(ctx context.Context, arg CountQua
 	return column_1, err
 }
 
+const countRecentRelayWebhookEvents = `-- name: CountRecentRelayWebhookEvents :one
+SELECT COUNT(*)::bigint
+FROM mail_events e
+WHERE e.stage IN ('relay_webhook', 'brevo_webhook')
+`
+
+func (q *Queries) CountRecentRelayWebhookEvents(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countRecentRelayWebhookEvents)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createLedgerEntry = `-- name: CreateLedgerEntry :one
 INSERT INTO mail_ledger (
     message_id, stalwart_queue_id, mailbox_id, mailbox_email, domain_id, domain_name,
@@ -280,9 +301,17 @@ func (q *Queries) CreateQuarantineItem(ctx context.Context, arg CreateQuarantine
 const deleteLedgerByDomainMatch = `-- name: DeleteLedgerByDomainMatch :exec
 DELETE FROM mail_ledger
 WHERE domain_id = $1
-   OR domain_name = lower($2)
-   OR lower(from_addr) LIKE '%@' || lower($2)
-   OR EXISTS (SELECT 1 FROM unnest(to_addrs) t WHERE lower(t) LIKE '%@' || lower($2))
+   OR (
+       domain_id IS NULL
+       AND (
+           lower(domain_name) = lower($2)
+           OR split_part(trim(both ' <>' from lower(from_addr)), '@', 2) = lower($2)
+           OR EXISTS (
+               SELECT 1 FROM unnest(to_addrs) t
+               WHERE split_part(trim(both ' <>' from lower(t)), '@', 2) = lower($2)
+           )
+       )
+   )
 `
 
 type DeleteLedgerByDomainMatchParams struct {
@@ -301,9 +330,17 @@ USING mail_ledger l
 WHERE q.ledger_id = l.id
   AND (
     l.domain_id = $1
-    OR l.domain_name = lower($2)
-    OR lower(l.from_addr) LIKE '%@' || lower($2)
-    OR EXISTS (SELECT 1 FROM unnest(l.to_addrs) t WHERE lower(t) LIKE '%@' || lower($2))
+    OR (
+      l.domain_id IS NULL
+      AND (
+        lower(l.domain_name) = lower($2)
+        OR split_part(trim(both ' <>' from lower(l.from_addr)), '@', 2) = lower($2)
+        OR EXISTS (
+          SELECT 1 FROM unnest(l.to_addrs) t
+          WHERE split_part(trim(both ' <>' from lower(t)), '@', 2) = lower($2)
+        )
+      )
+    )
   )
 `
 
@@ -1034,9 +1071,17 @@ SELECT q.id, q.ledger_id, q.raw_eml_path, q.status
 FROM quarantine_items q
 JOIN mail_ledger l ON l.id = q.ledger_id
 WHERE l.domain_id = $1
-   OR l.domain_name = lower($2)
-   OR lower(l.from_addr) LIKE '%@' || lower($2)
-   OR EXISTS (SELECT 1 FROM unnest(l.to_addrs) t WHERE lower(t) LIKE '%@' || lower($2))
+   OR (
+       l.domain_id IS NULL
+       AND (
+           lower(l.domain_name) = lower($2)
+           OR split_part(trim(both ' <>' from lower(l.from_addr)), '@', 2) = lower($2)
+           OR EXISTS (
+               SELECT 1 FROM unnest(l.to_addrs) t
+               WHERE split_part(trim(both ' <>' from lower(t)), '@', 2) = lower($2)
+           )
+       )
+   )
 `
 
 type ListQuarantineByDomainMatchParams struct {
@@ -1297,8 +1342,13 @@ FROM mail_events e
 JOIN mail_ledger l ON l.id = e.ledger_id
 WHERE e.stage IN ('relay_webhook', 'brevo_webhook')
 ORDER BY e.occurred_at DESC
-LIMIT $1
+LIMIT $1 OFFSET $2
 `
+
+type ListRecentRelayWebhookEventsParams struct {
+	Limit  int32 `json:"limit"`
+	Offset int32 `json:"offset"`
+}
 
 type ListRecentRelayWebhookEventsRow struct {
 	ID          int64           `json:"id"`
@@ -1315,8 +1365,8 @@ type ListRecentRelayWebhookEventsRow struct {
 	MessageID   string          `json:"message_id"`
 }
 
-func (q *Queries) ListRecentRelayWebhookEvents(ctx context.Context, limit int32) ([]ListRecentRelayWebhookEventsRow, error) {
-	rows, err := q.db.Query(ctx, listRecentRelayWebhookEvents, limit)
+func (q *Queries) ListRecentRelayWebhookEvents(ctx context.Context, arg ListRecentRelayWebhookEventsParams) ([]ListRecentRelayWebhookEventsRow, error) {
+	rows, err := q.db.Query(ctx, listRecentRelayWebhookEvents, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}

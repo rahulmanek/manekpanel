@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   Bell,
@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import { buildTimezoneOptions } from '@/lib/time'
+import { usePagination } from '@/lib/usePagination'
 import { NavTab, getAllowedNavItems } from '@/navigation'
 import { toSearchTargetId, useViewSubTab } from '@/search'
 import {
@@ -36,6 +37,7 @@ import {
   Modal,
   PageHeader,
   PageTabs,
+  Pagination,
   PasswordInput,
   type QRMatrix,
   Select,
@@ -210,11 +212,25 @@ export function ProfileView({ onNavigate }: { onNavigate: (tab: NavTab) => void 
     enabled: subTab === 'sessions' || subTab === 'security',
   })
 
+  const actPg = usePagination(25)
+
   const activityQ = useQuery({
-    queryKey: ['profile-activity'],
-    queryFn: async () => unwrap(await api.GET('/api/v1/profile/activity', { params: { query: { limit: 40, offset: 0 } } })),
+    queryKey: ['profile-activity', actPg.pageSize, actPg.offset],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/profile/activity', {
+          params: { query: { limit: actPg.pageSize, offset: actPg.offset } },
+        }),
+      ),
     enabled: subTab === 'activity',
+    placeholderData: keepPreviousData,
   })
+
+  const activityRows = activityQ.data?.items ?? []
+  const activityTotal = activityQ.data?.total ?? activityRows.length
+  useEffect(() => {
+    if (activityQ.data) actPg.clampToTotal(activityTotal)
+  }, [activityQ.data, activityTotal, actPg.clampToTotal])
 
   const p = profileQ.data
   useEffect(() => {
@@ -428,7 +444,6 @@ export function ProfileView({ onNavigate }: { onNavigate: (tab: NavTab) => void 
 
   const activeTz = p.timezone || 'UTC'
   const sessions = sessionsQ.data?.items ?? []
-  const activityRows = activityQ.data?.items ?? []
   const roleTone = p.role === 'owner' ? 'primary' : p.role === 'admin' ? 'info' : 'neutral'
 
   return (
@@ -1205,59 +1220,75 @@ export function ProfileView({ onNavigate }: { onNavigate: (tab: NavTab) => void 
         <div className="grid gap-5 lg:grid-cols-12">
           <div className="lg:col-span-8">
             <Card
-              title="Personal Audit & Security Activity"
+              title={`Personal Audit & Security Activity (${activityTotal})`}
               subtitle={`Timestamps displayed in ${activeTz} for actions executed by ${p.email}`}
               action={
                 <Button variant="secondary" size="sm" onClick={() => void activityQ.refetch()} disabled={activityQ.isFetching}>
                   <RefreshCw className={`h-3.5 w-3.5 ${activityQ.isFetching ? 'animate-spin' : ''}`} /> Reload
                 </Button>
               }
+              noPadding
             >
               {activityQ.isLoading ? (
-                <SkeletonRows count={5} />
-              ) : activityRows.length === 0 ? (
-                <EmptyState
-                  icon={Activity}
-                  title="No personal audit records yet"
-                  description="Sign-ins, password changes, 2FA updates, and resource actions executed under your login appear here."
-                />
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-outline-variant font-mono text-[11px] uppercase text-on-surface-variant">
-                        <th className="py-2 pr-3">When</th>
-                        <th className="py-2 pr-3">Event</th>
-                        <th className="py-2 pr-3">Target</th>
-                        <th className="py-2">IP Address</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-outline-variant">
-                      {activityRows.map((ev) => {
-                        const isAuth = ev.action.startsWith('auth.') || ev.action.startsWith('profile.')
-                        return (
-                          <tr key={ev.id} className="hover:bg-surface-container-lowest">
-                            <td className="py-2.5 pr-3 whitespace-nowrap font-mono text-[11px] text-on-surface-variant">
-                              <span className="inline-flex items-center gap-1">
-                                <Clock className="h-3 w-3 text-outline" />
-                                {formatDateTime(ev.created_at, activeTz)}
-                              </span>
-                            </td>
-                            <td className="py-2.5 pr-3">
-                              <Badge tone={isAuth ? 'primary' : 'neutral'}>{ev.action}</Badge>
-                            </td>
-                            <td className="py-2.5 pr-3 font-mono text-[11px] text-on-surface">
-                              {ev.target_type ? `${ev.target_type}:${ev.target_id?.slice(0, 8) || '-'}` : '-'}
-                            </td>
-                            <td className="py-2.5 font-mono text-[11px] text-on-surface-variant">
-                              {ev.ip_addr || '—'}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
+                <div className="p-4">
+                  <SkeletonRows count={5} />
                 </div>
+              ) : activityRows.length === 0 ? (
+                <div className="p-4">
+                  <EmptyState
+                    icon={Activity}
+                    title="No personal audit records yet"
+                    description="Sign-ins, password changes, 2FA updates, and resource actions executed under your login appear here."
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-outline-variant bg-surface-container font-mono text-[11px] uppercase text-on-surface-variant">
+                        <tr>
+                          <th className="px-4 py-2.5">When</th>
+                          <th className="px-4 py-2.5">Event</th>
+                          <th className="px-4 py-2.5">Target</th>
+                          <th className="px-4 py-2.5">IP Address</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-outline-variant">
+                        {activityRows.map((ev) => {
+                          const isAuth = ev.action.startsWith('auth.') || ev.action.startsWith('profile.')
+                          return (
+                            <tr key={ev.id} className="hover:bg-surface-container-lowest">
+                              <td className="px-4 py-2.5 whitespace-nowrap font-mono text-[11px] text-on-surface-variant">
+                                <span className="inline-flex items-center gap-1">
+                                  <Clock className="h-3 w-3 text-outline" />
+                                  {formatDateTime(ev.created_at, activeTz)}
+                                </span>
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <Badge tone={isAuth ? 'primary' : 'neutral'}>{ev.action}</Badge>
+                              </td>
+                              <td className="px-4 py-2.5 font-mono text-[11px] text-on-surface">
+                                {ev.target_type ? `${ev.target_type}:${ev.target_id?.slice(0, 8) || '-'}` : '-'}
+                              </td>
+                              <td className="px-4 py-2.5 font-mono text-[11px] text-on-surface-variant">
+                                {ev.ip_addr || '—'}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <Pagination
+                    page={actPg.page}
+                    pageSize={actPg.pageSize}
+                    total={activityTotal}
+                    onPageChange={actPg.setPage}
+                    onPageSizeChange={actPg.setPageSize}
+                    itemLabel="events"
+                    disabled={activityQ.isFetching}
+                  />
+                </>
               )}
             </Card>
           </div>

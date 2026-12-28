@@ -364,26 +364,44 @@ func (s *server) registerJobRoutes() {
 		Tags:        []string{"Admin Ops"},
 	}, func(ctx context.Context, in *struct {
 		Cookie string `header:"Cookie"`
-		Limit  int32  `query:"limit" default:"30"`
+		Limit  int32  `query:"limit" default:"25"`
+		Offset int32  `query:"offset" default:"0"`
 	}) (*struct {
 		Body struct {
-			Items []db.BackgroundJob `json:"items"`
+			Items  []db.BackgroundJob `json:"items"`
+			Total  int64              `json:"total"`
+			Limit  int32              `json:"limit"`
+			Offset int32              `json:"offset"`
 		}
 	}, error) {
 		if _, err := s.requireRole(ctx, in.Cookie, "owner", "admin"); err != nil {
 			return nil, err
 		}
-		rows, err := s.store.Q.ListBackgroundJobs(ctx, in.Limit)
+		limit, offset := clampPagination(in.Limit, in.Offset, 25, 200)
+		rows, err := s.store.Q.ListBackgroundJobs(ctx, db.ListBackgroundJobsParams{Limit: limit, Offset: offset})
 		if err != nil {
 			return nil, huma.Error500InternalServerError(err.Error())
 		}
+		if rows == nil {
+			rows = []db.BackgroundJob{}
+		}
+		total, _ := s.store.Q.CountBackgroundJobs(ctx)
+		if int64(offset)+int64(len(rows)) > total {
+			total = int64(offset) + int64(len(rows))
+		}
 		return &struct {
 			Body struct {
-				Items []db.BackgroundJob `json:"items"`
+				Items  []db.BackgroundJob `json:"items"`
+				Total  int64              `json:"total"`
+				Limit  int32              `json:"limit"`
+				Offset int32              `json:"offset"`
 			}
 		}{Body: struct {
-			Items []db.BackgroundJob `json:"items"`
-		}{Items: rows}}, nil
+			Items  []db.BackgroundJob `json:"items"`
+			Total  int64              `json:"total"`
+			Limit  int32              `json:"limit"`
+			Offset int32              `json:"offset"`
+		}{Items: rows, Total: total, Limit: limit, Offset: offset}}, nil
 	})
 
 	huma.Register(s.api, huma.Operation{

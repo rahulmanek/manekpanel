@@ -200,12 +200,17 @@ func (s *server) registerBackupRoutes() {
 		Summary:     "List Restic backup targets, run history, and local .mpbak export bundles",
 		Tags:        []string{"Admin Ops"},
 	}, func(ctx context.Context, in *struct {
-		Cookie string `header:"Cookie"`
+		Cookie     string `header:"Cookie"`
+		RunsLimit  int32  `query:"runs_limit" default:"25"`
+		RunsOffset int32  `query:"runs_offset" default:"0"`
 	}) (*struct {
 		Body struct {
-			Targets []BackupTargetDTO `json:"targets"`
-			Runs    []BackupRunDTO    `json:"runs"`
-			Exports []ExportFileDTO   `json:"exports"`
+			Targets    []BackupTargetDTO `json:"targets"`
+			Runs       []BackupRunDTO    `json:"runs"`
+			RunsTotal  int64             `json:"runs_total"`
+			RunsLimit  int32             `json:"runs_limit"`
+			RunsOffset int32             `json:"runs_offset"`
+			Exports    []ExportFileDTO   `json:"exports"`
 		}
 	}, error) {
 		if _, err := s.requireRole(ctx, in.Cookie, "owner"); err != nil {
@@ -215,7 +220,12 @@ func (s *server) registerBackupRoutes() {
 		if err != nil {
 			return nil, huma.Error500InternalServerError(err.Error())
 		}
-		runs, _ := s.store.Q.ListBackupRuns(ctx, 30)
+		runsLimit, runsOffset := clampPagination(in.RunsLimit, in.RunsOffset, 25, 200)
+		runs, _ := s.store.Q.ListBackupRuns(ctx, db.ListBackupRunsParams{Limit: runsLimit, Offset: runsOffset})
+		runsTotal, _ := s.store.Q.CountBackupRuns(ctx)
+		if int64(runsOffset)+int64(len(runs)) > runsTotal {
+			runsTotal = int64(runsOffset) + int64(len(runs))
+		}
 		dtos := make([]BackupTargetDTO, 0, len(targets))
 		for _, t := range targets {
 			dtos = append(dtos, toBackupTargetDTO(t))
@@ -226,13 +236,19 @@ func (s *server) registerBackupRoutes() {
 		}
 		out := &struct {
 			Body struct {
-				Targets []BackupTargetDTO `json:"targets"`
-				Runs    []BackupRunDTO    `json:"runs"`
-				Exports []ExportFileDTO   `json:"exports"`
+				Targets    []BackupTargetDTO `json:"targets"`
+				Runs       []BackupRunDTO    `json:"runs"`
+				RunsTotal  int64             `json:"runs_total"`
+				RunsLimit  int32             `json:"runs_limit"`
+				RunsOffset int32             `json:"runs_offset"`
+				Exports    []ExportFileDTO   `json:"exports"`
 			}
 		}{}
 		out.Body.Targets = dtos
 		out.Body.Runs = runDTOs
+		out.Body.RunsTotal = runsTotal
+		out.Body.RunsLimit = runsLimit
+		out.Body.RunsOffset = runsOffset
 		out.Body.Exports = listLocalExportCapsules()
 		return out, nil
 	})

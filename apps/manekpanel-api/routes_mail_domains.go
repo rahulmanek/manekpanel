@@ -187,9 +187,12 @@ func (s *server) registerMailDomainRoutes() {
 		if err != nil {
 			return nil, err
 		}
-		domName := strings.ToLower(strings.TrimSpace(in.Body.Name))
+		domName := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Body.Name), "."))
 		if !nginx.IsValidDomain(domName) {
 			return nil, huma.Error400BadRequest("invalid domain name")
+		}
+		if s.isReservedPanelHostname(ctx, domName) {
+			return nil, huma.Error400BadRequest(domName + " is reserved as the server's primary hostname (configured in Server Settings -> Mail Identity & DNS); add its parent domain or another subdomain instead")
 		}
 		if existing, gErr := s.store.Q.GetDomainByName(ctx, domName); gErr == nil {
 			if existing.DeletedAt.Valid {

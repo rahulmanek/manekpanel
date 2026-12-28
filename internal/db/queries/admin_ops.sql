@@ -68,7 +68,10 @@ WHERE id = $1
 RETURNING *;
 
 -- name: ListBackupRuns :many
-SELECT * FROM backup_runs ORDER BY started_at DESC LIMIT $1;
+SELECT * FROM backup_runs ORDER BY started_at DESC LIMIT $1 OFFSET $2;
+
+-- name: CountBackupRuns :one
+SELECT COUNT(*)::bigint FROM backup_runs;
 
 -- name: FailStaleRunningBackupRuns :exec
 UPDATE backup_runs
@@ -248,7 +251,10 @@ RETURNING *;
 SELECT * FROM background_jobs WHERE id = $1;
 
 -- name: ListBackgroundJobs :many
-SELECT * FROM background_jobs ORDER BY created_at DESC LIMIT $1;
+SELECT * FROM background_jobs ORDER BY created_at DESC LIMIT $1 OFFSET $2;
+
+-- name: CountBackgroundJobs :one
+SELECT COUNT(*)::bigint FROM background_jobs;
 
 -- name: RecoverStuckBackgroundJobs :exec
 UPDATE background_jobs

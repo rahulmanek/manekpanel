@@ -342,9 +342,10 @@ func (s *server) executeDomainPurge(ctx context.Context, domainID uuid.UUID, job
 	}
 	domLower := strings.ToLower(dom.Name)
 	panelHost := s.effectiveHostname(ctx)
+	isPanelHost := panelHost != "" && strings.EqualFold(domLower, strings.TrimSpace(panelHost))
 
 	progress("Purging Stalwart accounts, DKIM, queue, and domain", 20)
-	if s.stalwart != nil && !opts.ForceDBOnly {
+	if s.stalwart != nil && !opts.ForceDBOnly && !isPanelHost {
 		if err := s.stalwart.PurgeDomainResources(ctx, dom.Name); err != nil {
 			_ = s.store.Q.SetDomainDeleteError(ctx, db.SetDomainDeleteErrorParams{ID: dom.ID, DeleteError: err.Error()})
 			return fmt.Errorf("stalwart teardown failed: %w", err)
