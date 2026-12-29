@@ -55,10 +55,14 @@ type SystemStatusResult struct {
 	Timezone    string          `json:"timezone,omitempty"`
 	UptimeSec   int64           `json:"uptime_sec"`
 	LoadAvg1    float64         `json:"load_avg_1"`
+	LoadAvg5    float64         `json:"load_avg_5,omitempty"`
+	CPUPercent  float64         `json:"cpu_percent,omitempty"`
 	MemTotalMB  uint64          `json:"mem_total_mb"`
 	MemUsedMB   uint64          `json:"mem_used_mb"`
 	DiskTotalGB uint64          `json:"disk_total_gb"`
 	DiskUsedGB  uint64          `json:"disk_used_gb"`
+	NetRxBps    int64           `json:"net_rx_bps,omitempty"`
+	NetTxBps    int64           `json:"net_tx_bps,omitempty"`
 	Services    []ServiceStatus `json:"services"`
 }
 

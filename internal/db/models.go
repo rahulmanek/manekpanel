@@ -22,6 +22,77 @@ type Alias struct {
 	UpdatedAt         time.Time `json:"updated_at"`
 }
 
+type AnalyticsAlert struct {
+	ID               uuid.UUID          `json:"id"`
+	DedupKey         string             `json:"dedup_key"`
+	TenantID         pgtype.UUID        `json:"tenant_id"`
+	DomainName       string             `json:"domain_name"`
+	MailboxEmail     string             `json:"mailbox_email"`
+	Severity         string             `json:"severity"`
+	Category         string             `json:"category"`
+	Title            string             `json:"title"`
+	Summary          string             `json:"summary"`
+	EvidenceJson     json.RawMessage    `json:"evidence_json"`
+	Recommendation   string             `json:"recommendation"`
+	RecommendedRoute string             `json:"recommended_route"`
+	Status           string             `json:"status"`
+	AcknowledgedBy   pgtype.UUID        `json:"acknowledged_by"`
+	AcknowledgedAt   pgtype.Timestamptz `json:"acknowledged_at"`
+	ResolvedAt       pgtype.Timestamptz `json:"resolved_at"`
+	FirstDetectedAt  time.Time          `json:"first_detected_at"`
+	LastSeenAt       time.Time          `json:"last_seen_at"`
+	OccurrenceCount  int32              `json:"occurrence_count"`
+}
+
+type AnalyticsDirtyHour struct {
+	BucketHour time.Time `json:"bucket_hour"`
+	Reason     string    `json:"reason"`
+	QueuedAt   time.Time `json:"queued_at"`
+	DirtyGen   int64     `json:"dirty_gen"`
+}
+
+type AnalyticsReportSchedule struct {
+	ID           uuid.UUID          `json:"id"`
+	TenantID     pgtype.UUID        `json:"tenant_id"`
+	CreatedBy    pgtype.UUID        `json:"created_by"`
+	Name         string             `json:"name"`
+	ReportType   string             `json:"report_type"`
+	Cadence      string             `json:"cadence"`
+	Format       string             `json:"format"`
+	Timezone     string             `json:"timezone"`
+	DomainFilter string             `json:"domain_filter"`
+	Recipients   []string           `json:"recipients"`
+	Enabled      bool               `json:"enabled"`
+	LastRunAt    pgtype.Timestamptz `json:"last_run_at"`
+	LastStatus   string             `json:"last_status"`
+	LastError    string             `json:"last_error"`
+	NextRunAt    time.Time          `json:"next_run_at"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+}
+
+type AnalyticsRollupState struct {
+	ID                  int32              `json:"id"`
+	LastLedgerUpdatedAt pgtype.Timestamptz `json:"last_ledger_updated_at"`
+	LastSecurityEventID int64              `json:"last_security_event_id"`
+	LastReconcileAt     pgtype.Timestamptz `json:"last_reconcile_at"`
+	LastError           string             `json:"last_error"`
+	UpdatedAt           time.Time          `json:"updated_at"`
+}
+
+type AnalyticsSetting struct {
+	ID                              int32     `json:"id"`
+	AnalyticsRetentionDays          int32     `json:"analytics_retention_days"`
+	InfraRetentionDays              int32     `json:"infra_retention_days"`
+	SecurityEventsRetentionDays     int32     `json:"security_events_retention_days"`
+	AnomalyAlertsEnabled            bool      `json:"anomaly_alerts_enabled"`
+	AnomalyMinVolume                int32     `json:"anomaly_min_volume"`
+	AnomalyBouncePctThreshold       float64   `json:"anomaly_bounce_pct_threshold"`
+	AnomalyDeferralPctThreshold     float64   `json:"anomaly_deferral_pct_threshold"`
+	AnomalyAuthFailPerHourThreshold int32     `json:"anomaly_auth_fail_per_hour_threshold"`
+	UpdatedAt                       time.Time `json:"updated_at"`
+}
+
 type AuditLog struct {
 	ID         int64           `json:"id"`
 	TenantID   pgtype.UUID     `json:"tenant_id"`
@@ -145,53 +216,174 @@ type FirewallRule struct {
 	CreatedAt  time.Time `json:"created_at"`
 }
 
+type MailDailyMailboxRollup struct {
+	BucketDate         pgtype.Date `json:"bucket_date"`
+	TenantKey          string      `json:"tenant_key"`
+	TenantID           pgtype.UUID `json:"tenant_id"`
+	DomainName         string      `json:"domain_name"`
+	MailboxEmail       string      `json:"mailbox_email"`
+	Direction          string      `json:"direction"`
+	MessagesTotal      int64       `json:"messages_total"`
+	UniqueRecipients   int64       `json:"unique_recipients"`
+	ConfirmedDelivered int64       `json:"confirmed_delivered"`
+	RelayedHandoff     int64       `json:"relayed_handoff"`
+	DeferredActive     int64       `json:"deferred_active"`
+	BouncedHard        int64       `json:"bounced_hard"`
+	BlockedTotal       int64       `json:"blocked_total"`
+	SpamComplaints     int64       `json:"spam_complaints"`
+	TotalSizeBytes     int64       `json:"total_size_bytes"`
+	LatencySamples     int64       `json:"latency_samples"`
+	LatencySumMs       int64       `json:"latency_sum_ms"`
+	UpdatedAt          time.Time   `json:"updated_at"`
+}
+
+type MailDailyProviderRollup struct {
+	BucketDate            pgtype.Date `json:"bucket_date"`
+	TenantKey             string      `json:"tenant_key"`
+	TenantID              pgtype.UUID `json:"tenant_id"`
+	RecipientDomain       string      `json:"recipient_domain"`
+	MxHost                string      `json:"mx_host"`
+	RouteUsed             string      `json:"route_used"`
+	RecipientsTotal       int64       `json:"recipients_total"`
+	ConfirmedDelivered    int64       `json:"confirmed_delivered"`
+	FirstAttemptDelivered int64       `json:"first_attempt_delivered"`
+	RelayedHandoff        int64       `json:"relayed_handoff"`
+	DeferredCount         int64       `json:"deferred_count"`
+	BouncedCount          int64       `json:"bounced_count"`
+	AttemptsTotal         int64       `json:"attempts_total"`
+	Smtp4xxCount          int64       `json:"smtp_4xx_count"`
+	Smtp5xxCount          int64       `json:"smtp_5xx_count"`
+	LatencySamples        int64       `json:"latency_samples"`
+	LatencySumMs          int64       `json:"latency_sum_ms"`
+	LatencyMaxMs          int32       `json:"latency_max_ms"`
+	UpdatedAt             time.Time   `json:"updated_at"`
+}
+
+type MailDailySmtpErrorRollup struct {
+	BucketDate       pgtype.Date `json:"bucket_date"`
+	TenantKey        string      `json:"tenant_key"`
+	TenantID         pgtype.UUID `json:"tenant_id"`
+	Direction        string      `json:"direction"`
+	SmtpCode         int32       `json:"smtp_code"`
+	EnhancedCode     string      `json:"enhanced_code"`
+	RecipientDomain  string      `json:"recipient_domain"`
+	OutcomeStatus    string      `json:"outcome_status"`
+	SampleDiagnostic string      `json:"sample_diagnostic"`
+	EventCount       int64       `json:"event_count"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+}
+
 type MailEvent struct {
-	ID         int64           `json:"id"`
-	LedgerID   uuid.UUID       `json:"ledger_id"`
-	Stage      string          `json:"stage"`
-	Status     string          `json:"status"`
-	DetailJson json.RawMessage `json:"detail_json"`
-	OccurredAt time.Time       `json:"occurred_at"`
+	ID              int64           `json:"id"`
+	LedgerID        uuid.UUID       `json:"ledger_id"`
+	Stage           string          `json:"stage"`
+	Status          string          `json:"status"`
+	DetailJson      json.RawMessage `json:"detail_json"`
+	OccurredAt      time.Time       `json:"occurred_at"`
+	ExternalEventID string          `json:"external_event_id"`
+	Source          string          `json:"source"`
+	RawDomain       string          `json:"raw_domain"`
+}
+
+type MailHourlyRollup struct {
+	BucketHour            time.Time   `json:"bucket_hour"`
+	TenantKey             string      `json:"tenant_key"`
+	TenantID              pgtype.UUID `json:"tenant_id"`
+	DomainName            string      `json:"domain_name"`
+	Direction             string      `json:"direction"`
+	IsInternal            bool        `json:"is_internal"`
+	RouteUsed             string      `json:"route_used"`
+	MessagesTotal         int64       `json:"messages_total"`
+	UniqueRecipients      int64       `json:"unique_recipients"`
+	ConfirmedDelivered    int64       `json:"confirmed_delivered"`
+	FirstAttemptDelivered int64       `json:"first_attempt_delivered"`
+	RetriedDelivered      int64       `json:"retried_delivered"`
+	RelayedHandoff        int64       `json:"relayed_handoff"`
+	DeferredActive        int64       `json:"deferred_active"`
+	BouncedHard           int64       `json:"bounced_hard"`
+	BlockedPolicy         int64       `json:"blocked_policy"`
+	BlockedSpam           int64       `json:"blocked_spam"`
+	QuarantinedCount      int64       `json:"quarantined_count"`
+	SpamComplaints        int64       `json:"spam_complaints"`
+	PendingUnknown        int64       `json:"pending_unknown"`
+	DeliveryAttemptsTotal int64       `json:"delivery_attempts_total"`
+	TotalSizeBytes        int64       `json:"total_size_bytes"`
+	TlsMessages           int64       `json:"tls_messages"`
+	SpfPass               int64       `json:"spf_pass"`
+	SpfFail               int64       `json:"spf_fail"`
+	DkimPass              int64       `json:"dkim_pass"`
+	DkimFail              int64       `json:"dkim_fail"`
+	DmarcPass             int64       `json:"dmarc_pass"`
+	DmarcFail             int64       `json:"dmarc_fail"`
+	LatencySamples        int64       `json:"latency_samples"`
+	LatencySumMs          int64       `json:"latency_sum_ms"`
+	LatencyHistLt500      int64       `json:"latency_hist_lt500"`
+	LatencyHist5002s      int64       `json:"latency_hist_500_2s"`
+	LatencyHist2s10s      int64       `json:"latency_hist_2s_10s"`
+	LatencyHist10s60s     int64       `json:"latency_hist_10s_60s"`
+	LatencyHist60s5m      int64       `json:"latency_hist_60s_5m"`
+	LatencyHistGt5m       int64       `json:"latency_hist_gt5m"`
+	UpdatedAt             time.Time   `json:"updated_at"`
 }
 
 type MailLedger struct {
-	ID              uuid.UUID   `json:"id"`
-	MessageID       string      `json:"message_id"`
-	StalwartQueueID string      `json:"stalwart_queue_id"`
-	DomainID        pgtype.UUID `json:"domain_id"`
-	DomainName      string      `json:"domain_name"`
-	MailboxID       pgtype.UUID `json:"mailbox_id"`
-	MailboxEmail    string      `json:"mailbox_email"`
-	Direction       string      `json:"direction"`
-	FromAddr        string      `json:"from_addr"`
-	ToAddrs         []string    `json:"to_addrs"`
-	Subject         string      `json:"subject"`
-	SearchText      string      `json:"search_text"`
-	RouteUsed       string      `json:"route_used"`
-	RelayProfileID  pgtype.UUID `json:"relay_profile_id"`
-	SpamScore       float64     `json:"spam_score"`
-	FinalStatus     string      `json:"final_status"`
-	RuleID          pgtype.UUID `json:"rule_id"`
-	Reason          string      `json:"reason"`
-	CreatedAt       time.Time   `json:"created_at"`
-	UpdatedAt       time.Time   `json:"updated_at"`
+	ID              uuid.UUID          `json:"id"`
+	MessageID       string             `json:"message_id"`
+	StalwartQueueID string             `json:"stalwart_queue_id"`
+	DomainID        pgtype.UUID        `json:"domain_id"`
+	DomainName      string             `json:"domain_name"`
+	MailboxID       pgtype.UUID        `json:"mailbox_id"`
+	MailboxEmail    string             `json:"mailbox_email"`
+	Direction       string             `json:"direction"`
+	FromAddr        string             `json:"from_addr"`
+	ToAddrs         []string           `json:"to_addrs"`
+	Subject         string             `json:"subject"`
+	SearchText      string             `json:"search_text"`
+	RouteUsed       string             `json:"route_used"`
+	RelayProfileID  pgtype.UUID        `json:"relay_profile_id"`
+	SpamScore       float64            `json:"spam_score"`
+	FinalStatus     string             `json:"final_status"`
+	RuleID          pgtype.UUID        `json:"rule_id"`
+	Reason          string             `json:"reason"`
+	CreatedAt       time.Time          `json:"created_at"`
+	UpdatedAt       time.Time          `json:"updated_at"`
+	TenantID        pgtype.UUID        `json:"tenant_id"`
+	ClientIp        string             `json:"client_ip"`
+	ClientHelo      string             `json:"client_helo"`
+	ClientPtr       string             `json:"client_ptr"`
+	SaslLogin       string             `json:"sasl_login"`
+	TlsUsed         bool               `json:"tls_used"`
+	TlsVersion      string             `json:"tls_version"`
+	SizeBytes       int64              `json:"size_bytes"`
+	IsInternal      bool               `json:"is_internal"`
+	SpfResult       string             `json:"spf_result"`
+	DkimResult      string             `json:"dkim_result"`
+	DmarcResult     string             `json:"dmarc_result"`
+	RecipientCount  int32              `json:"recipient_count"`
+	FirstAttemptAt  pgtype.Timestamptz `json:"first_attempt_at"`
+	CompletedAt     pgtype.Timestamptz `json:"completed_at"`
 }
 
 type MailLedgerRecipient struct {
-	ID             int64              `json:"id"`
-	LedgerID       uuid.UUID          `json:"ledger_id"`
-	RecipientEmail string             `json:"recipient_email"`
-	Status         string             `json:"status"`
-	MxHost         string             `json:"mx_host"`
-	RemoteIp       string             `json:"remote_ip"`
-	SmtpCode       int32              `json:"smtp_code"`
-	EnhancedCode   string             `json:"enhanced_code"`
-	Diagnostic     string             `json:"diagnostic"`
-	PlainHint      string             `json:"plain_hint"`
-	AttemptCount   int32              `json:"attempt_count"`
-	LatencyMs      int32              `json:"latency_ms"`
-	NextRetryAt    pgtype.Timestamptz `json:"next_retry_at"`
-	UpdatedAt      time.Time          `json:"updated_at"`
+	ID                int64              `json:"id"`
+	LedgerID          uuid.UUID          `json:"ledger_id"`
+	RecipientEmail    string             `json:"recipient_email"`
+	Status            string             `json:"status"`
+	MxHost            string             `json:"mx_host"`
+	RemoteIp          string             `json:"remote_ip"`
+	SmtpCode          int32              `json:"smtp_code"`
+	EnhancedCode      string             `json:"enhanced_code"`
+	Diagnostic        string             `json:"diagnostic"`
+	PlainHint         string             `json:"plain_hint"`
+	AttemptCount      int32              `json:"attempt_count"`
+	LatencyMs         int32              `json:"latency_ms"`
+	NextRetryAt       pgtype.Timestamptz `json:"next_retry_at"`
+	UpdatedAt         time.Time          `json:"updated_at"`
+	RecipientDomain   string             `json:"recipient_domain"`
+	FirstAttemptAt    pgtype.Timestamptz `json:"first_attempt_at"`
+	LastAttemptAt     pgtype.Timestamptz `json:"last_attempt_at"`
+	CompletedAt       pgtype.Timestamptz `json:"completed_at"`
+	DeliveryLatencyMs int32              `json:"delivery_latency_ms"`
 }
 
 type MailPolicy struct {
@@ -216,6 +408,34 @@ type MailRule struct {
 	IsActive       bool            `json:"is_active"`
 	CreatedAt      time.Time       `json:"created_at"`
 	UpdatedAt      time.Time       `json:"updated_at"`
+}
+
+type MailSecurityDailyRollup struct {
+	BucketDate  pgtype.Date `json:"bucket_date"`
+	TenantKey   string      `json:"tenant_key"`
+	TenantID    pgtype.UUID `json:"tenant_id"`
+	DomainName  string      `json:"domain_name"`
+	EventType   string      `json:"event_type"`
+	Protocol    string      `json:"protocol"`
+	EventCount  int64       `json:"event_count"`
+	UniqueIps   int64       `json:"unique_ips"`
+	UniqueUsers int64       `json:"unique_users"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
+type MailSecurityEvent struct {
+	ID              int64       `json:"id"`
+	ExternalEventID string      `json:"external_event_id"`
+	Source          string      `json:"source"`
+	TenantID        pgtype.UUID `json:"tenant_id"`
+	DomainName      string      `json:"domain_name"`
+	MailboxEmail    string      `json:"mailbox_email"`
+	EventType       string      `json:"event_type"`
+	Protocol        string      `json:"protocol"`
+	RemoteIp        string      `json:"remote_ip"`
+	Username        string      `json:"username"`
+	Reason          string      `json:"reason"`
+	OccurredAt      time.Time   `json:"occurred_at"`
 }
 
 type MailSendCounter struct {
@@ -394,6 +614,41 @@ type RelayProfile struct {
 	CreatedAt          time.Time       `json:"created_at"`
 	UpdatedAt          time.Time       `json:"updated_at"`
 	ProviderConfig     json.RawMessage `json:"provider_config"`
+}
+
+type ServerMetricsDailyRollup struct {
+	BucketDate        pgtype.Date `json:"bucket_date"`
+	SampleCount       int32       `json:"sample_count"`
+	CpuAvg            float64     `json:"cpu_avg"`
+	CpuMax            float64     `json:"cpu_max"`
+	Load1mAvg         float64     `json:"load_1m_avg"`
+	Load1mMax         float64     `json:"load_1m_max"`
+	MemUsedPctAvg     float64     `json:"mem_used_pct_avg"`
+	MemUsedPctMax     float64     `json:"mem_used_pct_max"`
+	DiskUsedGbMax     float64     `json:"disk_used_gb_max"`
+	NetRxBpsAvg       int64       `json:"net_rx_bps_avg"`
+	NetTxBpsAvg       int64       `json:"net_tx_bps_avg"`
+	QueueDepthAvg     float64     `json:"queue_depth_avg"`
+	QueueDepthMax     int32       `json:"queue_depth_max"`
+	Fail2banBannedMax int32       `json:"fail2ban_banned_max"`
+	UpdatedAt         time.Time   `json:"updated_at"`
+}
+
+type ServerMetricsSample struct {
+	ID                  int64           `json:"id"`
+	SampledAt           time.Time       `json:"sampled_at"`
+	CpuPercent          float64         `json:"cpu_percent"`
+	Load1m              float64         `json:"load_1m"`
+	Load5m              float64         `json:"load_5m"`
+	MemUsedMb           int64           `json:"mem_used_mb"`
+	MemTotalMb          int64           `json:"mem_total_mb"`
+	DiskUsedGb          float64         `json:"disk_used_gb"`
+	DiskTotalGb         float64         `json:"disk_total_gb"`
+	NetRxBps            int64           `json:"net_rx_bps"`
+	NetTxBps            int64           `json:"net_tx_bps"`
+	MailQueueDepth      int32           `json:"mail_queue_depth"`
+	Fail2banBannedCount int32           `json:"fail2ban_banned_count"`
+	ServicesStatus      json.RawMessage `json:"services_status"`
 }
 
 type ServerNode struct {

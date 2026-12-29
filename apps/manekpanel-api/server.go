@@ -134,6 +134,7 @@ func newServer(
 
 	s.registerAuthRoutes()
 	s.registerAdminRoutes()
+	s.registerAnalyticsRoutes()
 	s.registerAdminOpsRoutes()
 	s.registerHostSecurityRoutes()
 	s.registerServerSettingsRoutes()

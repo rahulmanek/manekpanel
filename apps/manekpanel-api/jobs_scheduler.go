@@ -27,6 +27,7 @@ func (s *server) startWorkerAndScheduler(ctx context.Context) {
 	_ = s.store.Q.RecoverStuckBackgroundJobs(ctx)
 	_ = s.store.Q.RecoverStuckMigrationRuns(ctx)
 	_ = s.store.Q.FailStaleRunningBackupRuns(ctx)
+	s.startAnalyticsWorkers(ctx)
 
 	go func() {
 		ticker := time.NewTicker(2 * time.Second)
@@ -299,8 +300,11 @@ func (s *server) runJob(ctx context.Context, job db.BackgroundJob) error {
 }
 
 func (s *server) runScheduledMaintenance(ctx context.Context) {
-	mCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	mCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
+
+	// Reconcile pending analytics hours BEFORE pruning raw mail_ledger, and apply analytics retention policies.
+	s.runAnalyticsMaintenancePruning(mCtx)
 
 	// 0 disables auto-pruning (manual cleanup only).
 	var trashDays, ledgerDays, auditDays, jobDays int32
@@ -352,7 +356,7 @@ func (s *server) runScheduledMaintenance(ctx context.Context) {
 		_ = s.store.Q.PruneOldBackgroundJobs(mCtx, jobDays)
 		_ = s.store.Q.PruneOldBackupRuns(mCtx, jobDays)
 	}
-	s.syncTelemetryAndOutboundIP(mCtx)
+	s.syncTelemetryAndOutboundIP(ctx)
 }
 
 func (s *server) registerJobRoutes() {

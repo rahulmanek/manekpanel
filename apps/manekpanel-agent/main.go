@@ -255,7 +255,17 @@ func collectSystemStatus(cfg config.Config) rpc.SystemStatusResult {
 		if len(fields) > 0 {
 			res.LoadAvg1, _ = strconv.ParseFloat(fields[0], 64)
 		}
+		if len(fields) > 1 {
+			res.LoadAvg5, _ = strconv.ParseFloat(fields[1], 64)
+		}
 	}
+	extSample := sampleHostExtendedMetrics()
+	res.CPUPercent = extSample.CPUPercent
+	if res.LoadAvg5 == 0 {
+		res.LoadAvg5 = extSample.Load5m
+	}
+	res.NetRxBps = extSample.NetRxBps
+	res.NetTxBps = extSample.NetTxBps
 	if b, err := os.ReadFile("/proc/meminfo"); err == nil {
 		var totalKB, availKB uint64
 		for _, line := range strings.Split(string(b), "\n") {

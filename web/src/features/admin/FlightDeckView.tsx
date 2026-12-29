@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
+  AlertTriangle,
   Archive,
   ArrowRight,
   ArrowUpRight,
+  BarChart3,
   CheckCircle2,
   Cpu,
   Globe,
@@ -18,7 +20,7 @@ import {
 } from 'lucide-react'
 import { api, unwrap } from '@/api/client'
 import { classifyQueuedItem } from '@/lib/mail'
-import { buildRoutePath } from '@/lib/router'
+import { buildRoutePath, navigateTo } from '@/lib/router'
 import { formatPanelTimeOnly, formatRetrySchedule, resolvePanelTimeZone } from '@/lib/time'
 import { AlertBanner, Badge, Button, Card, PageHeader, SkeletonRows, TabLink, buttonClasses } from '@/components/ui'
 import { NavTab } from '@/navigation'
@@ -156,8 +158,14 @@ export function FlightDeckView({
   const host = sysQ.data?.host
   const counts = ov?.counts
   const mail24h = ov?.mail_24h
-  const sparkDelivered = (ov?.sparkline ?? []).map((p) => p.delivered)
-  const sparkBlocked = (ov?.sparkline ?? []).map((p) => p.blocked)
+  const sparkDelivered =
+    (ov?.sparkline_accurate?.length ?? 0) > 0
+      ? (ov?.sparkline_accurate ?? []).map((p) => p.confirmed_delivered + p.relayed_handoff)
+      : (ov?.sparkline ?? []).map((p) => p.delivered)
+  const sparkBlocked =
+    (ov?.sparkline_accurate?.length ?? 0) > 0
+      ? (ov?.sparkline_accurate ?? []).map((p) => p.blocked + p.failed)
+      : (ov?.sparkline ?? []).map((p) => p.blocked)
 
   const failedJobs = (jobsQ.data?.items ?? []).filter((j) => j.status === 'failed').slice(0, 3)
   const queueSample = ov?.queue_sample ?? []
@@ -179,6 +187,9 @@ export function FlightDeckView({
         }
         actions={
           <>
+            <TabLink tab="analytics" onNavigate={onNavigate} className={buttonClasses('secondary', 'sm')}>
+              <BarChart3 className="h-3.5 w-3.5" /> Mail Analytics
+            </TabLink>
             <TabLink tab="domains" onNavigate={onNavigate} className={buttonClasses('secondary', 'sm')}>
               <Globe className="h-3.5 w-3.5" /> Domains Hub
             </TabLink>
@@ -192,26 +203,45 @@ export function FlightDeckView({
       {cliErr && <AlertBanner tone="danger" onDismiss={() => setCliErr('')}>{cliErr}</AlertBanner>}
       {cliMsg && <AlertBanner tone="success" onDismiss={() => setCliMsg('')}>{cliMsg}</AlertBanner>}
 
+      {(ov?.open_alerts_count ?? 0) > 0 && (
+        <AlertBanner
+          tone={(ov?.critical_alerts_count ?? 0) > 0 ? 'danger' : 'warn'}
+          title={`${ov?.open_alerts_count} Active Mail Anomaly Alert${(ov?.open_alerts_count ?? 0) > 1 ? 's' : ''}`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {(ov?.active_alerts ?? [])
+                .slice(0, 2)
+                .map((a) => `${a.title}: ${a.summary}`)
+                .join(' · ')}
+            </span>
+            <Button variant="secondary" size="sm" onClick={() => navigateTo('analytics', 'intelligence')}>
+              <AlertTriangle className="h-3.5 w-3.5" /> Investigate Alerts
+            </Button>
+          </div>
+        </AlertBanner>
+      )}
+
       {/* Top Executive KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <TabLink
-          tab="ledger"
+          tab="analytics"
           onNavigate={onNavigate}
           className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left transition hover:border-outline hover:bg-surface-container"
         >
           <div className="min-w-0">
-            <div className="text-xs font-medium text-on-surface-variant">Deliverability (24h)</div>
+            <div className="text-xs font-medium text-on-surface-variant">Confirmed Delivery (24h)</div>
             <div className="mt-1 flex items-baseline gap-2">
               <span className="font-mono text-xl font-semibold tabular-nums text-on-success-container">
-                {mail24h && mail24h.delivered_24h + mail24h.relayed_24h + mail24h.bounced_24h + mail24h.deferred_24h > 0
-                  ? `${ov.deliverability_pct.toFixed(1)}%`
-                  : '—'}
+                {ov?.has_confirmed_data
+                  ? `${ov.confirmed_delivery_pct.toFixed(1)}%`
+                  : mail24h && mail24h.delivered_24h + mail24h.relayed_24h + mail24h.bounced_24h > 0
+                    ? `${ov.deliverability_pct.toFixed(1)}%`
+                    : '—'}
               </span>
               <span className="truncate font-mono text-xs text-on-surface-variant">
                 {mail24h
-                  ? mail24h.blocked_24h > 0
-                    ? `${mail24h.delivered_24h + mail24h.relayed_24h} delivered · ${mail24h.blocked_24h} filtered`
-                    : `${mail24h.delivered_24h + mail24h.relayed_24h} delivered`
+                  ? `${mail24h.delivered_24h} confirmed${(ov?.relay_handoff_count ?? mail24h.relayed_24h) > 0 ? ` · ${ov?.relay_handoff_count ?? mail24h.relayed_24h} relayed` : ''}${(ov?.deferred_count_24h ?? mail24h.deferred_24h) > 0 ? ` · ${ov?.deferred_count_24h ?? mail24h.deferred_24h} retrying` : ''}`
                   : '0 delivered'}
               </span>
             </div>

@@ -202,7 +202,7 @@ INSERT INTO mail_ledger (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 )
-RETURNING id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at
+RETURNING id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at, tenant_id, client_ip, client_helo, client_ptr, sasl_login, tls_used, tls_version, size_bytes, is_internal, spf_result, dkim_result, dmarc_result, recipient_count, first_attempt_at, completed_at
 `
 
 type CreateLedgerEntryParams struct {
@@ -265,6 +265,21 @@ func (q *Queries) CreateLedgerEntry(ctx context.Context, arg CreateLedgerEntryPa
 		&i.Reason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TenantID,
+		&i.ClientIp,
+		&i.ClientHelo,
+		&i.ClientPtr,
+		&i.SaslLogin,
+		&i.TlsUsed,
+		&i.TlsVersion,
+		&i.SizeBytes,
+		&i.IsInternal,
+		&i.SpfResult,
+		&i.DkimResult,
+		&i.DmarcResult,
+		&i.RecipientCount,
+		&i.FirstAttemptAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -375,7 +390,7 @@ func (q *Queries) DeleteQuarantineItemByID(ctx context.Context, id uuid.UUID) er
 }
 
 const getLedgerByMessageID = `-- name: GetLedgerByMessageID :one
-SELECT id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at FROM mail_ledger WHERE message_id = $1 ORDER BY created_at DESC LIMIT 1
+SELECT id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at, tenant_id, client_ip, client_helo, client_ptr, sasl_login, tls_used, tls_version, size_bytes, is_internal, spf_result, dkim_result, dmarc_result, recipient_count, first_attempt_at, completed_at FROM mail_ledger WHERE message_id = $1 ORDER BY created_at DESC LIMIT 1
 `
 
 func (q *Queries) GetLedgerByMessageID(ctx context.Context, messageID string) (MailLedger, error) {
@@ -402,12 +417,27 @@ func (q *Queries) GetLedgerByMessageID(ctx context.Context, messageID string) (M
 		&i.Reason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TenantID,
+		&i.ClientIp,
+		&i.ClientHelo,
+		&i.ClientPtr,
+		&i.SaslLogin,
+		&i.TlsUsed,
+		&i.TlsVersion,
+		&i.SizeBytes,
+		&i.IsInternal,
+		&i.SpfResult,
+		&i.DkimResult,
+		&i.DmarcResult,
+		&i.RecipientCount,
+		&i.FirstAttemptAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }
 
 const getLedgerByQueueID = `-- name: GetLedgerByQueueID :one
-SELECT id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at FROM mail_ledger
+SELECT id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at, tenant_id, client_ip, client_helo, client_ptr, sasl_login, tls_used, tls_version, size_bytes, is_internal, spf_result, dkim_result, dmarc_result, recipient_count, first_attempt_at, completed_at FROM mail_ledger
 WHERE stalwart_queue_id = $1 OR stalwart_queue_id = $2
 ORDER BY created_at DESC
 LIMIT 1
@@ -442,12 +472,27 @@ func (q *Queries) GetLedgerByQueueID(ctx context.Context, arg GetLedgerByQueueID
 		&i.Reason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TenantID,
+		&i.ClientIp,
+		&i.ClientHelo,
+		&i.ClientPtr,
+		&i.SaslLogin,
+		&i.TlsUsed,
+		&i.TlsVersion,
+		&i.SizeBytes,
+		&i.IsInternal,
+		&i.SpfResult,
+		&i.DkimResult,
+		&i.DmarcResult,
+		&i.RecipientCount,
+		&i.FirstAttemptAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }
 
 const getLedgerEntry = `-- name: GetLedgerEntry :one
-SELECT id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at FROM mail_ledger WHERE id = $1
+SELECT id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at, tenant_id, client_ip, client_helo, client_ptr, sasl_login, tls_used, tls_version, size_bytes, is_internal, spf_result, dkim_result, dmarc_result, recipient_count, first_attempt_at, completed_at FROM mail_ledger WHERE id = $1
 `
 
 func (q *Queries) GetLedgerEntry(ctx context.Context, id uuid.UUID) (MailLedger, error) {
@@ -474,6 +519,21 @@ func (q *Queries) GetLedgerEntry(ctx context.Context, id uuid.UUID) (MailLedger,
 		&i.Reason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TenantID,
+		&i.ClientIp,
+		&i.ClientHelo,
+		&i.ClientPtr,
+		&i.SaslLogin,
+		&i.TlsUsed,
+		&i.TlsVersion,
+		&i.SizeBytes,
+		&i.IsInternal,
+		&i.SpfResult,
+		&i.DkimResult,
+		&i.DmarcResult,
+		&i.RecipientCount,
+		&i.FirstAttemptAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -726,7 +786,7 @@ func (q *Queries) GetQuarantineItem(ctx context.Context, id uuid.UUID) (GetQuara
 const insertMailEvent = `-- name: InsertMailEvent :one
 INSERT INTO mail_events (ledger_id, stage, status, detail_json)
 VALUES ($1, $2, $3, $4)
-RETURNING id, ledger_id, stage, status, detail_json, occurred_at
+RETURNING id, ledger_id, stage, status, detail_json, occurred_at, external_event_id, source, raw_domain
 `
 
 type InsertMailEventParams struct {
@@ -751,6 +811,9 @@ func (q *Queries) InsertMailEvent(ctx context.Context, arg InsertMailEventParams
 		&i.Status,
 		&i.DetailJson,
 		&i.OccurredAt,
+		&i.ExternalEventID,
+		&i.Source,
+		&i.RawDomain,
 	)
 	return i, err
 }
@@ -789,7 +852,7 @@ func (q *Queries) ListExpiredQuarantineItems(ctx context.Context, days int32) ([
 }
 
 const listLedgerEntries = `-- name: ListLedgerEntries :many
-SELECT id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at FROM mail_ledger
+SELECT id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at, tenant_id, client_ip, client_helo, client_ptr, sasl_login, tls_used, tls_version, size_bytes, is_internal, spf_result, dkim_result, dmarc_result, recipient_count, first_attempt_at, completed_at FROM mail_ledger
 WHERE ($1::text = '' OR direction = ANY(string_to_array($1, ',')))
   AND ($2::text = '' OR final_status = ANY(string_to_array($2, ',')))
   AND (
@@ -859,6 +922,21 @@ func (q *Queries) ListLedgerEntries(ctx context.Context, arg ListLedgerEntriesPa
 			&i.Reason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TenantID,
+			&i.ClientIp,
+			&i.ClientHelo,
+			&i.ClientPtr,
+			&i.SaslLogin,
+			&i.TlsUsed,
+			&i.TlsVersion,
+			&i.SizeBytes,
+			&i.IsInternal,
+			&i.SpfResult,
+			&i.DkimResult,
+			&i.DmarcResult,
+			&i.RecipientCount,
+			&i.FirstAttemptAt,
+			&i.CompletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -871,7 +949,7 @@ func (q *Queries) ListLedgerEntries(ctx context.Context, arg ListLedgerEntriesPa
 }
 
 const listLedgerEntriesByTenant = `-- name: ListLedgerEntriesByTenant :many
-SELECT l.id, l.message_id, l.stalwart_queue_id, l.domain_id, l.domain_name, l.mailbox_id, l.mailbox_email, l.direction, l.from_addr, l.to_addrs, l.subject, l.search_text, l.route_used, l.relay_profile_id, l.spam_score, l.final_status, l.rule_id, l.reason, l.created_at, l.updated_at FROM mail_ledger l
+SELECT l.id, l.message_id, l.stalwart_queue_id, l.domain_id, l.domain_name, l.mailbox_id, l.mailbox_email, l.direction, l.from_addr, l.to_addrs, l.subject, l.search_text, l.route_used, l.relay_profile_id, l.spam_score, l.final_status, l.rule_id, l.reason, l.created_at, l.updated_at, l.tenant_id, l.client_ip, l.client_helo, l.client_ptr, l.sasl_login, l.tls_used, l.tls_version, l.size_bytes, l.is_internal, l.spf_result, l.dkim_result, l.dmarc_result, l.recipient_count, l.first_attempt_at, l.completed_at FROM mail_ledger l
 JOIN domains d ON d.id = l.domain_id
 WHERE d.tenant_id = $1
   AND ($2::text = '' OR l.direction = ANY(string_to_array($2, ',')))
@@ -945,6 +1023,21 @@ func (q *Queries) ListLedgerEntriesByTenant(ctx context.Context, arg ListLedgerE
 			&i.Reason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TenantID,
+			&i.ClientIp,
+			&i.ClientHelo,
+			&i.ClientPtr,
+			&i.SaslLogin,
+			&i.TlsUsed,
+			&i.TlsVersion,
+			&i.SizeBytes,
+			&i.IsInternal,
+			&i.SpfResult,
+			&i.DkimResult,
+			&i.DmarcResult,
+			&i.RecipientCount,
+			&i.FirstAttemptAt,
+			&i.CompletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -957,7 +1050,7 @@ func (q *Queries) ListLedgerEntriesByTenant(ctx context.Context, arg ListLedgerE
 }
 
 const listLedgerRecipients = `-- name: ListLedgerRecipients :many
-SELECT id, ledger_id, recipient_email, status, mx_host, remote_ip, smtp_code, enhanced_code, diagnostic, plain_hint, attempt_count, latency_ms, next_retry_at, updated_at FROM mail_ledger_recipients
+SELECT id, ledger_id, recipient_email, status, mx_host, remote_ip, smtp_code, enhanced_code, diagnostic, plain_hint, attempt_count, latency_ms, next_retry_at, updated_at, recipient_domain, first_attempt_at, last_attempt_at, completed_at, delivery_latency_ms FROM mail_ledger_recipients
 WHERE ledger_id = $1
 ORDER BY id ASC
 `
@@ -986,6 +1079,11 @@ func (q *Queries) ListLedgerRecipients(ctx context.Context, ledgerID uuid.UUID) 
 			&i.LatencyMs,
 			&i.NextRetryAt,
 			&i.UpdatedAt,
+			&i.RecipientDomain,
+			&i.FirstAttemptAt,
+			&i.LastAttemptAt,
+			&i.CompletedAt,
+			&i.DeliveryLatencyMs,
 		); err != nil {
 			return nil, err
 		}
@@ -998,7 +1096,7 @@ func (q *Queries) ListLedgerRecipients(ctx context.Context, ledgerID uuid.UUID) 
 }
 
 const listMailEventsByLedger = `-- name: ListMailEventsByLedger :many
-SELECT id, ledger_id, stage, status, detail_json, occurred_at FROM mail_events WHERE ledger_id = $1 ORDER BY occurred_at ASC
+SELECT id, ledger_id, stage, status, detail_json, occurred_at, external_event_id, source, raw_domain FROM mail_events WHERE ledger_id = $1 ORDER BY occurred_at ASC
 `
 
 func (q *Queries) ListMailEventsByLedger(ctx context.Context, ledgerID uuid.UUID) ([]MailEvent, error) {
@@ -1017,6 +1115,9 @@ func (q *Queries) ListMailEventsByLedger(ctx context.Context, ledgerID uuid.UUID
 			&i.Status,
 			&i.DetailJson,
 			&i.OccurredAt,
+			&i.ExternalEventID,
+			&i.Source,
+			&i.RawDomain,
 		); err != nil {
 			return nil, err
 		}
@@ -1474,7 +1575,7 @@ SET final_status = $2,
     rule_id = COALESCE($6, rule_id),
     reason = CASE WHEN $7::text <> '' THEN $7::text ELSE reason END
 WHERE id = $1
-RETURNING id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at
+RETURNING id, message_id, stalwart_queue_id, domain_id, domain_name, mailbox_id, mailbox_email, direction, from_addr, to_addrs, subject, search_text, route_used, relay_profile_id, spam_score, final_status, rule_id, reason, created_at, updated_at, tenant_id, client_ip, client_helo, client_ptr, sasl_login, tls_used, tls_version, size_bytes, is_internal, spf_result, dkim_result, dmarc_result, recipient_count, first_attempt_at, completed_at
 `
 
 type UpdateLedgerStatusParams struct {
@@ -1519,6 +1620,21 @@ func (q *Queries) UpdateLedgerStatus(ctx context.Context, arg UpdateLedgerStatus
 		&i.Reason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TenantID,
+		&i.ClientIp,
+		&i.ClientHelo,
+		&i.ClientPtr,
+		&i.SaslLogin,
+		&i.TlsUsed,
+		&i.TlsVersion,
+		&i.SizeBytes,
+		&i.IsInternal,
+		&i.SpfResult,
+		&i.DkimResult,
+		&i.DmarcResult,
+		&i.RecipientCount,
+		&i.FirstAttemptAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -1541,7 +1657,7 @@ ON CONFLICT (ledger_id, recipient_email) DO UPDATE SET
     attempt_count = GREATEST(mail_ledger_recipients.attempt_count, EXCLUDED.attempt_count),
     latency_ms = CASE WHEN EXCLUDED.latency_ms > 0 THEN EXCLUDED.latency_ms ELSE mail_ledger_recipients.latency_ms END,
     next_retry_at = COALESCE(EXCLUDED.next_retry_at, mail_ledger_recipients.next_retry_at)
-RETURNING id, ledger_id, recipient_email, status, mx_host, remote_ip, smtp_code, enhanced_code, diagnostic, plain_hint, attempt_count, latency_ms, next_retry_at, updated_at
+RETURNING id, ledger_id, recipient_email, status, mx_host, remote_ip, smtp_code, enhanced_code, diagnostic, plain_hint, attempt_count, latency_ms, next_retry_at, updated_at, recipient_domain, first_attempt_at, last_attempt_at, completed_at, delivery_latency_ms
 `
 
 type UpsertLedgerRecipientParams struct {
@@ -1590,6 +1706,11 @@ func (q *Queries) UpsertLedgerRecipient(ctx context.Context, arg UpsertLedgerRec
 		&i.LatencyMs,
 		&i.NextRetryAt,
 		&i.UpdatedAt,
+		&i.RecipientDomain,
+		&i.FirstAttemptAt,
+		&i.LastAttemptAt,
+		&i.CompletedAt,
+		&i.DeliveryLatencyMs,
 	)
 	return i, err
 }

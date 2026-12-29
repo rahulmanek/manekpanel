@@ -434,9 +434,29 @@ if [[ -f "${PANEL_ENV}" ]]; then
   source "${PANEL_ENV}"
   set +a
 fi
+
+BACKUP_DB_FILE=""
+if [[ -n "${PANEL_DATABASE_URL:-}" ]] && command -v pg_dump >/dev/null 2>&1; then
+  BACKUP_DB_FILE="/var/backups/manekpanel/pre-update-db-$(date +%Y%m%d-%H%M%S).dump"
+  log "Taking pre-migration PostgreSQL backup -> ${BACKUP_DB_FILE}..."
+  if pg_dump --format=custom --no-owner --no-privileges --file="${BACKUP_DB_FILE}" "${PANEL_DATABASE_URL}" >>"${LOG_FILE}" 2>&1; then
+    chmod 0600 "${BACKUP_DB_FILE}"
+    # Retain only the 5 most recent pre-update DB dumps
+    ls -t /var/backups/manekpanel/pre-update-db-*.dump 2>/dev/null | tail -n +6 | xargs -r rm -f || true
+    ok "Pre-migration database snapshot saved (${BACKUP_DB_FILE})"
+  else
+    warn "Pre-migration pg_dump failed; restarting previous services before aborting..."
+    systemctl start manekpanel-sftp manekpanel-api || true
+    die "Pre-migration PostgreSQL backup failed. Check ${LOG_FILE}."
+  fi
+fi
+
 "${STAGE_DIR}/bin/manekpanel" migrate || {
   warn "Migration failed; restarting previous services..."
   systemctl start manekpanel-sftp manekpanel-api || true
+  if [[ -n "${BACKUP_DB_FILE}" && -f "${BACKUP_DB_FILE}" ]]; then
+    die "Database migration failed. Pre-migration dump preserved at ${BACKUP_DB_FILE}. Check ${LOG_FILE}."
+  fi
   die "Database migration failed. Check ${LOG_FILE}."
 }
 
@@ -489,6 +509,9 @@ tries=0
 until curl -fsS "http://${listen_addr}/api/v1/auth/status" >/dev/null 2>&1; do
   tries=$((tries + 1))
   if [[ ${tries} -gt 30 ]]; then
+    if [[ -n "${BACKUP_DB_FILE}" && -f "${BACKUP_DB_FILE}" ]]; then
+      die "manekpanel-api failed health check on http://${listen_addr}. Rollback BOTH DB (migrations may alter column scans) & binaries: pg_restore --clean --if-exists -d \"\$PANEL_DATABASE_URL\" \"${BACKUP_DB_FILE}\" && cp -f ${BACKUP_BIN_DIR}/* ${BIN_DIR}/ && systemctl restart manekpanel-agent manekpanel-sftp manekpanel-api"
+    fi
     die "manekpanel-api failed health check on http://${listen_addr}. Restore backup: cp -f ${BACKUP_BIN_DIR}/* ${BIN_DIR}/ && systemctl restart manekpanel-agent manekpanel-sftp manekpanel-api"
   fi
   sleep 1

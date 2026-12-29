@@ -80,10 +80,12 @@ sudo manekpanel update --from-source       # Compile from git source in /opt/man
 ```
 
 What `manekpanel update` preserves automatically:
-- Backs up your previous 4 binaries into `/var/backups/manekpanel/prev-bin/` before swapping.
+- Backs up your previous 4 binaries into `/var/backups/manekpanel/prev-bin/` and takes a pre-migration PostgreSQL custom dump (`/var/backups/manekpanel/pre-update-db-*.dump`, retaining the latest 5 dumps) before running schema migrations.
 - Keeps Stalwart Mail, Nginx, PostgreSQL, MariaDB, and PHP-FPM running (zero dropped mail).
 - Preserves `/etc/manekpanel/*.env`, database data, Stalwart mail data (`/var/lib/stalwart-mail/data`), custom Nginx vhosts, and UI `system_settings`.
 - Blocks cleanly if an active cPanel mail migration is running (`--force` to override), applies new SQL migrations via `manekpanel migrate`, restarts services in order, and verifies `/api/v1/auth/status` + `manekpanel doctor`.
+
+> **Rollback Note (Schema Migrations):** Migrations `0008`–`0010` add analytics columns/triggers across `mail_ledger`, `mail_ledger_recipients`, and `mail_events`, and there are no automatic down-migrations. If reverting binaries after an upgrade, restore the paired pre-upgrade PostgreSQL snapshot alongside the previous binaries (`systemctl stop manekpanel-api manekpanel-sftp`, `source /etc/manekpanel/manekpanel.env && pg_restore --clean --if-exists -d "$PANEL_DATABASE_URL" /var/backups/manekpanel/pre-update-db-<timestamp>.dump`, restore `/var/backups/manekpanel/prev-bin/*`, then restart services).
 
 If upgrading from an older v1.0.0 server where `/usr/local/bin/manekpanel-update` does not exist yet, bootstrap once with:
 ```bash

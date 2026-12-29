@@ -44,6 +44,7 @@ const SLUG_TO_SUB_TAB: Partial<Record<NavTab, Record<string, string>>> = Object.
 )
 
 export const DEFAULT_SUB_TAB: Partial<Record<NavTab, string>> = {
+  analytics: 'traffic',
   settings: 'identity',
   relays: 'profiles',
   rules: 'policies',
@@ -167,6 +168,7 @@ export function handleSpaLinkClick(
 
 const PAGE_TITLES: Record<NavTab, string> = {
   overview: 'Overview',
+  analytics: 'Mail Analytics',
   ledger: 'Track Delivery',
   queue: 'Mail Queue',
   quarantine: 'Quarantine',
@@ -189,6 +191,14 @@ const PAGE_TITLES: Record<NavTab, string> = {
 }
 
 const SUB_TAB_TITLES: Partial<Record<NavTab, Record<string, string>>> = {
+  analytics: {
+    traffic: 'Traffic & Deliverability',
+    domains: 'Domains & Mailboxes',
+    providers: 'Providers, MX & SMTP',
+    security: 'Security & Auth',
+    infrastructure: 'Infrastructure',
+    intelligence: 'Intelligence & Reports',
+  },
   domains: {
     trash: 'Trash',
   },

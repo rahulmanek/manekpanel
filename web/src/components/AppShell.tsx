@@ -5,6 +5,7 @@ import {
   AppWindow,
   Archive,
   ArrowRightLeft,
+  BarChart3,
   ChevronRight,
   Clock,
   Cpu,
@@ -38,6 +39,7 @@ import { DEEP_SEARCH_ITEMS } from 'virtual:panel-search-index'
 
 const NAV_ICONS: Record<NavTab, LucideIcon> = {
   overview: LayoutGrid,
+  analytics: BarChart3,
   ledger: Activity,
   queue: Clock,
   quarantine: ShieldAlert,

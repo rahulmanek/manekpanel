@@ -17,6 +17,7 @@ import (
 	"github.com/rahulmanek/manekpanel/internal/mail/diag"
 	"github.com/rahulmanek/manekpanel/internal/mail/hooks"
 	"github.com/rahulmanek/manekpanel/internal/mail/relay"
+	"github.com/rahulmanek/manekpanel/internal/mail/stalwart"
 	"github.com/rahulmanek/manekpanel/internal/mail/telemetry"
 	"github.com/rahulmanek/manekpanel/internal/web/nginx"
 )
@@ -85,13 +86,19 @@ func (s *server) registerHookAndClientRoutes() {
 			http.Error(w, "read err", http.StatusBadRequest)
 			return
 		}
+		if s.cfg.HookBearerSecret != "" && !stalwart.VerifyWebhookSignature(s.cfg.HookBearerSecret, rawBody, r.Header.Get("X-Signature")) {
+			log.Printf("stalwart telemetry invalid X-Signature HMAC")
+			http.Error(w, "invalid signature", http.StatusUnauthorized)
+			return
+		}
+		secCount := s.ingestSecurityTelemetryBatch(r.Context(), rawBody)
 		events, err := telemetry.ParseStalwartPayload(rawBody)
-		if err != nil {
+		if err != nil && secCount == 0 {
 			log.Printf("stalwart telemetry bad json: %v", err)
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
-		processed := 0
+		processed := secCount
 		for _, ev := range events {
 			if s.ingestStalwartTelemetryEvent(r.Context(), ev) {
 				processed++
@@ -350,12 +357,25 @@ func (s *server) handleRelayWebhook(w http.ResponseWriter, r *http.Request, prov
 			continue
 		}
 		detail, _ := json.Marshal(ev)
-		_, _ = s.store.Q.InsertMailEvent(r.Context(), db.InsertMailEventParams{
-			LedgerID:   ledger.ID,
-			Stage:      "relay_webhook",
-			Status:     ev.Canonical,
-			DetailJson: detail,
+		evTime := time.Now().UTC()
+		if ev.TimestampUnix > 1500000000 {
+			evTime = time.Unix(ev.TimestampUnix, 0).UTC()
+		}
+		extID := fmt.Sprintf("%s:%s:%s:%s:%d", provider, ev.MessageID, ev.Canonical, strings.ToLower(strings.TrimSpace(ev.Recipient)), ev.TimestampUnix)
+		insertedRows, _ := s.store.Q.InsertMailEventIdempotent(r.Context(), db.InsertMailEventIdempotentParams{
+			LedgerID:        ledger.ID,
+			Stage:           "relay_webhook",
+			Status:          ev.Canonical,
+			DetailJson:      detail,
+			ExternalEventID: extID,
+			Source:          "relay_" + provider,
+			RawDomain:       ledger.DomainName,
+			OccurredAt:      evTime,
 		})
+		if insertedRows == 0 && ev.TimestampUnix > 0 {
+			// Duplicate relay webhook replay; ignore to protect metrics and counts.
+			continue
+		}
 
 		// Engagement events (opened, click, unsubscribed, proxy_open, etc.) are logged
 		// for audit visibility without mutating delivery verdict or recipient status.
@@ -373,13 +393,34 @@ func (s *server) handleRelayWebhook(w http.ResponseWriter, r *http.Request, prov
 			if ev.Canonical == "bounced" || ev.Canonical == "deferred" || ev.Canonical == "spam_complaint" {
 				hint = diag.ExplainSMTP(0, "", ev.Reason).Summary
 			}
-			_, _ = s.store.Q.UpsertLedgerRecipient(r.Context(), db.UpsertLedgerRecipientParams{
-				LedgerID:     ledger.ID,
-				Lower:        strings.ToLower(strings.TrimSpace(rcptAddr)),
-				Status:       ev.Canonical,
-				Diagnostic:   ev.Reason,
-				PlainHint:    hint,
-				AttemptCount: 1,
+			isTerm := ev.Canonical == "delivered" || ev.Canonical == "bounced"
+			var completedAt pgtype.Timestamptz
+			var delivLat int32
+			if isTerm {
+				completedAt = pgtype.Timestamptz{Time: evTime, Valid: true}
+				delivLat = clampDeliveryLatencyMs(evTime, ledger.CreatedAt, 0)
+			}
+			_, _ = s.store.Q.UpsertLedgerRecipientTelemetry(r.Context(), db.UpsertLedgerRecipientTelemetryParams{
+				LedgerID:          ledger.ID,
+				RecipientEmail:    strings.ToLower(strings.TrimSpace(rcptAddr)),
+				Status:            ev.Canonical,
+				MxHost:            "",
+				RemoteIp:          "",
+				SmtpCode:          0,
+				EnhancedCode:      telemetry.ParseEnhancedSMTPCode(ev.Reason),
+				Diagnostic:        ev.Reason,
+				PlainHint:         hint,
+				AttemptDelta:      0,
+				MinAttempts:       1,
+				LatencyMs:         0,
+				AttemptAt:         pgtype.Timestamptz{Time: evTime, Valid: true},
+				CompletedAt:       completedAt,
+				DeliveryLatencyMs: delivLat,
+			})
+			_ = s.store.Q.TouchLedgerTimingAndTenant(r.Context(), db.TouchLedgerTimingAndTenantParams{
+				IsTerminal:  isTerm,
+				CompletedAt: completedAt,
+				ID:          ledger.ID,
 			})
 		}
 
@@ -411,169 +452,7 @@ func (s *server) handleRelayWebhook(w http.ResponseWriter, r *http.Request, prov
 }
 
 func (s *server) ingestStalwartTelemetryEvent(ctx context.Context, ev telemetry.RawEvent) bool {
-	var ledger db.MailLedger
-	var found bool
-	if ev.QueueIDHex != "" || ev.QueueIDDec != "" {
-		if l, err := s.store.Q.GetLedgerByQueueID(ctx, db.GetLedgerByQueueIDParams{
-			StalwartQueueID:   ev.QueueIDHex,
-			StalwartQueueID_2: ev.QueueIDDec,
-		}); err == nil {
-			ledger = l
-			found = true
-		}
-	}
-	if !found && ev.MessageID != "" {
-		if l, err := s.store.Q.GetLedgerByMessageID(ctx, ev.MessageID); err == nil {
-			ledger = l
-			found = true
-		}
-	}
-	if !found && isSystemTelemetryEvent(ev) {
-		qid := strings.TrimSpace(ev.QueueIDHex)
-		if qid == "" {
-			qid = strings.TrimSpace(ev.QueueIDDec)
-		}
-		if qid != "" {
-			toList := ev.To
-			if len(toList) == 0 && strings.TrimSpace(ev.Recipient) != "" {
-				toList = []string{strings.TrimSpace(ev.Recipient)}
-			}
-			fromAddr := strings.TrimSpace(ev.From)
-			if fromAddr == "" {
-				host := s.cfg.Hostname
-				if host == "" {
-					host = "localhost"
-				}
-				fromAddr = "mailer-daemon@" + host
-			}
-			routeUsed, relayPG := s.systemMailRoute(ctx)
-			created, cErr := s.store.Q.CreateLedgerEntry(ctx, db.CreateLedgerEntryParams{
-				MessageID:       strings.TrimSpace(ev.MessageID),
-				StalwartQueueID: qid,
-				Direction:       "system",
-				FromAddr:        fromAddr,
-				ToAddrs:         toList,
-				Subject:         systemTelemetrySubject(ev, fromAddr),
-				RouteUsed:       routeUsed,
-				RelayProfileID:  relayPG,
-				FinalStatus:     "queued",
-			})
-			if cErr == nil {
-				ledger = created
-				found = true
-			}
-		}
-	}
-	if !found {
-		return false
-	}
-
-	isRelay := ledger.RouteUsed != "" && ledger.RouteUsed != "direct"
-	stage, stStatus, rcptStatus, reasonOverride := mapTelemetryEvent(ev, ledger.RouteUsed, isRelay)
-	if stage == "" {
-		return false
-	}
-
-	detailMap := map[string]any{
-		"type":       ev.Type,
-		"queue_id":   ev.QueueIDHex,
-		"hostname":   ev.Hostname,
-		"host_list":  ev.HostList,
-		"ips":        ev.IPs,
-		"code":       ev.Code,
-		"details":    ev.Details,
-		"reason":     ev.Reason,
-		"elapsed_ms": ev.ElapsedMs,
-		"next_retry": ev.NextRetry,
-	}
-	detailJSON, _ := json.Marshal(detailMap)
-	_, _ = s.store.Q.InsertMailEvent(ctx, db.InsertMailEventParams{
-		LedgerID:   ledger.ID,
-		Stage:      stage,
-		Status:     stStatus,
-		DetailJson: detailJSON,
-	})
-
-	targets := ev.To
-	if len(targets) == 0 && ev.Recipient != "" {
-		targets = []string{ev.Recipient}
-	}
-	if len(targets) == 0 && (rcptStatus != "" || ev.Hostname != "" || len(ev.IPs) > 0) {
-		targets = ledger.ToAddrs
-	}
-
-	rawDiag := strings.TrimSpace(ev.Details)
-	if rawDiag == "" {
-		rawDiag = reasonOverride
-	}
-	var hint string
-	if rcptStatus == "bounced" || rcptStatus == "deferred" || stStatus == "error" {
-		hint = diag.ExplainSMTP(ev.Code, "", rawDiag).Summary
-	}
-	ipStr := strings.Join(ev.IPs, ", ")
-	var retryTS pgtype.Timestamptz
-	if ev.NextRetry != "" {
-		if t, err := time.Parse(time.RFC3339, ev.NextRetry); err == nil {
-			retryTS = pgtype.Timestamptz{Time: t, Valid: true}
-		}
-	}
-
-	if rcptStatus != "" {
-		for _, t := range targets {
-			addr := strings.ToLower(strings.TrimSpace(t))
-			if addr == "" {
-				continue
-			}
-			attempts := int32(0)
-			if ev.Type == "delivery.attempt-start" || rcptStatus == "delivered" || rcptStatus == "bounced" || rcptStatus == "deferred" || rcptStatus == "relayed" {
-				attempts = 1
-			}
-			_, _ = s.store.Q.UpsertLedgerRecipient(ctx, db.UpsertLedgerRecipientParams{
-				LedgerID:     ledger.ID,
-				Lower:        addr,
-				Status:       rcptStatus,
-				MxHost:       ev.Hostname,
-				RemoteIp:     ipStr,
-				SmtpCode:     int32(ev.Code),
-				EnhancedCode: "",
-				Diagnostic:   rawDiag,
-				PlainHint:    hint,
-				AttemptCount: attempts,
-				LatencyMs:    int32(ev.ElapsedMs),
-				NextRetryAt:  retryTS,
-			})
-		}
-	}
-
-	rcpts, err := s.store.Q.ListLedgerRecipients(ctx, ledger.ID)
-	overall := ledger.FinalStatus
-	if err == nil && len(rcpts) > 0 {
-		if computed := telemetry.ComputeOverallStatus(rcpts, ledger.RouteUsed); computed != "" {
-			overall = computed
-		}
-	} else if rcptStatus != "" {
-		overall = rcptStatus
-	}
-
-	reasonOut := ""
-	if rcptStatus == "bounced" || rcptStatus == "deferred" || rcptStatus == "relayed" || rcptStatus == "delivered" {
-		reasonOut = rawDiag
-	}
-	if overall != ledger.FinalStatus || reasonOut != "" {
-		_, _ = s.store.Q.UpdateLedgerStatus(ctx, db.UpdateLedgerStatusParams{
-			ID:          ledger.ID,
-			FinalStatus: overall,
-			Reason:      reasonOut,
-		})
-	}
-
-	s.broadcastLedgerEvent(map[string]any{
-		"type":      "telemetry_event",
-		"ledger_id": ledger.ID,
-		"stage":     stage,
-		"status":    overall,
-	})
-	return true
+	return s.ingestStalwartTelemetryEnhanced(ctx, ev)
 }
 
 func mapTelemetryEvent(ev telemetry.RawEvent, routeUsed string, isRelay bool) (stage, stageStatus, rcptStatus, reasonOverride string) {
@@ -592,6 +471,32 @@ func mapTelemetryEvent(ev telemetry.RawEvent, routeUsed string, isRelay bool) (s
 		return "network_connect", "error", "deferred", "TCP connection error"
 	case "delivery.attempt-start":
 		return "smtp_transaction", "delivering", "delivering", ""
+	case "delivery.attempt-end":
+		return "smtp_transaction", "info", "", ""
+	case "delivery.start-tls":
+		return "smtp_transaction", "tls_ok", "", ""
+	case "delivery.start-tls-unavailable":
+		return "smtp_transaction", "info", "", "STARTTLS unavailable on remote MX"
+	case "delivery.start-tls-error", "delivery.implicit-tls-error":
+		return "smtp_transaction", "error", "deferred", "TLS negotiation error with remote server"
+	case "delivery.mx-lookup-failed":
+		return "mx_lookup", "error", "deferred", "MX DNS lookup failed"
+	case "delivery.null-mx":
+		return "mx_lookup", "bounced", "bounced", "Destination domain advertises Null MX (RFC 7505)"
+	case "delivery.greeting-failed":
+		return "network_connect", "error", "deferred", "Remote SMTP banner/greeting failed"
+	case "delivery.auth-failed":
+		return "smtp_transaction", "error", "deferred", "Remote SMTP authentication failed"
+	case "delivery.rate-limit-exceeded", "delivery.concurrency-limit-exceeded":
+		return "delivery_verdict", "deferred", "deferred", "Rate-limited or concurrency-limited by destination server"
+	case "delivery.rcpt-to-failed":
+		return "smtp_transaction", "deferred", "deferred", "Temporary recipient failure during SMTP transaction"
+	case "delivery.double-bounce":
+		return "dsn_bounce", "bounced", "bounced", "Undeliverable bounce notice (double bounce)"
+	case "queue.message-queued":
+		return "queued", "info", "queued", "Queued for delivery"
+	case "queue.rate-limit-exceeded", "queue.concurrency-limit-exceeded":
+		return "delivery_verdict", "deferred", "deferred", "Queue delivery rate/concurrency limit exceeded; retrying"
 	case "delivery.mail-from", "delivery.rcpt-to":
 		if ev.Code >= 500 {
 			return "smtp_transaction", "bounced", "bounced", ""

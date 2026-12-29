@@ -1,5 +1,6 @@
 export type NavTab =
   | 'overview'
+  | 'analytics'
   | 'ledger'
   | 'queue'
   | 'quarantine'
@@ -44,6 +45,7 @@ const ALL_ROLES: UserRole[] = ['owner', 'admin', 'tenant', 'readonly']
 export const NAV_ITEMS: NavItem[] = [
   // Mail Monitor
   { id: 'overview', label: 'Overview', group: 'Mail Monitor', keywords: ['overview', 'dashboard', 'home', 'triage'], roles: ADMIN_ROLES },
+  { id: 'analytics', label: 'Mail Analytics', group: 'Mail Monitor', keywords: ['analytics', 'deliverability', 'bounce', 'latency', 'providers', 'mx', 'spf', 'dkim', 'dmarc', 'reports', 'alerts', 'anomalies'], roles: ALL_ROLES },
   { id: 'ledger', label: 'Mail Activity', subLabel: 'Track Delivery', group: 'Mail Monitor', keywords: ['sse', 'logs', 'delivery', 'history', 'track'], roles: ALL_ROLES },
   { id: 'queue', label: 'Mail Queue', subLabel: 'Mail Queue', group: 'Mail Monitor', keywords: ['smtp', 'deferred', 'retry'], roles: ADMIN_ROLES, railHidden: true, railParent: 'ledger' },
   { id: 'quarantine', label: 'Quarantine', subLabel: 'Quarantine', group: 'Mail Monitor', keywords: ['held', 'release', 'spam', 'inspect'], roles: ALL_ROLES, railHidden: true, railParent: 'ledger' },

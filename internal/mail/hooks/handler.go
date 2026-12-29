@@ -64,12 +64,14 @@ func (r *HookRequest) UnmarshalJSON(data []byte) error {
 			Headers  json.RawMessage `json:"headers"`
 			Body     string          `json:"body"`
 			Contents string          `json:"contents"`
+			Size     int64           `json:"size"`
 		} `json:"message"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
 
+	tlsUsed, tlsVersion := parseHookTLS(raw.Context.TLS)
 	r.Context = HookContext{
 		SessionID:      raw.Context.SessionID,
 		Stage:          raw.Context.Stage,
@@ -77,6 +79,8 @@ func (r *HookRequest) UnmarshalJSON(data []byte) error {
 		ClientHostname: raw.Context.ClientHostname,
 		Listener:       raw.Context.Listener,
 		SASLLogin:      raw.Context.SASLLogin,
+		TLS:            tlsUsed,
+		TLSVersion:     tlsVersion,
 	}
 	if raw.Context.Client != nil {
 		if r.Context.ClientIP == "" {
@@ -84,6 +88,9 @@ func (r *HookRequest) UnmarshalJSON(data []byte) error {
 		}
 		if r.Context.ClientHostname == "" {
 			r.Context.ClientHostname = raw.Context.Client.HELO
+		}
+		if r.Context.ClientPTR == "" {
+			r.Context.ClientPTR = raw.Context.Client.PTR
 		}
 	}
 	if raw.Context.SASL != nil && r.Context.SASLLogin == "" {
@@ -119,6 +126,7 @@ func (r *HookRequest) UnmarshalJSON(data []byte) error {
 		msg := &HookMessage{
 			Headers: map[string][]string{},
 			Body:    raw.Message.Body,
+			Size:    raw.Message.Size,
 		}
 		if msg.Body == "" && raw.Message.Contents != "" {
 			// Stalwart sends full raw RFC 5322 contents; parse headers if headers map wasn't populated.
@@ -128,6 +136,9 @@ func (r *HookRequest) UnmarshalJSON(data []byte) error {
 					msg.Headers[k] = v
 				}
 			}
+		}
+		if msg.Size <= 0 && msg.Body != "" {
+			msg.Size = int64(len(msg.Body))
 		}
 		if len(raw.Message.Headers) > 0 {
 			var mapHdr map[string][]string
@@ -156,9 +167,11 @@ type HookContext struct {
 	Stage          string `json:"stage"` // connect, ehlo, mail, rcpt, data
 	ClientIP       string `json:"client_ip"`
 	ClientHostname string `json:"client_hostname"`
+	ClientPTR      string `json:"client_ptr,omitempty"`
 	Listener       string `json:"listener"`
 	SASLLogin      string `json:"sasl_login,omitempty"`
 	TLS            bool   `json:"tls"`
+	TLSVersion     string `json:"tls_version,omitempty"`
 }
 
 type HookEnvelope struct {
@@ -169,6 +182,7 @@ type HookEnvelope struct {
 type HookMessage struct {
 	Headers map[string][]string `json:"headers"`
 	Body    string              `json:"body"`
+	Size    int64               `json:"size,omitempty"`
 }
 
 type HookModification struct {
@@ -233,6 +247,16 @@ type LedgerOutcome struct {
 	Stage          string
 	Reason         string
 	Detail         map[string]any
+	ClientIP       string
+	ClientHELO     string
+	ClientPTR      string
+	SASLLogin      string
+	TLSUsed        bool
+	TLSVersion     string
+	SizeBytes      int64
+	SPFResult      string
+	DKIMResult     string
+	DMARCResult    string
 }
 
 type QuarantineInput struct {
@@ -336,6 +360,8 @@ func (p *Processor) Process(ctx context.Context, req HookRequest) (HookResponse,
 		ClientIP:   req.Context.ClientIP,
 	}
 	var subject, msgID string
+	var sizeBytes int64
+	var authRes AuthResults
 	var rawEML []byte
 	if req.Message != nil {
 		msgCtx.Headers = req.Message.Headers
@@ -343,10 +369,45 @@ func (p *Processor) Process(ctx context.Context, req HookRequest) (HookResponse,
 		msgID = cleanMsgID(firstHeader(req.Message.Headers, "Message-ID"))
 		msgCtx.Subject = subject
 		msgCtx.Body = req.Message.Body
-		msgCtx.SizeBytes = int64(len(req.Message.Body))
+		sizeBytes = req.Message.Size
+		if sizeBytes <= 0 {
+			sizeBytes = int64(len(req.Message.Body))
+		}
+		msgCtx.SizeBytes = sizeBytes
 		msgCtx.SpamScore = parseSpamScore(req.Message.Headers)
+		authRes = ExtractAuthResults(req.Message.Headers)
 		rawEML = buildRawEML(req.Message)
 		msgCtx.AttachmentExts = extractAttachmentExts(rawEML)
+	}
+
+	makeOutcome := func(status, stage, reason string, ruleID *uuid.UUID, detail map[string]any) LedgerOutcome {
+		return LedgerOutcome{
+			MessageID:      msgID,
+			SessionID:      req.Context.SessionID,
+			MailboxID:      mbPtr,
+			Direction:      dir,
+			FromAddr:       req.Envelope.MailFrom,
+			ToAddrs:        req.Envelope.RcptTo,
+			Subject:        subject,
+			RouteUsed:      routeUsed,
+			RelayProfileID: relayID,
+			SpamScore:      msgCtx.SpamScore,
+			FinalStatus:    status,
+			RuleID:         ruleID,
+			Stage:          stage,
+			Reason:         reason,
+			Detail:         detail,
+			ClientIP:       req.Context.ClientIP,
+			ClientHELO:     req.Context.ClientHostname,
+			ClientPTR:      req.Context.ClientPTR,
+			SASLLogin:      req.Context.SASLLogin,
+			TLSUsed:        req.Context.TLS,
+			TLSVersion:     req.Context.TLSVersion,
+			SizeBytes:      sizeBytes,
+			SPFResult:      authRes.SPF,
+			DKIMResult:     authRes.DKIM,
+			DMARCResult:    authRes.DMARC,
+		}
 	}
 
 	var rtMeta MailboxRuntime
@@ -357,20 +418,7 @@ func (p *Processor) Process(ctx context.Context, req HookRequest) (HookResponse,
 			hasRT = true
 			if found && !rtMeta.IsActive {
 				if req.Context.Stage == "data" {
-					_, _ = p.store.RecordHookOutcome(ctx, LedgerOutcome{
-						MessageID:      msgID,
-						SessionID:      req.Context.SessionID,
-						MailboxID:      mbPtr,
-						Direction:      dir,
-						FromAddr:       req.Envelope.MailFrom,
-						ToAddrs:        req.Envelope.RcptTo,
-						Subject:        subject,
-						RouteUsed:      routeUsed,
-						RelayProfileID: relayID,
-						FinalStatus:    "blocked",
-						Stage:          "data",
-						Reason:         "Mailbox is suspended",
-					})
+					_, _ = p.store.RecordHookOutcome(ctx, makeOutcome("blocked", "data", "Mailbox is suspended", nil, nil))
 				}
 				return HookResponse{
 					Action: "reject",
@@ -384,20 +432,13 @@ func (p *Processor) Process(ctx context.Context, req HookRequest) (HookResponse,
 			if dir == rules.DirectionOutbound && req.Context.Stage == "data" && found && rtMeta.MaxSendsPerHour > 0 {
 				allowed, count, limErr := rtStore.IncrementHourlySend(ctx, mbID, rtMeta.MaxSendsPerHour)
 				if limErr == nil && !allowed {
-					_, _ = p.store.RecordHookOutcome(ctx, LedgerOutcome{
-						MessageID:      msgID,
-						SessionID:      req.Context.SessionID,
-						MailboxID:      mbPtr,
-						Direction:      dir,
-						FromAddr:       req.Envelope.MailFrom,
-						ToAddrs:        req.Envelope.RcptTo,
-						Subject:        subject,
-						RouteUsed:      routeUsed,
-						RelayProfileID: relayID,
-						FinalStatus:    "rate_limited",
-						Stage:          "data",
-						Reason:         fmt.Sprintf("Hourly outbound limit exceeded (%d/%d)", count, rtMeta.MaxSendsPerHour),
-					})
+					_, _ = p.store.RecordHookOutcome(ctx, makeOutcome(
+						"rate_limited",
+						"data",
+						fmt.Sprintf("Hourly outbound limit exceeded (%d/%d)", count, rtMeta.MaxSendsPerHour),
+						nil,
+						nil,
+					))
 					return HookResponse{
 						Action: "reject",
 						Response: &HookRejectResponse{
@@ -423,22 +464,13 @@ func (p *Processor) Process(ctx context.Context, req HookRequest) (HookResponse,
 	// Non-data stages only log & block if a sender/recipient rule triggers early.
 	if req.Context.Stage != "data" {
 		if eval.Decision == rules.DecisionBlock {
-			_, _ = p.store.RecordHookOutcome(ctx, LedgerOutcome{
-				MessageID:      msgID,
-				SessionID:      req.Context.SessionID,
-				MailboxID:      mbPtr,
-				Direction:      dir,
-				FromAddr:       req.Envelope.MailFrom,
-				ToAddrs:        req.Envelope.RcptTo,
-				Subject:        subject,
-				RouteUsed:      routeUsed,
-				RelayProfileID: relayID,
-				FinalStatus:    "blocked",
-				RuleID:         matchedRulePtr,
-				Stage:          req.Context.Stage,
-				Reason:         eval.Reason,
-				Detail:         map[string]any{"rule_name": eval.MatchedRuleName, "client_ip": req.Context.ClientIP},
-			})
+			_, _ = p.store.RecordHookOutcome(ctx, makeOutcome(
+				"blocked",
+				req.Context.Stage,
+				eval.Reason,
+				matchedRulePtr,
+				map[string]any{"rule_name": eval.MatchedRuleName, "client_ip": req.Context.ClientIP},
+			))
 			return HookResponse{
 				Action: "reject",
 				Response: &HookRejectResponse{
@@ -455,23 +487,13 @@ func (p *Processor) Process(ctx context.Context, req HookRequest) (HookResponse,
 	// Data stage: evaluate rules and record the outcome in mail_ledger.
 	switch eval.Decision {
 	case rules.DecisionBlock:
-		_, _ = p.store.RecordHookOutcome(ctx, LedgerOutcome{
-			MessageID:      msgID,
-			SessionID:      req.Context.SessionID,
-			MailboxID:      mbPtr,
-			Direction:      dir,
-			FromAddr:       req.Envelope.MailFrom,
-			ToAddrs:        req.Envelope.RcptTo,
-			Subject:        subject,
-			RouteUsed:      routeUsed,
-			RelayProfileID: relayID,
-			SpamScore:      msgCtx.SpamScore,
-			FinalStatus:    "blocked",
-			RuleID:         matchedRulePtr,
-			Stage:          "data",
-			Reason:         eval.Reason,
-			Detail:         map[string]any{"rule_name": eval.MatchedRuleName, "headers": msgCtx.Headers},
-		})
+		_, _ = p.store.RecordHookOutcome(ctx, makeOutcome(
+			"blocked",
+			"data",
+			eval.Reason,
+			matchedRulePtr,
+			map[string]any{"rule_name": eval.MatchedRuleName, "headers": msgCtx.Headers},
+		))
 		return HookResponse{
 			Action: "reject",
 			Response: &HookRejectResponse{
@@ -483,43 +505,23 @@ func (p *Processor) Process(ctx context.Context, req HookRequest) (HookResponse,
 		}, nil
 
 	case rules.DecisionDiscard:
-		_, _ = p.store.RecordHookOutcome(ctx, LedgerOutcome{
-			MessageID:      msgID,
-			SessionID:      req.Context.SessionID,
-			MailboxID:      mbPtr,
-			Direction:      dir,
-			FromAddr:       req.Envelope.MailFrom,
-			ToAddrs:        req.Envelope.RcptTo,
-			Subject:        subject,
-			RouteUsed:      routeUsed,
-			RelayProfileID: relayID,
-			SpamScore:      msgCtx.SpamScore,
-			FinalStatus:    "discarded",
-			RuleID:         matchedRulePtr,
-			Stage:          "data",
-			Reason:         eval.Reason,
-			Detail:         map[string]any{"rule_name": eval.MatchedRuleName, "policy_name": eval.MatchedPolicyName},
-		})
+		_, _ = p.store.RecordHookOutcome(ctx, makeOutcome(
+			"discarded",
+			"data",
+			eval.Reason,
+			matchedRulePtr,
+			map[string]any{"rule_name": eval.MatchedRuleName, "policy_name": eval.MatchedPolicyName},
+		))
 		return HookResponse{Action: "discard"}, nil
 
 	case rules.DecisionQuarantine:
-		ledgerID, err := p.store.RecordHookOutcome(ctx, LedgerOutcome{
-			MessageID:      msgID,
-			SessionID:      req.Context.SessionID,
-			MailboxID:      mbPtr,
-			Direction:      dir,
-			FromAddr:       req.Envelope.MailFrom,
-			ToAddrs:        req.Envelope.RcptTo,
-			Subject:        subject,
-			RouteUsed:      routeUsed,
-			RelayProfileID: relayID,
-			SpamScore:      msgCtx.SpamScore,
-			FinalStatus:    "quarantined",
-			RuleID:         matchedRulePtr,
-			Stage:          "data",
-			Reason:         eval.Reason,
-			Detail:         map[string]any{"rule_name": eval.MatchedRuleName},
-		})
+		ledgerID, err := p.store.RecordHookOutcome(ctx, makeOutcome(
+			"quarantined",
+			"data",
+			eval.Reason,
+			matchedRulePtr,
+			map[string]any{"rule_name": eval.MatchedRuleName},
+		))
 		if err != nil {
 			return hookTempFailResponse(), err
 		}
@@ -540,23 +542,13 @@ func (p *Processor) Process(ctx context.Context, req HookRequest) (HookResponse,
 		return HookResponse{Action: "discard"}, nil
 
 	default:
-		_, _ = p.store.RecordHookOutcome(ctx, LedgerOutcome{
-			MessageID:      msgID,
-			SessionID:      req.Context.SessionID,
-			MailboxID:      mbPtr,
-			Direction:      dir,
-			FromAddr:       req.Envelope.MailFrom,
-			ToAddrs:        req.Envelope.RcptTo,
-			Subject:        subject,
-			RouteUsed:      routeUsed,
-			RelayProfileID: relayID,
-			SpamScore:      msgCtx.SpamScore,
-			FinalStatus:    "accepted",
-			RuleID:         matchedRulePtr,
-			Stage:          "data",
-			Reason:         firstNonEmpty(eval.Reason, "Accepted"),
-			Detail:         map[string]any{"rule_name": eval.MatchedRuleName, "webhooks": eval.WebhookURLs},
-		})
+		_, _ = p.store.RecordHookOutcome(ctx, makeOutcome(
+			"accepted",
+			"data",
+			firstNonEmpty(eval.Reason, "Accepted"),
+			matchedRulePtr,
+			map[string]any{"rule_name": eval.MatchedRuleName, "webhooks": eval.WebhookURLs},
+		))
 		mods := make([]HookModification, 0, len(eval.AddHeaders)+len(eval.AddRecipients)+1)
 		for _, h := range eval.AddHeaders {
 			hn := stripHeaderCRLF(h.Name)
@@ -736,4 +728,28 @@ func parseSpamScore(headers map[string][]string) float64 {
 		}
 	}
 	return 0
+}
+
+
+func parseHookTLS(raw json.RawMessage) (bool, string) {
+	s := strings.TrimSpace(string(raw))
+	if s == "" || s == "null" || s == "false" {
+		return false, ""
+	}
+	if s == "true" {
+		return true, ""
+	}
+	var obj struct {
+		Version  string `json:"version"`
+		Protocol string `json:"protocol"`
+		Cipher   string `json:"cipher"`
+	}
+	if json.Unmarshal(raw, &obj) == nil {
+		ver := strings.TrimSpace(obj.Version)
+		if ver == "" {
+			ver = strings.TrimSpace(obj.Protocol)
+		}
+		return true, ver
+	}
+	return false, ""
 }

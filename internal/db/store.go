@@ -169,6 +169,34 @@ func (s *Store) RecordHookOutcome(ctx context.Context, rec hooks.LedgerOutcome) 
 	if toAddrs == nil {
 		toAddrs = []string{}
 	}
+
+	seenRcpt := make(map[string]struct{}, len(toAddrs))
+	uniqueRcpts := make([]string, 0, len(toAddrs))
+	toDomains := make([]string, 0, len(toAddrs))
+	seenDom := make(map[string]struct{}, len(toAddrs))
+	for _, r := range toAddrs {
+		addr := strings.ToLower(strings.TrimSpace(r))
+		if addr == "" {
+			continue
+		}
+		if _, dup := seenRcpt[addr]; dup {
+			continue
+		}
+		seenRcpt[addr] = struct{}{}
+		uniqueRcpts = append(uniqueRcpts, addr)
+		if at := strings.LastIndex(addr, "@"); at > 0 && at+1 < len(addr) {
+			d := addr[at+1:]
+			if _, ok := seenDom[d]; !ok {
+				seenDom[d] = struct{}{}
+				toDomains = append(toDomains, d)
+			}
+		}
+	}
+	fromDomain := ""
+	if at := strings.LastIndex(rec.FromAddr, "@"); at > 0 && at+1 < len(rec.FromAddr) {
+		fromDomain = strings.ToLower(strings.TrimRight(strings.TrimSpace(rec.FromAddr[at+1:]), ">"))
+	}
+
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return uuid.Nil, err
@@ -176,13 +204,30 @@ func (s *Store) RecordHookOutcome(ctx context.Context, rec hooks.LedgerOutcome) 
 	defer tx.Rollback(ctx)
 	q := s.Q.WithTx(tx)
 
-	entry, err := q.CreateLedgerEntry(ctx, CreateLedgerEntryParams{
+	var tenantID pgtype.UUID
+	var isInternal bool
+	if routingCtx, rErr := q.ResolveLedgerRoutingContext(ctx, ResolveLedgerRoutingContextParams{
+		DomainName: strings.ToLower(strings.TrimSpace(domName)),
+		FromDomain: fromDomain,
+		ToDomains:  toDomains,
+	}); rErr == nil {
+		if routingCtx.TenantID != uuid.Nil {
+			tenantID = pgtype.UUID{Bytes: routingCtx.TenantID, Valid: true}
+		}
+		isInternal = routingCtx.IsInternal
+	} else if domName != "" {
+		if tid, tErr := q.ResolveDomainTenantID(ctx, strings.ToLower(strings.TrimSpace(domName))); tErr == nil && tid != uuid.Nil {
+			tenantID = pgtype.UUID{Bytes: tid, Valid: true}
+		}
+	}
+
+	entry, err := q.CreateLedgerEntryWithMeta(ctx, CreateLedgerEntryWithMetaParams{
 		MessageID:       rec.MessageID,
 		StalwartQueueID: rec.SessionID,
-		MailboxID:       ToPgUUID(rec.MailboxID),
-		MailboxEmail:    strings.ToLower(strings.TrimSpace(mbEmail)),
 		DomainID:        ToPgUUID(domID),
-		DomainName:      strings.ToLower(strings.TrimSpace(domName)),
+		Lower:           strings.ToLower(strings.TrimSpace(domName)),
+		MailboxID:       ToPgUUID(rec.MailboxID),
+		Lower_2:         strings.ToLower(strings.TrimSpace(mbEmail)),
 		Direction:       string(rec.Direction),
 		FromAddr:        rec.FromAddr,
 		ToAddrs:         toAddrs,
@@ -193,6 +238,19 @@ func (s *Store) RecordHookOutcome(ctx context.Context, rec hooks.LedgerOutcome) 
 		FinalStatus:     rec.FinalStatus,
 		RuleID:          ToPgUUID(rec.RuleID),
 		Reason:          rec.Reason,
+		TenantID:        tenantID,
+		ClientIp:        rec.ClientIP,
+		ClientHelo:      rec.ClientHELO,
+		ClientPtr:       rec.ClientPTR,
+		SaslLogin:       rec.SASLLogin,
+		TlsUsed:         rec.TLSUsed,
+		TlsVersion:      rec.TLSVersion,
+		SizeBytes:       rec.SizeBytes,
+		IsInternal:      isInternal,
+		SpfResult:       rec.SPFResult,
+		DkimResult:      rec.DKIMResult,
+		DmarcResult:     rec.DMARCResult,
+		RecipientCount:  int32(len(uniqueRcpts)),
 	})
 	if err != nil {
 		return uuid.Nil, err
@@ -202,11 +260,15 @@ func (s *Store) RecordHookOutcome(ctx context.Context, rec hooks.LedgerOutcome) 
 	if len(detailBytes) == 0 || string(detailBytes) == "null" {
 		detailBytes = []byte("{}")
 	}
-	if _, err := q.InsertMailEvent(ctx, InsertMailEventParams{
-		LedgerID:   entry.ID,
-		Stage:      rec.Stage,
-		Status:     rec.FinalStatus,
-		DetailJson: detailBytes,
+	if _, err := q.InsertMailEventIdempotent(ctx, InsertMailEventIdempotentParams{
+		LedgerID:        entry.ID,
+		Stage:           rec.Stage,
+		Status:          rec.FinalStatus,
+		DetailJson:      detailBytes,
+		ExternalEventID: "",
+		Source:          "mta_hook",
+		RawDomain:       strings.ToLower(strings.TrimSpace(domName)),
+		OccurredAt:      time.Now().UTC(),
 	}); err != nil {
 		return uuid.Nil, err
 	}
@@ -217,29 +279,25 @@ func (s *Store) RecordHookOutcome(ctx context.Context, rec hooks.LedgerOutcome) 
 	case "blocked", "quarantined", "discarded", "bounced", "delivered":
 		rcptInitStatus = rec.FinalStatus
 		initDiag = rec.Reason
+	case "rate_limited":
+		rcptInitStatus = "blocked"
+		initDiag = rec.Reason
 	}
-	seenRcpt := make(map[string]struct{}, len(toAddrs))
-	for _, r := range toAddrs {
-		addr := strings.ToLower(strings.TrimSpace(r))
-		if addr == "" {
-			continue
-		}
-		if _, dup := seenRcpt[addr]; dup {
-			continue
-		}
-		seenRcpt[addr] = struct{}{}
-		_, _ = q.UpsertLedgerRecipient(ctx, UpsertLedgerRecipientParams{
-			LedgerID:     entry.ID,
-			Lower:        addr,
-			Status:       rcptInitStatus,
-			MxHost:       "",
-			RemoteIp:     "",
-			SmtpCode:     0,
-			EnhancedCode: "",
-			Diagnostic:   initDiag,
-			PlainHint:    "",
-			AttemptCount: 0,
-			LatencyMs:    0,
+	for _, addr := range uniqueRcpts {
+		_, _ = q.UpsertLedgerRecipientTelemetry(ctx, UpsertLedgerRecipientTelemetryParams{
+			LedgerID:          entry.ID,
+			RecipientEmail:    addr,
+			Status:            rcptInitStatus,
+			MxHost:            "",
+			RemoteIp:          "",
+			SmtpCode:          0,
+			EnhancedCode:      "",
+			Diagnostic:        initDiag,
+			PlainHint:         "",
+			AttemptDelta:      0,
+			MinAttempts:       0,
+			LatencyMs:         0,
+			DeliveryLatencyMs: 0,
 		})
 	}
 
@@ -292,24 +350,54 @@ func (s *Store) resolveOutcomeMeta(ctx context.Context, mailboxID *uuid.UUID, di
 			}
 		}
 	}
+	extractAddr := func(raw string) string {
+		raw = strings.ToLower(strings.TrimSpace(raw))
+		raw = strings.TrimPrefix(raw, "<")
+		raw = strings.TrimSuffix(raw, ">")
+		return strings.TrimSpace(raw)
+	}
 	extractDom := func(addr string) string {
-		addr = strings.ToLower(strings.TrimSpace(addr))
+		addr = extractAddr(addr)
 		if at := strings.LastIndex(addr, "@"); at > 0 && at+1 < len(addr) {
 			return addr[at+1:]
 		}
 		return ""
 	}
+	var addrCandidates []string
 	var candidates []string
 	if dir == rules.DirectionOutbound {
+		if fa := extractAddr(from); fa != "" {
+			addrCandidates = append(addrCandidates, fa)
+		}
 		candidates = append(candidates, extractDom(from))
 		for _, r := range to {
+			if ta := extractAddr(r); ta != "" {
+				addrCandidates = append(addrCandidates, ta)
+			}
 			candidates = append(candidates, extractDom(r))
 		}
 	} else {
 		for _, r := range to {
+			if ta := extractAddr(r); ta != "" {
+				addrCandidates = append(addrCandidates, ta)
+			}
 			candidates = append(candidates, extractDom(r))
 		}
+		if fa := extractAddr(from); fa != "" {
+			addrCandidates = append(addrCandidates, fa)
+		}
 		candidates = append(candidates, extractDom(from))
+	}
+	for _, a := range addrCandidates {
+		if mb, err := s.Q.GetMailboxByEmail(ctx, a); err == nil {
+			mbEmail = mb.Email
+			id := mb.DomainID
+			if dom, dErr := s.Q.GetDomain(ctx, mb.DomainID); dErr == nil {
+				dID := dom.ID
+				return &dID, dom.Name, mbEmail
+			}
+			return &id, extractDom(mbEmail), mbEmail
+		}
 	}
 	for _, c := range candidates {
 		if c == "" {
@@ -317,6 +405,14 @@ func (s *Store) resolveOutcomeMeta(ctx context.Context, mailboxID *uuid.UUID, di
 		}
 		if dom, err := s.Q.GetDomainByName(ctx, c); err == nil {
 			id := dom.ID
+			if mbEmail == "" {
+				for _, a := range addrCandidates {
+					if extractDom(a) == strings.ToLower(dom.Name) {
+						mbEmail = a
+						break
+					}
+				}
+			}
 			return &id, dom.Name, mbEmail
 		}
 	}

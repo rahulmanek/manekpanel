@@ -232,8 +232,12 @@ func main() {
 			fmt.Printf("[WARN] Stalwart (%s): %v\n", cfg.StalwartBaseURL, err)
 		} else {
 			fmt.Printf("[OK]   Stalwart JMAP/HTTP (%s)\n", cfg.StalwartBaseURL)
-			if wh, wErr := sw.GetTelemetryWebhook(ctx); wErr == nil && wh.Configured && wh.Enabled {
-				fmt.Printf("[OK]   Stalwart telemetry webhook (%s · level=%s · %d events)\n", wh.URL, wh.Level, wh.EventCount)
+			wantEvents := len(stalwart.TelemetryEventsAllowlist())
+			if wh, wErr := sw.GetTelemetryWebhook(ctx); wErr == nil && wh.Configured && wh.Enabled &&
+				wh.SignatureConfigured && strings.EqualFold(wh.Level, "debug") && wh.EventCount >= wantEvents {
+				fmt.Printf("[OK]   Stalwart telemetry webhook (%s · level=%s · hmac=on · %d events)\n", wh.URL, wh.Level, wh.EventCount)
+			} else if wErr == nil && wh.Configured && wh.Enabled {
+				fmt.Printf("[WARN] Stalwart telemetry webhook syncing/stale (level=%s hmac=%t events=%d/%d)\n", wh.Level, wh.SignatureConfigured, wh.EventCount, wantEvents)
 			} else {
 				fmt.Printf("[WARN] Stalwart telemetry webhook is not configured yet (manekpanel-api configures it on startup)\n")
 			}

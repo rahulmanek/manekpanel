@@ -16,6 +16,7 @@ import { NavTab, canAccessTab, defaultTabForRole } from '@/navigation'
 import { AuthGate } from '@/features/auth/AuthGate'
 import { ProfileView } from '@/features/profile/ProfileView'
 import { FlightDeckView } from '@/features/admin/FlightDeckView'
+import { MailAnalyticsView } from '@/features/analytics/MailAnalyticsView'
 import { SystemHealthView } from '@/features/admin/SystemHealthView'
 import { ServerSettingsView } from '@/features/admin/ServerSettingsView'
 import { RelayProfilesView } from '@/features/admin/RelayProfilesView'
@@ -235,6 +236,15 @@ export function App() {
         <FlightDeckView
           onNavigate={navigate}
           onInspectDomainDNS={(domID) => openDomainHub(domID, 'dns')}
+        />
+      )}
+      {tab === 'analytics' && canAccessTab('analytics', userRole) && (
+        <MailAnalyticsView
+          userRole={userRole}
+          panelTimezone={authQ.data?.server_timezone}
+          userTimezone={authQ.data?.user_timezone}
+          onNavigate={navigate}
+          onDrillToLedger={(opts) => openLedgerSearch(opts.search || opts.domain || '')}
         />
       )}
       {tab === 'profile' && canAccessTab('profile', userRole) && <ProfileView onNavigate={navigate} />}

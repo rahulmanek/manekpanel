@@ -887,6 +887,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List tenant-isolated anomaly detection and operational health alerts */
+        get: operations["analytics-alerts-list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/alerts/{id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge an active operational analytics alert */
+        post: operations["analytics-alert-ack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/alerts/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark an operational analytics alert resolved */
+        post: operations["analytics-alert-resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Per-domain delivery, compliance, and volume performance breakdown */
+        get: operations["analytics-domains"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/infrastructure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historical CPU, RAM, disk, network RX/TX, queue depth, and service uptime telemetry (admin only) */
+        get: operations["analytics-infrastructure"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/mailboxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mailbox-level sending and receiving volume, bounces, and blocks */
+        get: operations["analytics-mailboxes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Advanced mail analytics overview, rates, percentiles, comparison deltas, and telemetry coverage */
+        get: operations["analytics-overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** External recipient domains, MX hosts, delivery routes, and SMTP response breakdown */
+        get: operations["analytics-providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Requeue historical window and run analytics rollup & anomaly reconciliation */
+        post: operations["analytics-reconcile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List scheduled mail analytics reports */
+        get: operations["analytics-reports-list"];
+        put?: never;
+        /** Create a scheduled mail analytics report */
+        post: operations["analytics-reports-create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/reports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a scheduled mail analytics report */
+        delete: operations["analytics-reports-delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** SMTP/IMAP authentication failures, brute-force IPs, targeted mailboxes, and bans */
+        get: operations["analytics-security"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read analytics retention and anomaly detection settings */
+        get: operations["analytics-settings-get"];
+        /** Update analytics retention windows and anomaly alert thresholds */
+        put: operations["analytics-settings-update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/timeseries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Zero-filled time-series across hours, days, weeks, or months in selected timezone */
+        get: operations["analytics-timeseries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -2534,19 +2774,36 @@ export interface components {
              * @example https://example.com/schemas/Admin-overviewResponse.json
              */
             readonly $schema?: string;
+            active_alerts: components["schemas"]["AnalyticsAlert"][] | null;
+            /** Format: int64 */
+            bounced_count_24h: number;
+            /** Format: double */
+            confirmed_delivery_pct: number;
             counts: components["schemas"]["GetFlightDeckCountsRow"];
+            /** Format: int64 */
+            critical_alerts_count: number;
+            /** Format: int64 */
+            deferred_count_24h: number;
             /** Format: double */
             deliverability_pct: number;
             /** Format: int64 */
             fail2ban_banned: number;
             failing_dns: components["schemas"]["ListFailingDNSChecksRow"][] | null;
+            has_confirmed_data: boolean;
+            /** Format: int64 */
+            internal_count_24h: number;
             mail_24h: components["schemas"]["GetMailStats24hRow"];
+            /** Format: int64 */
+            open_alerts_count: number;
             panel_hostname: string;
             /** Format: int64 */
             queue_count: number;
             queue_sample: components["schemas"]["QueuedMessageItem"][] | null;
+            /** Format: int64 */
+            relay_handoff_count: number;
             spam_enabled: boolean;
             sparkline: components["schemas"]["ListMailSparkline24hRow"][] | null;
+            sparkline_accurate: components["schemas"]["ListFlightDeckSparklineAccurate24hRow"][] | null;
         };
         "Admin-portal-settings-updateRequest": {
             /**
@@ -2900,6 +3157,506 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        "Analytics-alerts-listResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-alerts-listResponse.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["AnalyticsAlert"][] | null;
+        };
+        "Analytics-domainsResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-domainsResponse.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["AnalyticsDomainItem"][] | null;
+        };
+        "Analytics-infrastructureResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-infrastructureResponse.json
+             */
+            readonly $schema?: string;
+            /** Format: int32 */
+            aggregate_retention_days: number;
+            latest?: components["schemas"]["AnalyticsInfraPoint"];
+            points: components["schemas"]["AnalyticsInfraPoint"][] | null;
+            /** Format: int32 */
+            raw_retention_days: number;
+            resolution: string;
+        };
+        "Analytics-mailboxesResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-mailboxesResponse.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["AnalyticsMailboxItem"][] | null;
+        };
+        "Analytics-overviewResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-overviewResponse.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            critical_alerts_count: number;
+            data_coverage: components["schemas"]["AnalyticsDataCoverage"];
+            deltas: components["schemas"]["DeltasStruct"];
+            latency: components["schemas"]["PercentileLatency"];
+            /** Format: int64 */
+            open_alerts_count: number;
+            previous_summary: components["schemas"]["RollupCounters"];
+            rates: components["schemas"]["DerivedRates"];
+            rule_blocks: components["schemas"]["AnalyticsRuleBlockItem"][] | null;
+            scope: components["schemas"]["ScopeStruct"];
+            summary: components["schemas"]["RollupCounters"];
+            window: components["schemas"]["WindowStruct"];
+        };
+        "Analytics-providersResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-providersResponse.json
+             */
+            readonly $schema?: string;
+            providers: components["schemas"]["AnalyticsProviderItem"][] | null;
+            /** Format: int64 */
+            queue_depth: number;
+            smtp_errors: components["schemas"]["AnalyticsSmtpErrorItem"][] | null;
+        };
+        "Analytics-reconcileRequest": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-reconcileRequest.json
+             */
+            readonly $schema?: string;
+            from?: string;
+            to?: string;
+        };
+        "Analytics-reconcileResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-reconcileResponse.json
+             */
+            readonly $schema?: string;
+            ok: boolean;
+            /** Format: int64 */
+            pending_dirty_hours: number;
+        };
+        "Analytics-reports-createRequest": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-reports-createRequest.json
+             */
+            readonly $schema?: string;
+            cadence: string;
+            domain_filter: string;
+            enabled: boolean;
+            format: string;
+            name: string;
+            recipients: string[] | null;
+            report_type: string;
+            timezone: string;
+        };
+        "Analytics-reports-deleteResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-reports-deleteResponse.json
+             */
+            readonly $schema?: string;
+            deleted: boolean;
+        };
+        "Analytics-reports-listResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-reports-listResponse.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["AnalyticsReportSchedule"][] | null;
+        };
+        "Analytics-securityResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-securityResponse.json
+             */
+            readonly $schema?: string;
+            summary: components["schemas"]["SummaryStruct"];
+            targeted_accounts: components["schemas"]["AnalyticsTargetedAccountItem"][] | null;
+            timeseries: components["schemas"]["AnalyticsSecurityTSItem"][] | null;
+            top_attacking_ips: components["schemas"]["AnalyticsSecurityIPItem"][] | null;
+        };
+        "Analytics-settings-updateRequest": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-settings-updateRequest.json
+             */
+            readonly $schema?: string;
+            /** Format: int32 */
+            analytics_retention_days: number;
+            anomaly_alerts_enabled: boolean;
+            /** Format: int32 */
+            anomaly_auth_fail_per_hour_threshold: number;
+            /** Format: double */
+            anomaly_bounce_pct_threshold: number;
+            /** Format: double */
+            anomaly_deferral_pct_threshold: number;
+            /** Format: int32 */
+            anomaly_min_volume: number;
+            /** Format: int32 */
+            infra_retention_days: number;
+            /** Format: int32 */
+            security_events_retention_days: number;
+        };
+        "Analytics-timeseriesResponse": {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Analytics-timeseriesResponse.json
+             */
+            readonly $schema?: string;
+            granularity: string;
+            points: components["schemas"]["AnalyticsTimeSeriesPoint"][] | null;
+            previous_points: components["schemas"]["AnalyticsTimeSeriesPoint"][] | null;
+            timezone: string;
+        };
+        AnalyticsAlert: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AnalyticsAlert.json
+             */
+            readonly $schema?: string;
+            acknowledged_at: components["schemas"]["Timestamptz"];
+            acknowledged_by: components["schemas"]["UUID"];
+            category: string;
+            dedup_key: string;
+            domain_name: string;
+            evidence_json: unknown;
+            /** Format: date-time */
+            first_detected_at: string;
+            id: string;
+            /** Format: date-time */
+            last_seen_at: string;
+            mailbox_email: string;
+            /** Format: int32 */
+            occurrence_count: number;
+            recommendation: string;
+            recommended_route: string;
+            resolved_at: components["schemas"]["Timestamptz"];
+            severity: string;
+            status: string;
+            summary: string;
+            tenant_id: components["schemas"]["UUID"];
+            title: string;
+        };
+        AnalyticsDataCoverage: {
+            /** Format: double */
+            auth_coverage_pct: number;
+            /** Format: int64 */
+            auth_header_covered: number;
+            earliest_ledger_at?: string;
+            last_reconcile_at?: string;
+            last_reconcile_error?: string;
+            latest_ledger_at?: string;
+            latest_telemetry_at?: string;
+            notes: string[] | null;
+            /** Format: int64 */
+            pending_dirty_hours: number;
+            /** Format: int64 */
+            pending_unresolved_count: number;
+            /** Format: int64 */
+            raw_ledger_messages: number;
+            /** Format: int64 */
+            relay_unconfirmed_count: number;
+        };
+        AnalyticsDeltaMetric: {
+            comparable: boolean;
+            /** Format: double */
+            delta_pct: number;
+        };
+        AnalyticsDomainItem: {
+            /** Format: double */
+            avg_latency_ms: number;
+            /** Format: int64 */
+            blocked_total: number;
+            /** Format: int64 */
+            bounced_hard: number;
+            /** Format: int64 */
+            confirmed_delivered: number;
+            /** Format: double */
+            confirmed_rate_pct: number;
+            /** Format: int64 */
+            deferred_active: number;
+            /** Format: double */
+            dkim_pass_pct: number;
+            /** Format: double */
+            dmarc_pass_pct: number;
+            domain_name: string;
+            has_confirmed_data: boolean;
+            /** Format: int64 */
+            inbound_messages: number;
+            /** Format: int64 */
+            messages_total: number;
+            /** Format: int64 */
+            outbound_messages: number;
+            /** Format: int64 */
+            relayed_handoff: number;
+            /** Format: int64 */
+            spam_complaints: number;
+            /** Format: double */
+            spf_pass_pct: number;
+            /** Format: int64 */
+            total_size_bytes: number;
+            /** Format: int64 */
+            unique_recipients: number;
+        };
+        AnalyticsInfraPoint: {
+            /** Format: double */
+            cpu_percent: number;
+            /** Format: double */
+            disk_total_gb: number;
+            /** Format: double */
+            disk_used_gb: number;
+            /** Format: int32 */
+            fail2ban_banned_count: number;
+            /** Format: double */
+            load_1m: number;
+            /** Format: double */
+            load_5m: number;
+            /** Format: int32 */
+            mail_queue_depth: number;
+            /** Format: int64 */
+            mem_total_mb: number;
+            /** Format: int64 */
+            mem_used_mb: number;
+            /** Format: int64 */
+            net_rx_bps: number;
+            /** Format: int64 */
+            net_tx_bps: number;
+            sampled_at: string;
+            services_status: {
+                [key: string]: string;
+            };
+        };
+        AnalyticsMailboxItem: {
+            /** Format: double */
+            avg_latency_ms: number;
+            /** Format: int64 */
+            blocked_total: number;
+            /** Format: int64 */
+            bounced_hard: number;
+            /** Format: int64 */
+            confirmed_delivered: number;
+            /** Format: int64 */
+            deferred_active: number;
+            domain_name: string;
+            /** Format: int64 */
+            inbound_messages: number;
+            mailbox_email: string;
+            /** Format: int64 */
+            messages_total: number;
+            /** Format: int64 */
+            outbound_messages: number;
+            /** Format: int64 */
+            relayed_handoff: number;
+            /** Format: int64 */
+            spam_complaints: number;
+            /** Format: int64 */
+            total_size_bytes: number;
+            /** Format: int64 */
+            unique_recipients: number;
+        };
+        AnalyticsProviderItem: {
+            /** Format: int64 */
+            attempts_total: number;
+            /** Format: double */
+            avg_latency_ms: number;
+            /** Format: int64 */
+            bounced_count: number;
+            /** Format: int64 */
+            confirmed_delivered: number;
+            /** Format: double */
+            confirmed_rate_pct: number;
+            /** Format: int64 */
+            deferred_count: number;
+            /** Format: int64 */
+            first_attempt_delivered: number;
+            has_confirmed_data: boolean;
+            /** Format: int32 */
+            max_latency_ms: number;
+            primary_mx_host: string;
+            recipient_domain: string;
+            /** Format: int64 */
+            recipients_total: number;
+            /** Format: int64 */
+            relayed_handoff: number;
+            route_used: string;
+            /** Format: int64 */
+            smtp_4xx_count: number;
+            /** Format: int64 */
+            smtp_5xx_count: number;
+        };
+        AnalyticsReportSchedule: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AnalyticsReportSchedule.json
+             */
+            readonly $schema?: string;
+            cadence: string;
+            /** Format: date-time */
+            created_at: string;
+            created_by: components["schemas"]["UUID"];
+            domain_filter: string;
+            enabled: boolean;
+            format: string;
+            id: string;
+            last_error: string;
+            last_run_at: components["schemas"]["Timestamptz"];
+            last_status: string;
+            name: string;
+            /** Format: date-time */
+            next_run_at: string;
+            recipients: string[] | null;
+            report_type: string;
+            tenant_id: components["schemas"]["UUID"];
+            timezone: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AnalyticsRuleBlockItem: {
+            direction: string;
+            final_status: string;
+            /** Format: int64 */
+            hit_count: number;
+            rule_id?: string;
+            rule_name: string;
+        };
+        AnalyticsScopeDomain: {
+            mail_routing: string;
+            name: string;
+            status: string;
+        };
+        AnalyticsSecurityIPItem: {
+            /** Format: int64 */
+            ban_count: number;
+            /** Format: int64 */
+            fail_count: number;
+            last_seen_at: string;
+            remote_ip: string;
+            /** Format: int64 */
+            targeted_accounts: number;
+        };
+        AnalyticsSecurityTSItem: {
+            /** Format: int64 */
+            auth_failed: number;
+            /** Format: int64 */
+            auth_success: number;
+            /** Format: int64 */
+            bans: number;
+            bucket_ts: string;
+            /** Format: int64 */
+            smtp_connects: number;
+        };
+        AnalyticsSetting: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AnalyticsSetting.json
+             */
+            readonly $schema?: string;
+            /** Format: int32 */
+            analytics_retention_days: number;
+            anomaly_alerts_enabled: boolean;
+            /** Format: int32 */
+            anomaly_auth_fail_per_hour_threshold: number;
+            /** Format: double */
+            anomaly_bounce_pct_threshold: number;
+            /** Format: double */
+            anomaly_deferral_pct_threshold: number;
+            /** Format: int32 */
+            anomaly_min_volume: number;
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            infra_retention_days: number;
+            /** Format: int32 */
+            security_events_retention_days: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AnalyticsSmtpErrorItem: {
+            direction: string;
+            enhanced_code: string;
+            /** Format: int64 */
+            event_count: number;
+            outcome_status: string;
+            sample_diagnostic: string;
+            sample_recipient_domain: string;
+            /** Format: int32 */
+            smtp_code: number;
+        };
+        AnalyticsTargetedAccountItem: {
+            /** Format: int64 */
+            distinct_ips: number;
+            domain_name: string;
+            /** Format: int64 */
+            fail_count: number;
+            last_seen_at: string;
+            /** Format: int64 */
+            success_count: number;
+            username: string;
+        };
+        AnalyticsTimeSeriesPoint: {
+            /** Format: int64 */
+            avg_latency_ms: number;
+            /** Format: int64 */
+            blocked_policy: number;
+            /** Format: int64 */
+            blocked_spam: number;
+            /** Format: int64 */
+            bounced_hard: number;
+            bucket_ts: string;
+            /** Format: int64 */
+            confirmed_delivered: number;
+            /** Format: int64 */
+            deferred_active: number;
+            /** Format: int64 */
+            first_attempt_delivered: number;
+            /** Format: int64 */
+            inbound_messages: number;
+            /** Format: int64 */
+            internal_messages: number;
+            /** Format: int64 */
+            messages_total: number;
+            /** Format: int64 */
+            outbound_messages: number;
+            /** Format: int64 */
+            relayed_handoff: number;
+            /** Format: int64 */
+            retried_delivered: number;
+            /** Format: int64 */
+            spam_complaints: number;
+            /** Format: int64 */
+            total_size_bytes: number;
+            /** Format: int64 */
+            unique_recipients: number;
+        };
         AuditLog: {
             action: string;
             /** Format: date-time */
@@ -3107,6 +3864,58 @@ export interface components {
             spf_record?: string;
             spf_valid: boolean;
             tlsrpt_record?: string;
+        };
+        DeltasStruct: {
+            avg_latency_ms: components["schemas"]["AnalyticsDeltaMetric"];
+            blocked: components["schemas"]["AnalyticsDeltaMetric"];
+            bounced: components["schemas"]["AnalyticsDeltaMetric"];
+            confirmed_delivered: components["schemas"]["AnalyticsDeltaMetric"];
+            deferred: components["schemas"]["AnalyticsDeltaMetric"];
+            messages: components["schemas"]["AnalyticsDeltaMetric"];
+        };
+        DerivedRates: {
+            /** Format: double */
+            accepted_or_relayed_pct: number;
+            /** Format: double */
+            avg_delivery_attempts: number;
+            /** Format: double */
+            avg_latency_ms: number;
+            /** Format: double */
+            confirmed_delivery_pct: number;
+            /** Format: int64 */
+            confirmed_denominator: number;
+            /** Format: double */
+            deferral_rate_pct: number;
+            /** Format: int64 */
+            deferred_count: number;
+            /** Format: int64 */
+            delivery_attempted_count: number;
+            /** Format: double */
+            dkim_pass_pct: number;
+            /** Format: double */
+            dmarc_pass_pct: number;
+            /** Format: double */
+            first_attempt_success_pct: number;
+            /** Format: double */
+            hard_bounce_rate_pct: number;
+            has_accepted_handoff_data: boolean;
+            has_delivery_data: boolean;
+            /** Format: int64 */
+            pending_count: number;
+            /** Format: double */
+            policy_block_rate_pct: number;
+            /** Format: double */
+            relay_unconfirmed_share_pct: number;
+            /** Format: double */
+            spam_block_rate_pct: number;
+            /** Format: double */
+            spam_complaint_rate_pct: number;
+            /** Format: double */
+            spf_pass_pct: number;
+            /** Format: int64 */
+            terminal_failure_count: number;
+            /** Format: double */
+            tls_encryption_pct: number;
         };
         DesiredRecord: {
             content: string;
@@ -3779,6 +4588,22 @@ export interface components {
             record_name: string;
             record_type: string;
         };
+        ListFlightDeckSparklineAccurate24hRow: {
+            /** Format: int64 */
+            blocked: number;
+            /** Format: date-time */
+            bucket_hour: string;
+            /** Format: int64 */
+            confirmed_delivered: number;
+            /** Format: int64 */
+            deferred: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            messages_total: number;
+            /** Format: int64 */
+            relayed_handoff: number;
+        };
         ListMailSparkline24hRow: {
             /** Format: int32 */
             blocked: number;
@@ -4374,35 +5199,55 @@ export interface components {
         };
         MailEvent: {
             detail_json: unknown;
+            external_event_id: string;
             /** Format: int64 */
             id: number;
             ledger_id: string;
             /** Format: date-time */
             occurred_at: string;
+            raw_domain: string;
+            source: string;
             stage: string;
             status: string;
         };
         MailLedger: {
+            client_helo: string;
+            client_ip: string;
+            client_ptr: string;
+            completed_at: components["schemas"]["Timestamptz"];
             /** Format: date-time */
             created_at: string;
             direction: string;
+            dkim_result: string;
+            dmarc_result: string;
             domain_id: components["schemas"]["UUID"];
             domain_name: string;
             final_status: string;
+            first_attempt_at: components["schemas"]["Timestamptz"];
             from_addr: string;
             id: string;
+            is_internal: boolean;
             mailbox_email: string;
             mailbox_id: components["schemas"]["UUID"];
             message_id: string;
             reason: string;
+            /** Format: int32 */
+            recipient_count: number;
             relay_profile_id: components["schemas"]["UUID"];
             route_used: string;
             rule_id: components["schemas"]["UUID"];
+            sasl_login: string;
             search_text: string;
+            /** Format: int64 */
+            size_bytes: number;
             /** Format: double */
             spam_score: number;
+            spf_result: string;
             stalwart_queue_id: string;
             subject: string;
+            tenant_id: components["schemas"]["UUID"];
+            tls_used: boolean;
+            tls_version: string;
             to_addrs: string[] | null;
             /** Format: date-time */
             updated_at: string;
@@ -4410,16 +5255,22 @@ export interface components {
         MailLedgerRecipient: {
             /** Format: int32 */
             attempt_count: number;
+            completed_at: components["schemas"]["Timestamptz"];
+            /** Format: int32 */
+            delivery_latency_ms: number;
             diagnostic: string;
             enhanced_code: string;
+            first_attempt_at: components["schemas"]["Timestamptz"];
             /** Format: int64 */
             id: number;
+            last_attempt_at: components["schemas"]["Timestamptz"];
             /** Format: int32 */
             latency_ms: number;
             ledger_id: string;
             mx_host: string;
             next_retry_at: components["schemas"]["Timestamptz"];
             plain_hint: string;
+            recipient_domain: string;
             recipient_email: string;
             remote_ip: string;
             /** Format: int32 */
@@ -4841,6 +5692,23 @@ export interface components {
             socket_path: string;
             version: string;
         };
+        PercentileLatency: {
+            /** Format: double */
+            avg_ms: number;
+            censored_note?: string;
+            p50_bounded: boolean;
+            /** Format: double */
+            p50_ms: number;
+            p95_bounded: boolean;
+            /** Format: double */
+            p95_ms: number;
+            p99_bounded: boolean;
+            /** Format: double */
+            p99_ms: number;
+            /** Format: int64 */
+            sample_count: number;
+            source: string;
+        };
         PolicyDTO: {
             /**
              * Format: uri
@@ -5145,6 +6013,76 @@ export interface components {
             webhook_path: string;
             webhook_url: string;
         };
+        RollupCounters: {
+            /** Format: int64 */
+            blocked_policy: number;
+            /** Format: int64 */
+            blocked_spam: number;
+            /** Format: int64 */
+            bounced_hard: number;
+            /** Format: int64 */
+            confirmed_delivered: number;
+            /** Format: int64 */
+            deferred_active: number;
+            /** Format: int64 */
+            delivery_attempts_total: number;
+            /** Format: int64 */
+            dkim_fail: number;
+            /** Format: int64 */
+            dkim_pass: number;
+            /** Format: int64 */
+            dmarc_fail: number;
+            /** Format: int64 */
+            dmarc_pass: number;
+            /** Format: int64 */
+            first_attempt_delivered: number;
+            /** Format: int64 */
+            hist_10s_to_60s: number;
+            /** Format: int64 */
+            hist_2s_to_10s: number;
+            /** Format: int64 */
+            hist_500_to_2s: number;
+            /** Format: int64 */
+            hist_60s_to_5m: number;
+            /** Format: int64 */
+            hist_gt_5m: number;
+            /** Format: int64 */
+            hist_lt_500: number;
+            /** Format: int64 */
+            inbound_messages: number;
+            /** Format: int64 */
+            internal_messages: number;
+            /** Format: int64 */
+            latency_samples: number;
+            /** Format: int64 */
+            latency_sum_ms: number;
+            /** Format: int64 */
+            messages_total: number;
+            /** Format: int64 */
+            outbound_messages: number;
+            /** Format: int64 */
+            pending_unknown: number;
+            /** Format: int64 */
+            quarantined_count: number;
+            /** Format: int64 */
+            relayed_handoff: number;
+            /** Format: int64 */
+            retried_delivered: number;
+            /** Format: int64 */
+            spam_complaints: number;
+            /** Format: int64 */
+            spf_fail: number;
+            /** Format: int64 */
+            spf_pass: number;
+            /** Format: int64 */
+            system_messages: number;
+            /** Format: int64 */
+            tls_messages: number;
+            /** Format: int64 */
+            total_size_bytes: number;
+            /** Format: int64 */
+            unique_recipients: number;
+        };
         SSHKeyGeneratedDTO: {
             /**
              * Format: uri
@@ -5185,6 +6123,12 @@ export interface components {
             port: number;
             pubkey_authentication: boolean;
             x11_forwarding: boolean;
+        };
+        ScopeStruct: {
+            domain: string;
+            domains: components["schemas"]["AnalyticsScopeDomain"][] | null;
+            is_global_admin: boolean;
+            tenant_key: string;
         };
         SecretEnvelope: {
             db_password?: string;
@@ -5288,6 +6232,30 @@ export interface components {
             trust_contacts: boolean;
             trust_replies: boolean;
         };
+        SummaryStruct: {
+            /** Format: int32 */
+            aggregate_retention_days: number;
+            /** Format: int64 */
+            auth_bans: number;
+            /** Format: int64 */
+            auth_failed: number;
+            /** Format: int64 */
+            auth_success: number;
+            /** Format: int64 */
+            fail2ban_bans: number;
+            /** Format: int32 */
+            raw_retention_days: number;
+            /** Format: int64 */
+            smtp_connections: number;
+            /** Format: int64 */
+            smtp_tls_errors: number;
+            ts_granularity: string;
+            /** Format: int64 */
+            unique_attacking_ips: number;
+            /** Format: int64 */
+            unique_targeted_accounts: number;
+            using_rollups: boolean;
+        };
         SysctlHardening: {
             disable_redirects: boolean;
             restrict_kernel_logs: boolean;
@@ -5295,6 +6263,8 @@ export interface components {
             syncookies: boolean;
         };
         SystemStatusResult: {
+            /** Format: double */
+            cpu_percent?: number;
             /** Format: int64 */
             disk_total_gb: number;
             /** Format: int64 */
@@ -5302,10 +6272,16 @@ export interface components {
             hostname: string;
             /** Format: double */
             load_avg_1: number;
+            /** Format: double */
+            load_avg_5?: number;
             /** Format: int64 */
             mem_total_mb: number;
             /** Format: int64 */
             mem_used_mb: number;
+            /** Format: int64 */
+            net_rx_bps?: number;
+            /** Format: int64 */
+            net_tx_bps?: number;
             services: components["schemas"]["ServiceStatus"][] | null;
             timezone?: string;
             /** Format: int64 */
@@ -5357,7 +6333,9 @@ export interface components {
             /** Format: int64 */
             event_count: number;
             events?: string[] | null;
+            events_policy?: string;
             level: string;
+            signature_configured: boolean;
             url: string;
         };
         Timestamptz: {
@@ -5412,6 +6390,12 @@ export interface components {
             domain: string;
             php_version?: string;
             runtime_type: string;
+        };
+        WindowStruct: {
+            from: string;
+            granularity: string;
+            timezone: string;
+            to: string;
         };
         WorkerProgress: {
             /** Format: int64 */
@@ -7687,6 +8671,574 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Admin-system-update-statusResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-alerts-list": {
+        parameters: {
+            query?: {
+                status?: string;
+                tenant_id?: string;
+                limit?: number;
+            };
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analytics-alerts-listResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-alert-ack": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsAlert"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-alert-resolve": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsAlert"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-domains": {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                tz?: string;
+                direction?: string;
+                tenant_id?: string;
+                limit?: number;
+            };
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analytics-domainsResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-infrastructure": {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analytics-infrastructureResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-mailboxes": {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                tz?: string;
+                domain?: string;
+                direction?: string;
+                tenant_id?: string;
+                limit?: number;
+            };
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analytics-mailboxesResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-overview": {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                tz?: string;
+                domain?: string;
+                direction?: string;
+                route?: string;
+                tenant_id?: string;
+                compare?: boolean;
+            };
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analytics-overviewResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-providers": {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                tz?: string;
+                route?: string;
+                tenant_id?: string;
+                limit?: number;
+            };
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analytics-providersResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-reconcile": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Analytics-reconcileRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analytics-reconcileResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-reports-list": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analytics-reports-listResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-reports-create": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Analytics-reports-createRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsReportSchedule"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-reports-delete": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analytics-reports-deleteResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-security": {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                tz?: string;
+                domain?: string;
+                tenant_id?: string;
+            };
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analytics-securityResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-settings-get": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsSetting"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-settings-update": {
+        parameters: {
+            query?: never;
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Analytics-settings-updateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsSetting"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "analytics-timeseries": {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                tz?: string;
+                granularity?: string;
+                domain?: string;
+                direction?: string;
+                route?: string;
+                tenant_id?: string;
+                compare?: boolean;
+            };
+            header?: {
+                Cookie?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analytics-timeseriesResponse"];
                 };
             };
             /** @description Error */

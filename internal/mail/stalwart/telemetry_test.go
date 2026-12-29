@@ -31,9 +31,25 @@ func TestTelemetryWebhookAndMXLookupSync(t *testing.T) {
 				args := req.MethodCalls[0][1].(map[string]any)
 				create := args["create"].(map[string]any)["panel_telemetry"].(map[string]any)
 				seenWebhookLevel = create["level"].(string)
+				if create["eventsPolicy"] != "include" {
+					t.Fatalf("expected eventsPolicy=include, got %v", create["eventsPolicy"])
+				}
+				sigKey, ok := create["signatureKey"].(map[string]any)
+				if !ok || sigKey["@type"] != "Value" || sigKey["secret"] == "" {
+					t.Fatalf("expected signatureKey @type=Value with non-empty secret, got %+v", create["signatureKey"])
+				}
 				evs := create["events"].(map[string]any)
 				if _, ok := evs["delivery.delivered"]; !ok {
 					t.Fatalf("expected delivery.delivered key in events map")
+				}
+				if _, bad := evs["delivery.rate-limit"]; bad {
+					t.Fatalf("obsolete invalid event delivery.rate-limit must not be in allowlist")
+				}
+				if _, bad := evs["queue.message-expired"]; bad {
+					t.Fatalf("invalid event queue.message-expired must not be in allowlist")
+				}
+				if _, ok := evs["delivery.rate-limit-exceeded"]; !ok {
+					t.Fatalf("expected delivery.rate-limit-exceeded in events map")
 				}
 				_, _ = w.Write([]byte(`{"methodResponses":[["x:WebHook/set",{"accountId":"d333333","created":{"panel_telemetry":{"id":"wh1"}}},"0"]]}`))
 			case "x:MtaRoute/get":

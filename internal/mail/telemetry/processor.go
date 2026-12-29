@@ -32,8 +32,9 @@ type RawEvent struct {
 	Hostname   string          `json:"hostname,omitempty"`
 	HostList   []string        `json:"host_list,omitempty"`
 	IPs        []string        `json:"ips,omitempty"`
-	Code       int             `json:"code,omitempty"`
-	Details    string          `json:"details,omitempty"`
+	Code         int             `json:"code,omitempty"`
+	EnhancedCode string          `json:"enhanced_code,omitempty"`
+	Details      string          `json:"details,omitempty"`
 	Reason     string          `json:"reason,omitempty"`
 	ElapsedMs  int             `json:"elapsed_ms,omitempty"`
 	MessageID  string          `json:"message_id,omitempty"`
@@ -141,6 +142,7 @@ func parseOneEvent(raw json.RawMessage) (RawEvent, error) {
 	}
 	ev.Code = intVal(m["code"])
 	ev.Details = strVal(m["details"])
+	ev.EnhancedCode = firstNonEmpty(strVal(m["enhancedCode"]), ParseEnhancedSMTPCode(ev.Details), ParseEnhancedSMTPCode(ev.Reason))
 	if cb, ok := m["causedBy"].(map[string]any); ok {
 		cbFields := cb
 		if cbData, ok := cb["data"].(map[string]any); ok {

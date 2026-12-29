@@ -19,6 +19,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/rahulmanek/manekpanel/internal/agent/rpc"
 	"github.com/rahulmanek/manekpanel/internal/db"
 	"github.com/rahulmanek/manekpanel/internal/dns/cloudflare"
@@ -110,16 +111,26 @@ func (s *server) registerAdminRoutes() {
 		Cookie string `header:"Cookie"`
 	}) (*struct {
 		Body struct {
-			PanelHostname  string                       `json:"panel_hostname"`
-			SpamEnabled    bool                         `json:"spam_enabled"`
-			Counts         db.GetFlightDeckCountsRow    `json:"counts"`
-			Mail24h        db.GetMailStats24hRow        `json:"mail_24h"`
-			Deliverability float64                      `json:"deliverability_pct"`
-			Sparkline      []db.ListMailSparkline24hRow `json:"sparkline"`
-			FailingDNS     []db.ListFailingDNSChecksRow `json:"failing_dns"`
-			QueueCount     int                          `json:"queue_count"`
-			QueueSample    []stalwart.QueuedMessageItem `json:"queue_sample"`
-			Fail2banBanned int                          `json:"fail2ban_banned"`
+			PanelHostname       string                                  `json:"panel_hostname"`
+			SpamEnabled         bool                                    `json:"spam_enabled"`
+			Counts              db.GetFlightDeckCountsRow               `json:"counts"`
+			Mail24h             db.GetMailStats24hRow                   `json:"mail_24h"`
+			Deliverability      float64                                 `json:"deliverability_pct"`
+			ConfirmedDeliverPct float64                                   `json:"confirmed_delivery_pct"`
+			HasConfirmedData    bool                                      `json:"has_confirmed_data"`
+			RelayHandoffCount   int64                                     `json:"relay_handoff_count"`
+			DeferredCount24h    int64                                     `json:"deferred_count_24h"`
+			BouncedCount24h     int64                                     `json:"bounced_count_24h"`
+			InternalCount24h    int64                                     `json:"internal_count_24h"`
+			Sparkline           []db.ListMailSparkline24hRow            `json:"sparkline"`
+			SparklineAccurate   []db.ListFlightDeckSparklineAccurate24hRow `json:"sparkline_accurate"`
+			OpenAlertsCount     int64                                   `json:"open_alerts_count"`
+			CriticalAlertsCount int64                                   `json:"critical_alerts_count"`
+			ActiveAlerts        []db.AnalyticsAlert                     `json:"active_alerts"`
+			FailingDNS          []db.ListFailingDNSChecksRow            `json:"failing_dns"`
+			QueueCount          int                                     `json:"queue_count"`
+			QueueSample         []stalwart.QueuedMessageItem            `json:"queue_sample"`
+			Fail2banBanned      int                                     `json:"fail2ban_banned"`
 		}
 	}, error) {
 		if _, err := s.requireRole(ctx, in.Cookie, "owner", "admin"); err != nil {
@@ -136,6 +147,20 @@ func (s *server) registerAdminRoutes() {
 		spark, _ := s.store.Q.ListMailSparkline24h(ctx)
 		if spark == nil {
 			spark = []db.ListMailSparkline24hRow{}
+		}
+		sparkAcc, _ := s.store.Q.ListFlightDeckSparklineAccurate24h(ctx)
+		if sparkAcc == nil {
+			sparkAcc = []db.ListFlightDeckSparklineAccurate24hRow{}
+		}
+		direct24h, directErr := s.store.Q.QueryHourlyTotalsDirectFromLedger24h(ctx)
+		alertCounts, _ := s.store.Q.ListOpenAnalyticsAlertsCount(ctx, pgtype.UUID{Valid: false})
+		topAlerts, _ := s.store.Q.ListAnalyticsAlerts(ctx, db.ListAnalyticsAlertsParams{
+			TenantID: pgtype.UUID{Valid: false},
+			Status:   "open",
+			RowLimit: 5,
+		})
+		if topAlerts == nil {
+			topAlerts = []db.AnalyticsAlert{}
 		}
 		rawFailDNS, _ := s.store.Q.ListFailingDNSChecks(ctx, 32)
 		failDNS := make([]db.ListFailingDNSChecksRow, 0, len(rawFailDNS))
@@ -183,18 +208,49 @@ func (s *server) registerAdminRoutes() {
 			delivPct = float64(deliverySuccess) * 100.0 / float64(deliveryAttempted)
 		}
 
+		confirmedDeliveredCount := int64(stats.Delivered24h)
+		relayHandoffCount := int64(stats.Relayed24h)
+		deferredCount := int64(stats.Deferred24h)
+		bouncedCount := int64(stats.Bounced24h)
+		var internalCount int64
+		if directErr == nil {
+			confirmedDeliveredCount = direct24h.ConfirmedDelivered24h
+			relayHandoffCount = direct24h.RelayedHandoff24h
+			deferredCount = direct24h.Deferred24h
+			bouncedCount = direct24h.Bounced24h
+			internalCount = direct24h.Internal24h
+		}
+		// Confirmed delivery rate compares resolved confirmed deliveries vs terminal hard failures;
+		// active deferrals are transient retrying messages, not final failures.
+		confirmedDenom := confirmedDeliveredCount + bouncedCount
+		hasConfirmedData := confirmedDenom > 0
+		confirmedPct := 0.0
+		if hasConfirmedData {
+			confirmedPct = float64(confirmedDeliveredCount) * 100.0 / float64(confirmedDenom)
+		}
+
 		out := &struct {
 			Body struct {
-				PanelHostname  string                       `json:"panel_hostname"`
-				SpamEnabled    bool                         `json:"spam_enabled"`
-				Counts         db.GetFlightDeckCountsRow    `json:"counts"`
-				Mail24h        db.GetMailStats24hRow        `json:"mail_24h"`
-				Deliverability float64                      `json:"deliverability_pct"`
-				Sparkline      []db.ListMailSparkline24hRow `json:"sparkline"`
-				FailingDNS     []db.ListFailingDNSChecksRow `json:"failing_dns"`
-				QueueCount     int                          `json:"queue_count"`
-				QueueSample    []stalwart.QueuedMessageItem `json:"queue_sample"`
-				Fail2banBanned int                          `json:"fail2ban_banned"`
+				PanelHostname       string                                    `json:"panel_hostname"`
+				SpamEnabled         bool                                      `json:"spam_enabled"`
+				Counts              db.GetFlightDeckCountsRow                 `json:"counts"`
+				Mail24h             db.GetMailStats24hRow                     `json:"mail_24h"`
+				Deliverability      float64                                   `json:"deliverability_pct"`
+				ConfirmedDeliverPct float64                                   `json:"confirmed_delivery_pct"`
+				HasConfirmedData    bool                                      `json:"has_confirmed_data"`
+				RelayHandoffCount   int64                                     `json:"relay_handoff_count"`
+				DeferredCount24h    int64                                     `json:"deferred_count_24h"`
+				BouncedCount24h     int64                                     `json:"bounced_count_24h"`
+				InternalCount24h    int64                                     `json:"internal_count_24h"`
+				Sparkline           []db.ListMailSparkline24hRow            `json:"sparkline"`
+				SparklineAccurate   []db.ListFlightDeckSparklineAccurate24hRow `json:"sparkline_accurate"`
+				OpenAlertsCount     int64                                   `json:"open_alerts_count"`
+				CriticalAlertsCount int64                                   `json:"critical_alerts_count"`
+				ActiveAlerts        []db.AnalyticsAlert                     `json:"active_alerts"`
+				FailingDNS          []db.ListFailingDNSChecksRow            `json:"failing_dns"`
+				QueueCount          int                                     `json:"queue_count"`
+				QueueSample         []stalwart.QueuedMessageItem            `json:"queue_sample"`
+				Fail2banBanned      int                                     `json:"fail2ban_banned"`
 			}
 		}{}
 		out.Body.PanelHostname = s.effectiveHostname(ctx)
@@ -202,7 +258,17 @@ func (s *server) registerAdminRoutes() {
 		out.Body.Counts = counts
 		out.Body.Mail24h = stats
 		out.Body.Deliverability = delivPct
+		out.Body.ConfirmedDeliverPct = confirmedPct
+		out.Body.HasConfirmedData = hasConfirmedData
+		out.Body.RelayHandoffCount = relayHandoffCount
+		out.Body.DeferredCount24h = deferredCount
+		out.Body.BouncedCount24h = bouncedCount
+		out.Body.InternalCount24h = internalCount
 		out.Body.Sparkline = spark
+		out.Body.SparklineAccurate = sparkAcc
+		out.Body.OpenAlertsCount = alertCounts.OpenCount
+		out.Body.CriticalAlertsCount = alertCounts.CriticalCount
+		out.Body.ActiveAlerts = topAlerts
 		out.Body.FailingDNS = failDNS
 		out.Body.QueueCount = len(qItems)
 		out.Body.QueueSample = qSample
@@ -1133,21 +1199,38 @@ func (s *server) applyOutboundIPMode(ctx context.Context, mode string) (bool, st
 }
 
 func (s *server) syncTelemetryAndOutboundIP(ctx context.Context) {
-	if s.store == nil || s.stalwart == nil {
+	if s.store == nil || s.stalwart == nil || ctx.Err() != nil {
 		return
 	}
-	sCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	s.ensureStalwartTelemetryWebhook(sCtx)
-	if host := s.effectiveHostname(sCtx); host != "" {
-		_, _ = s.stalwart.EnsureServerMailIdentityWithSelector(sCtx, host, s.effectiveDKIMSelector(sCtx), cloudflare.GenerateDKIMKeypair)
+	// ReloadSettings inside Stalwart recompiles spam rules + lookup tables and can take
+	// 15-30s+; isolate each step with a generous 90s sub-context so ReloadSettings's
+	// 60s HTTP timeout is never preempted and one slow step never expires later steps.
+	const stepTimeout = 90 * time.Second
+
+	whCtx, cancelWH := context.WithTimeout(ctx, stepTimeout)
+	s.ensureStalwartTelemetryWebhook(whCtx)
+	cancelWH()
+	if ctx.Err() != nil {
+		return
 	}
+
+	idCtx, cancelID := context.WithTimeout(ctx, stepTimeout)
+	if host := s.effectiveHostname(idCtx); host != "" {
+		_, _ = s.stalwart.EnsureServerMailIdentityWithSelector(idCtx, host, s.effectiveDKIMSelector(idCtx), cloudflare.GenerateDKIMKeypair)
+	}
+	cancelID()
+	if ctx.Err() != nil {
+		return
+	}
+
+	netCtx, cancelNet := context.WithTimeout(ctx, stepTimeout)
 	mode := "auto"
-	if sys, err := s.store.Q.GetSystemSettings(sCtx); err == nil && sys.OutboundIpMode != "" {
+	if sys, err := s.store.Q.GetSystemSettings(netCtx); err == nil && sys.OutboundIpMode != "" {
 		mode = sys.OutboundIpMode
 	}
-	_, _, _ = s.applyOutboundIPMode(sCtx, mode)
-	s.syncStalwartOutboundRouting(sCtx)
+	_, _, _ = s.applyOutboundIPMode(netCtx, mode)
+	s.syncStalwartOutboundRouting(netCtx)
+	cancelNet()
 }
 
 type SpamSettingsDTO struct {

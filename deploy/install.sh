@@ -2392,9 +2392,9 @@ verify_installation() {
   done
 
   local doc_tries=0 doc_out=""
-  until doc_out="$(/usr/local/bin/manekpanel doctor 2>&1)" && printf '%s' "${doc_out}" | grep -qi "Stalwart Telemetry WebHook"; do
+  until doc_out="$(/usr/local/bin/manekpanel doctor 2>&1)" && printf '%s' "${doc_out}" | grep -qi "\[OK\].*Stalwart telemetry webhook"; do
     doc_tries=$((doc_tries + 1))
-    if [[ ${doc_tries} -ge 12 ]]; then
+    if [[ ${doc_tries} -ge 45 ]]; then
       break
     fi
     sleep 1
@@ -2402,12 +2402,14 @@ verify_installation() {
   printf '%s\n' "${doc_out}" >> "${INSTALL_LOG}"
 
   check_names+=("Telemetry Hook")
-  if printf '%s' "${doc_out}" | grep -qi "Stalwart Telemetry WebHook"; then
+  if printf '%s' "${doc_out}" | grep -qi "\[OK\].*Stalwart telemetry webhook"; then
+    local ev_detail
+    ev_detail="$(printf '%s\n' "${doc_out}" | grep -i "Stalwart telemetry webhook" | head -n 1 | grep -oE '[0-9]+ events' || true)"
     check_states+=("PASS")
-    check_details+=("23 events")
+    check_details+=("${ev_detail:-signed}")
   else
     check_states+=("WARN")
-    check_details+=("pending")
+    check_details+=("syncing/pending")
   fi
 
   check_names+=("API /auth/status")

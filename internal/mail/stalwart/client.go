@@ -20,11 +20,12 @@ import (
 
 // Client wraps Stalwart v1.x JMAP management, Webmail JMAP, and SMTP/LMTP injection.
 type Client struct {
-	baseURL  string
-	adminKey string
-	smtpAddr string
-	lmtpAddr string
-	http     *http.Client
+	baseURL    string
+	adminKey   string
+	smtpAddr   string
+	lmtpAddr   string
+	http       *http.Client
+	reloadHTTP *http.Client
 
 	mu             sync.Mutex
 	adminAccountID string
@@ -37,11 +38,12 @@ func NewClient(baseURL, adminKey, smtpAddr, lmtpAddr string) *Client {
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	}
 	return &Client{
-		baseURL:  strings.TrimRight(baseURL, "/"),
-		adminKey: adminKey,
-		smtpAddr: smtpAddr,
-		lmtpAddr: lmtpAddr,
-		http:     &http.Client{Timeout: 15 * time.Second, Transport: tr},
+		baseURL:    strings.TrimRight(baseURL, "/"),
+		adminKey:   adminKey,
+		smtpAddr:   smtpAddr,
+		lmtpAddr:   lmtpAddr,
+		http:       &http.Client{Timeout: 15 * time.Second, Transport: tr},
+		reloadHTTP: &http.Client{Timeout: 60 * time.Second, Transport: tr},
 	}
 }
 
@@ -150,6 +152,18 @@ func (c *Client) PrimaryMailAccountID(ctx context.Context, bearerOverride string
 
 // CallJMAP sends a raw JMAP batch to POST /jmap/ with optional user bearer override.
 func (c *Client) CallJMAP(ctx context.Context, bearerOverride string, body JMAPRequest) (*JMAPResponse, error) {
+	return c.callJMAPWithClient(ctx, c.http, bearerOverride, body)
+}
+
+func (c *Client) callJMAPForReload(ctx context.Context, bearerOverride string, body JMAPRequest) (*JMAPResponse, error) {
+	hc := c.reloadHTTP
+	if hc == nil {
+		hc = c.http
+	}
+	return c.callJMAPWithClient(ctx, hc, bearerOverride, body)
+}
+
+func (c *Client) callJMAPWithClient(ctx context.Context, hc *http.Client, bearerOverride string, body JMAPRequest) (*JMAPResponse, error) {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
@@ -160,7 +174,7 @@ func (c *Client) CallJMAP(ctx context.Context, bearerOverride string, body JMAPR
 	}
 	req.Header.Set("Content-Type", "application/json")
 	c.setAuth(req, bearerOverride)
-	resp, err := c.http.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, err
 	}
