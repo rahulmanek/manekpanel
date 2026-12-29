@@ -51,8 +51,10 @@ export function fmtBytes(bytes: number): string {
   return `${val >= 10 || idx === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[idx]}`
 }
 
-export function fmtDurationMs(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return '—'
+export function fmtDurationMs(ms: number, zeroAsValue = false): string {
+  if (!Number.isFinite(ms) || ms < 0) return '—'
+  if (ms === 0) return zeroAsValue ? '< 1 ms' : '—'
+  if (ms < 1) return '< 1 ms'
   if (ms < 1000) return `${Math.round(ms)} ms`
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`
   return `${(ms / 60_000).toFixed(1)} min`
@@ -148,8 +150,10 @@ export function TimeSeriesStackedChart({
           onMouseLeave={() => setHoverIdx(null)}
         >
           {/* Horizontal grid lines */}
-          {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+          {[0, 0.25, 0.5, 0.75, 1].map((t, idx) => {
             const y = padT + innerH * (1 - t)
+            const tickVal = Math.round(maxY * t)
+            const prevTickVal = idx > 0 ? Math.round(maxY * [0, 0.25, 0.5, 0.75, 1][idx - 1]) : -1
             return (
               <g key={t}>
                 <line
@@ -161,14 +165,16 @@ export function TimeSeriesStackedChart({
                   strokeOpacity={0.09}
                   strokeDasharray={t > 0 ? '3 3' : undefined}
                 />
-                <text
-                  x={padL - 6}
-                  y={y + 3}
-                  textAnchor="end"
-                  className="fill-on-surface-variant font-mono text-[9px]"
-                >
-                  {fmtCompact(Math.round(maxY * t))}
-                </text>
+                {(idx === 0 || tickVal !== prevTickVal) && (
+                  <text
+                    x={padL - 6}
+                    y={y + 3}
+                    textAnchor="end"
+                    className="fill-on-surface-variant font-mono text-[9px]"
+                  >
+                    {fmtCompact(tickVal)}
+                  </text>
+                )}
               </g>
             )
           })}
@@ -470,19 +476,20 @@ export function MiniLineSparkChart({
       </div>
     )
   }
+  const safeVals = values.map((v) => (Number.isFinite(v) && v >= 0 ? v : 0))
   const w = 360
   const h = 88
   const pad = 6
-  const maxV = Math.max(1e-6, ...values)
-  const pts = values.map((v, i) => {
-    const x = pad + (i * (w - pad * 2)) / (values.length - 1)
+  const maxV = safeVals.reduce((acc, v) => (v > acc ? v : acc), 1e-6)
+  const pts = safeVals.map((v, i) => {
+    const x = pad + (i * (w - pad * 2)) / (safeVals.length - 1)
     const y = h - pad - (v / maxV) * (h - pad * 2)
     return { x, y, v, lbl: labels[i] ?? '' }
   })
   const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
   const areaD = `${lineD} L${pts[pts.length - 1].x.toFixed(1)},${h - pad} L${pts[0].x.toFixed(1)},${h - pad} Z`
-  const last = values[values.length - 1]
-  const peak = Math.max(...values)
+  const last = safeVals[safeVals.length - 1]
+  const peak = safeVals.reduce((acc, v) => (v > acc ? v : acc), 0)
 
   return (
     <div className="space-y-1">

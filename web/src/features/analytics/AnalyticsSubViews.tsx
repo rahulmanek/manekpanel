@@ -28,6 +28,7 @@ import {
   Input,
   SearchInput,
   Select,
+  SkeletonRows,
 } from '@/components/ui'
 import { MiniLineSparkChart, fmtBytes, fmtDurationMs } from './AnalyticsCharts'
 
@@ -93,7 +94,12 @@ export function DomainsAndMailboxesTab({ q }: { q: AnalyticsCommonQuery }) {
     )
     raw.sort((a, b) => {
       if (sortBy === 'bounces') return b.bounced_hard + b.deferred_active - (a.bounced_hard + a.deferred_active)
-      if (sortBy === 'rate') return a.confirmed_rate_pct - b.confirmed_rate_pct
+      if (sortBy === 'rate') {
+        if (a.has_confirmed_data !== b.has_confirmed_data) {
+          return a.has_confirmed_data ? -1 : 1
+        }
+        return a.confirmed_rate_pct - b.confirmed_rate_pct
+      }
       return b.messages_total - a.messages_total
     })
     return raw
@@ -110,6 +116,11 @@ export function DomainsAndMailboxesTab({ q }: { q: AnalyticsCommonQuery }) {
 
   return (
     <div className="space-y-5">
+      {(domainsQ.isError || mailboxesQ.isError) && (
+        <AlertBanner tone="danger" title="Failed to load domain or mailbox analytics">
+          {((domainsQ.error || mailboxesQ.error) as Error)?.message ?? 'Unexpected API error'}
+        </AlertBanner>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SearchInput
           value={search}
@@ -137,7 +148,9 @@ export function DomainsAndMailboxesTab({ q }: { q: AnalyticsCommonQuery }) {
         title="Domain Performance Breakdown"
         subtitle="Includes deleted historical domains preserved in analytics rollups within tenant scope"
       >
-        {domains.length === 0 ? (
+        {domainsQ.isLoading ? (
+          <SkeletonRows count={4} />
+        ) : domains.length === 0 ? (
           <EmptyState
             icon={Mail}
             title="No domain traffic recorded"
@@ -228,7 +241,9 @@ export function DomainsAndMailboxesTab({ q }: { q: AnalyticsCommonQuery }) {
         title={q.domain ? `Mailbox Activity — ${q.domain}` : 'Top Active & Problem Mailboxes'}
         subtitle="Sender and receiver mailbox metrics across accepted, bounced, and filtered transactions"
       >
-        {mailboxes.length === 0 ? (
+        {mailboxesQ.isLoading ? (
+          <SkeletonRows count={4} />
+        ) : mailboxes.length === 0 ? (
           <EmptyState
             icon={Mail}
             title="No mailbox-attributed events in range"
@@ -332,6 +347,11 @@ export function ProvidersAndSmtpTab({ q }: { q: AnalyticsCommonQuery }) {
 
   return (
     <div className="space-y-5">
+      {provQ.isError && (
+        <AlertBanner tone="danger" title="Failed to load provider & SMTP telemetry">
+          {(provQ.error as Error)?.message ?? 'Unexpected API error'}
+        </AlertBanner>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SearchInput
           value={search}
@@ -356,7 +376,9 @@ export function ProvidersAndSmtpTab({ q }: { q: AnalyticsCommonQuery }) {
         title="Destination Domains, MX Hosts & Delivery Routes"
         subtitle="External provider deliverability, retry pressure, 4xx/5xx counts, and latency by destination domain and route"
       >
-        {providers.length === 0 ? (
+        {provQ.isLoading ? (
+          <SkeletonRows count={4} />
+        ) : providers.length === 0 ? (
           <EmptyState
             icon={Network}
             title="No outbound destination provider telemetry"
@@ -434,7 +456,9 @@ export function ProvidersAndSmtpTab({ q }: { q: AnalyticsCommonQuery }) {
         title="SMTP Response & Failure Diagnostics"
         subtitle="Top 4xx temporary deferrals, 5xx hard bounces, and enhanced RFC 3463 status codes"
       >
-        {smtpErrors.length === 0 ? (
+        {provQ.isLoading ? (
+          <SkeletonRows count={3} />
+        ) : smtpErrors.length === 0 ? (
           <div className="py-6 text-center text-xs text-on-surface-variant">
             No SMTP errors or deferrals recorded in this time range.
           </div>
@@ -518,6 +542,11 @@ export function SecurityAndAuthTab({
 
   return (
     <div className="space-y-5">
+      {secQ.isError && (
+        <AlertBanner tone="danger" title="Failed to load security telemetry">
+          {(secQ.error as Error)?.message ?? 'Unexpected API error'}
+        </AlertBanner>
+      )}
       {/* Auth & Security Posture */}
       {sum?.using_rollups && (
         <AlertBanner tone="info">
@@ -739,9 +768,17 @@ export function InfrastructureHistoryTab({ q }: { q: AnalyticsCommonQuery }) {
 
   return (
     <div className="space-y-5">
-      {infraRes === 'daily_rollups' && (
+      {infraQ.isError && (
+        <AlertBanner tone="danger" title="Failed to load infrastructure telemetry">
+          {(infraQ.error as Error)?.message ?? 'Unexpected API error'}
+        </AlertBanner>
+      )}
+      {infraQ.isLoading && <SkeletonRows count={3} />}
+      {(infraRes === 'daily_rollups' || infraRes === 'hourly_samples') && (
         <AlertBanner tone="info">
-          Displaying daily infrastructure rollups ({infraQ.data?.aggregate_retention_days === 0 ? 'unlimited' : `${infraQ.data?.aggregate_retention_days}d`} aggregate history; 1-minute samples retain {infraQ.data?.raw_retention_days === 0 ? 'unlimited' : `${infraQ.data?.raw_retention_days}d`}).
+          {infraRes === 'daily_rollups'
+            ? `Displaying daily infrastructure rollups (${infraQ.data?.aggregate_retention_days === 0 ? 'unlimited' : `${infraQ.data?.aggregate_retention_days}d`} aggregate history; 1-minute samples retain ${infraQ.data?.raw_retention_days === 0 ? 'unlimited' : `${infraQ.data?.raw_retention_days}d`}).`
+            : `Displaying hourly downsampled host telemetry across the selected multi-day window (1-minute raw samples retained for ${infraQ.data?.raw_retention_days === 0 ? 'unlimited' : `${infraQ.data?.raw_retention_days}d`}).`}
         </AlertBanner>
       )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -860,6 +897,7 @@ export function IntelligenceAndReportsTab({ q }: { q: AnalyticsCommonQuery }) {
   const [schedFormat, setSchedFormat] = useState('html')
   const [schedRcpts, setSchedRcpts] = useState('')
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const alertsQ = useQuery({
     queryKey: ['analytics-alerts', statusFilter],
@@ -898,36 +936,63 @@ export function IntelligenceAndReportsTab({ q }: { q: AnalyticsCommonQuery }) {
   const ackMut = useMutation({
     mutationFn: async (id: string) =>
       unwrap(await api.POST('/api/v1/analytics/alerts/{id}/acknowledge', { params: { path: { id } } })),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['analytics-alerts'] }),
+    onSuccess: () => {
+      setErrorMsg(null)
+      void qc.invalidateQueries({ queryKey: ['analytics-alerts'] })
+      void qc.invalidateQueries({ queryKey: ['analytics-overview'] })
+    },
+    onError: (e) => setErrorMsg((e as Error).message),
   })
 
   const resolveMut = useMutation({
     mutationFn: async (id: string) =>
       unwrap(await api.POST('/api/v1/analytics/alerts/{id}/resolve', { params: { path: { id } } })),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['analytics-alerts'] }),
+    onSuccess: () => {
+      setErrorMsg(null)
+      void qc.invalidateQueries({ queryKey: ['analytics-alerts'] })
+      void qc.invalidateQueries({ queryKey: ['analytics-overview'] })
+    },
+    onError: (e) => setErrorMsg((e as Error).message),
   })
 
   const reconcileMut = useMutation({
     mutationFn: async () =>
       unwrap(await api.POST('/api/v1/analytics/reconcile', { body: { from: q.from, to: q.to } })),
     onSuccess: (res) => {
+      setErrorMsg(null)
       setFeedback(`Rollups reconciled (${res.pending_dirty_hours} pending hours remaining).`)
       void qc.invalidateQueries({ queryKey: ['analytics-overview'] })
       void qc.invalidateQueries({ queryKey: ['analytics-timeseries'] })
       void qc.invalidateQueries({ queryKey: ['analytics-alerts'] })
     },
+    onError: (e) => setErrorMsg((e as Error).message),
   })
 
   const saveSettingsMut = useMutation({
     mutationFn: async () => {
       if (!effectiveSettings) throw new Error('settings not loaded')
-      return unwrap(await api.PUT('/api/v1/analytics/settings', { body: effectiveSettings }))
+      const clamped = {
+        ...effectiveSettings,
+        analytics_retention_days: Math.max(0, Math.trunc(effectiveSettings.analytics_retention_days)),
+        infra_retention_days: Math.max(0, Math.trunc(effectiveSettings.infra_retention_days)),
+        security_events_retention_days: Math.max(0, Math.trunc(effectiveSettings.security_events_retention_days)),
+        anomaly_min_volume: Math.max(5, Math.trunc(effectiveSettings.anomaly_min_volume)),
+        anomaly_bounce_pct_threshold: Math.max(0.5, effectiveSettings.anomaly_bounce_pct_threshold),
+        anomaly_deferral_pct_threshold: Math.max(1, effectiveSettings.anomaly_deferral_pct_threshold),
+        anomaly_auth_fail_per_hour_threshold: Math.max(5, Math.trunc(effectiveSettings.anomaly_auth_fail_per_hour_threshold)),
+      }
+      if (clamped.analytics_retention_days > 0 && clamped.analytics_retention_days < 365) {
+        throw new Error('Analytics rollups retention must be 0 (keep forever) or at least 365 days (12 months).')
+      }
+      return unwrap(await api.PUT('/api/v1/analytics/settings', { body: clamped }))
     },
     onSuccess: () => {
+      setErrorMsg(null)
       setFeedback('Analytics retention and anomaly detection thresholds saved.')
       setRetDraft(null)
       void qc.invalidateQueries({ queryKey: ['analytics-settings'] })
     },
+    onError: (e) => setErrorMsg((e as Error).message),
   })
 
   const createSchedMut = useMutation({
@@ -950,17 +1015,23 @@ export function IntelligenceAndReportsTab({ q }: { q: AnalyticsCommonQuery }) {
         }),
       ),
     onSuccess: () => {
+      setErrorMsg(null)
       setSchedName('')
       setSchedRcpts('')
       setFeedback('Scheduled analytics report created.')
       void qc.invalidateQueries({ queryKey: ['analytics-reports'] })
     },
+    onError: (e) => setErrorMsg((e as Error).message),
   })
 
   const delSchedMut = useMutation({
     mutationFn: async (id: string) =>
       unwrap(await api.DELETE('/api/v1/analytics/reports/{id}', { params: { path: { id } } })),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['analytics-reports'] }),
+    onSuccess: () => {
+      setErrorMsg(null)
+      void qc.invalidateQueries({ queryKey: ['analytics-reports'] })
+    },
+    onError: (e) => setErrorMsg((e as Error).message),
   })
 
   const exportUrl = (format: 'csv' | 'json' | 'html') => {
@@ -979,8 +1050,15 @@ export function IntelligenceAndReportsTab({ q }: { q: AnalyticsCommonQuery }) {
 
   return (
     <div className="space-y-6">
+      {(errorMsg || alertsQ.isError || reportsQ.isError || settingsQ.isError) && (
+        <AlertBanner tone="danger" title="Analytics action failed" onDismiss={() => setErrorMsg(null)}>
+          {errorMsg ||
+            ((alertsQ.error || reportsQ.error || settingsQ.error) as Error)?.message ||
+            'Unexpected API error'}
+        </AlertBanner>
+      )}
       {feedback && (
-        <AlertBanner tone="success" title="Updated">
+        <AlertBanner tone="success" title="Updated" onDismiss={() => setFeedback(null)}>
           {feedback}
         </AlertBanner>
       )}
@@ -1008,7 +1086,9 @@ export function IntelligenceAndReportsTab({ q }: { q: AnalyticsCommonQuery }) {
           </div>
         }
       >
-        {(alertsQ.data?.items ?? []).length === 0 ? (
+        {alertsQ.isLoading ? (
+          <SkeletonRows count={3} />
+        ) : (alertsQ.data?.items ?? []).length === 0 ? (
           <EmptyState
             icon={Bell}
             title="No alerts match this filter"
@@ -1242,7 +1322,7 @@ export function IntelligenceAndReportsTab({ q }: { q: AnalyticsCommonQuery }) {
               min={5}
               value={effectiveSettings.anomaly_min_volume}
               onChange={(e) =>
-                setRetDraft({ ...effectiveSettings, anomaly_min_volume: Math.max(5, Number(e.target.value) || 20) })
+                setRetDraft({ ...effectiveSettings, anomaly_min_volume: Number(e.target.value) || 0 })
               }
             />
             <Input
@@ -1253,7 +1333,7 @@ export function IntelligenceAndReportsTab({ q }: { q: AnalyticsCommonQuery }) {
               onChange={(e) =>
                 setRetDraft({
                   ...effectiveSettings,
-                  anomaly_bounce_pct_threshold: Math.max(0.5, Number(e.target.value) || 5),
+                  anomaly_bounce_pct_threshold: Number(e.target.value) || 0,
                 })
               }
             />
@@ -1265,7 +1345,7 @@ export function IntelligenceAndReportsTab({ q }: { q: AnalyticsCommonQuery }) {
               onChange={(e) =>
                 setRetDraft({
                   ...effectiveSettings,
-                  anomaly_deferral_pct_threshold: Math.max(1, Number(e.target.value) || 15),
+                  anomaly_deferral_pct_threshold: Number(e.target.value) || 0,
                 })
               }
             />
@@ -1277,7 +1357,7 @@ export function IntelligenceAndReportsTab({ q }: { q: AnalyticsCommonQuery }) {
               onChange={(e) =>
                 setRetDraft({
                   ...effectiveSettings,
-                  anomaly_auth_fail_per_hour_threshold: Math.max(5, Number(e.target.value) || 25),
+                  anomaly_auth_fail_per_hour_threshold: Number(e.target.value) || 0,
                 })
               }
             />

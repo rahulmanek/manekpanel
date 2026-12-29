@@ -19,6 +19,7 @@ import {
   PageHeader,
   PageTabs,
   Select,
+  SkeletonRows,
 } from '@/components/ui'
 import {
   LatencyHistogramBar,
@@ -80,6 +81,18 @@ function computeWindowForPreset(preset: RangePreset, customFrom: string, customT
     case 'custom': {
       const cf = customFrom ? new Date(customFrom) : new Date(safeTo.getTime() - 7 * 86400_000)
       const safeFrom = Number.isNaN(cf.getTime()) ? new Date(safeTo.getTime() - 7 * 86400_000) : cf
+      if (safeFrom.getTime() > safeTo.getTime()) {
+        return {
+          fromISO: safeTo.toISOString(),
+          toISO: safeFrom.toISOString(),
+        }
+      }
+      if (safeFrom.getTime() === safeTo.getTime()) {
+        return {
+          fromISO: safeFrom.toISOString(),
+          toISO: new Date(safeTo.getTime() + 86400_000 - 1000).toISOString(),
+        }
+      }
       return {
         fromISO: safeFrom.toISOString(),
         toISO: safeTo.toISOString(),
@@ -105,7 +118,7 @@ export function MailAnalyticsView({
   const roleLower = userRole.toLowerCase()
   const isGlobalAdmin = roleLower === 'owner' || roleLower === 'admin'
   const canWrite = roleLower !== 'readonly'
-  const displayTz = resolvePanelTimeZone(userTimezone, panelTimezone)
+  const displayTz = resolvePanelTimeZone(panelTimezone, userTimezone)
 
   const [subTab, setSubTab] = useViewSubTab<AnalyticsSubTabId>('analytics', 'traffic')
   const [preset, setPreset] = useState<RangePreset>('7d')
@@ -418,7 +431,7 @@ export function MailAnalyticsView({
                 <DeltaBadge delta={deltas?.confirmed_delivered} />
               </div>
               <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-success">
-                {rates?.has_delivery_data ? `${rates.confirmed_delivery_pct.toFixed(1)}%` : '—'}
+                {rates?.has_delivery_data ? `${(rates.confirmed_delivery_pct ?? 0).toFixed(1)}%` : '—'}
               </div>
               <div className="mt-1 text-xs text-on-surface-variant">
                 {rates?.has_delivery_data
@@ -427,7 +440,7 @@ export function MailAnalyticsView({
               </div>
               {(sum?.relayed_handoff ?? 0) > 0 && (
                 <div className="mt-1.5 inline-flex items-center gap-1 rounded bg-primary/10 px-2 py-0.5 font-mono text-[10px] text-primary">
-                  +{sum?.relayed_handoff} relayed (awaiting webhook) · {rates?.accepted_or_relayed_pct.toFixed(1)}% accepted+relayed
+                  +{sum?.relayed_handoff} relayed (awaiting webhook) · {(rates?.accepted_or_relayed_pct ?? 0).toFixed(1)}% accepted+relayed
                 </div>
               )}
             </Card>
@@ -490,17 +503,17 @@ export function MailAnalyticsView({
               </div>
               <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-on-surface">
                 {lat && lat.source !== 'none'
-                  ? `${!lat.p50_bounded ? '>= ' : ''}${fmtDurationMs(lat.p50_ms)}`
+                  ? `${!lat.p50_bounded ? '>= ' : ''}${fmtDurationMs(lat.p50_ms, true)}`
                   : '—'}
                 {lat && lat.source !== 'none' && (
                   <span className="ml-2 text-sm font-normal text-primary">
-                    p95 {!lat.p95_bounded ? '>= ' : ''}{fmtDurationMs(lat.p95_ms)}
+                    p95 {!lat.p95_bounded ? '>= ' : ''}{fmtDurationMs(lat.p95_ms, true)}
                   </span>
                 )}
               </div>
               <div className="mt-1 text-xs text-on-surface-variant">
                 {lat && lat.source !== 'none'
-                  ? `p99: ${!lat.p99_bounded ? '>= ' : ''}${fmtDurationMs(lat.p99_ms)} · ${lat.sample_count.toLocaleString()} timed`
+                  ? `p99: ${!lat.p99_bounded ? '>= ' : ''}${fmtDurationMs(lat.p99_ms, true)} · ${lat.sample_count.toLocaleString()} timed`
                   : 'No completed delivery timings in range'}
               </div>
               {lat?.censored_note ? (
@@ -548,14 +561,22 @@ export function MailAnalyticsView({
               </div>
             }
           >
-            <TimeSeriesStackedChart
-              points={tsQ.data?.points ?? []}
-              previousPoints={tsQ.data?.previous_points ?? []}
-              granularity={tsQ.data?.granularity ?? ov?.window?.granularity ?? 'day'}
-              mode={chartMode}
-              showCompare={compare}
-              onSelectBucket={() => onDrillToLedger?.({ domain: domain || undefined })}
-            />
+            {tsQ.isError ? (
+              <AlertBanner tone="danger" title="Failed to load timeline">
+                {(tsQ.error as Error)?.message ?? 'Unexpected error loading time-series data'}
+              </AlertBanner>
+            ) : tsQ.isLoading ? (
+              <SkeletonRows count={4} />
+            ) : (
+              <TimeSeriesStackedChart
+                points={tsQ.data?.points ?? []}
+                previousPoints={tsQ.data?.previous_points ?? []}
+                granularity={tsQ.data?.granularity ?? ov?.window?.granularity ?? 'day'}
+                mode={chartMode}
+                showCompare={compare}
+                onSelectBucket={() => onDrillToLedger?.({ domain: domain || undefined })}
+              />
+            )}
           </Card>
 
           {/* Funnel + Latency Distribution & Auth Posture */}

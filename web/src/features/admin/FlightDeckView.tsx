@@ -374,6 +374,12 @@ export function FlightDeckView({
               <div className="p-4">
                 <SkeletonRows count={2} />
               </div>
+            ) : ovQ.isError ? (
+              <div className="p-4">
+                <AlertBanner tone="danger" title="Failed to load overview status">
+                  {(ovQ.error as Error)?.message ?? 'Unable to query /api/v1/admin/overview'}
+                </AlertBanner>
+              </div>
             ) : totalTriageCount === 0 ? (
               <div className="flex items-center gap-3 px-5 py-4 text-xs text-on-success-container">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />

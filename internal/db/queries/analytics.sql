@@ -314,12 +314,12 @@ msg_enriched AS (
         COALESCE(rm.deferred_cnt, CASE WHEN COALESCE(rm.rcpt_cnt, 0) = 0 AND ml.final_status IN ('deferred', 'delivering') THEN 1 ELSE 0 END) AS deferred_cnt,
         COALESCE(rm.bounced_cnt, CASE WHEN COALESCE(rm.rcpt_cnt, 0) = 0 AND ml.final_status IN ('bounced', 'discarded') AND ml.spam_score < 5 AND ml.rule_id IS NULL THEN 1 ELSE 0 END) AS bounced_cnt,
         CASE
-            WHEN ml.final_status IN ('blocked', 'discarded', 'quarantined') AND (ml.spam_score >= 5 OR lower(ml.reason) LIKE '%spam%') AND ml.rule_id IS NULL
+            WHEN ml.final_status IN ('blocked', 'discarded', 'quarantined', 'rate_limited') AND (ml.spam_score >= 5 OR lower(ml.reason) LIKE '%spam%') AND ml.rule_id IS NULL
                 THEN GREATEST(COALESCE(rm.blocked_cnt, 0) + COALESCE(rm.quarantined_cnt, 0), 1)
             ELSE 0
         END AS blocked_spam_cnt,
         CASE
-            WHEN ml.final_status IN ('blocked', 'discarded', 'quarantined') AND NOT ((ml.spam_score >= 5 OR lower(ml.reason) LIKE '%spam%') AND ml.rule_id IS NULL)
+            WHEN ml.final_status IN ('blocked', 'discarded', 'quarantined', 'rate_limited') AND NOT ((ml.spam_score >= 5 OR lower(ml.reason) LIKE '%spam%') AND ml.rule_id IS NULL)
                 THEN GREATEST(COALESCE(rm.blocked_cnt, 0) + COALESCE(rm.quarantined_cnt, 0), 1)
             ELSE COALESCE(rm.blocked_cnt, 0)
         END AS blocked_policy_cnt,
@@ -466,7 +466,7 @@ SELECT
     SUM(COALESCE(rc.relayed_cnt, CASE WHEN COALESCE(rc.rcpt_cnt, 0) = 0 AND ml.final_status = 'relayed' THEN 1 ELSE 0 END))::bigint,
     SUM(COALESCE(rc.deferred_cnt, CASE WHEN COALESCE(rc.rcpt_cnt, 0) = 0 AND ml.final_status IN ('deferred', 'delivering') THEN 1 ELSE 0 END))::bigint,
     SUM(COALESCE(rc.bounced_cnt, CASE WHEN COALESCE(rc.rcpt_cnt, 0) = 0 AND ml.final_status = 'bounced' THEN 1 ELSE 0 END))::bigint,
-    SUM(COALESCE(rc.blocked_cnt, CASE WHEN COALESCE(rc.rcpt_cnt, 0) = 0 AND ml.final_status IN ('blocked', 'quarantined') THEN 1 ELSE 0 END))::bigint,
+    SUM(COALESCE(rc.blocked_cnt, CASE WHEN COALESCE(rc.rcpt_cnt, 0) = 0 AND ml.final_status IN ('blocked', 'quarantined', 'discarded', 'rate_limited') THEN 1 ELSE 0 END))::bigint,
     SUM(COALESCE(rc.complaint_cnt, CASE WHEN COALESCE(rc.rcpt_cnt, 0) = 0 AND ml.final_status = 'spam_complaint' THEN 1 ELSE 0 END))::bigint,
     COALESCE(SUM(ml.size_bytes), 0)::bigint,
     COALESCE(SUM(rc.lat_samples), 0)::bigint,
@@ -668,11 +668,12 @@ SELECT
     COALESCE(percentile_cont(0.99) WITHIN GROUP (ORDER BY GREATEST(r.delivery_latency_ms, r.latency_ms)), 0)::double precision AS p99_ms
 FROM mail_ledger_recipients r
 JOIN mail_ledger ml ON ml.id = r.ledger_id
+LEFT JOIN domains d ON d.id = ml.domain_id
 WHERE ml.created_at >= sqlc.arg(from_ts)::timestamptz
   AND ml.created_at < sqlc.arg(to_ts)::timestamptz
   AND r.status = 'delivered'
   AND GREATEST(r.delivery_latency_ms, r.latency_ms) > 0
-  AND (sqlc.arg(tenant_key)::text = '' OR COALESCE(ml.tenant_id::text, '__global__') = sqlc.arg(tenant_key))
+  AND (sqlc.arg(tenant_key)::text = '' OR COALESCE((COALESCE(ml.tenant_id, d.tenant_id))::text, '__global__') = sqlc.arg(tenant_key))
   AND (sqlc.arg(domain_name)::text = '' OR lower(ml.domain_name) = lower(sqlc.arg(domain_name)))
   AND (sqlc.arg(direction)::text = '' OR (
       CASE WHEN sqlc.arg(direction)::text = 'internal' THEN ml.is_internal = TRUE
@@ -944,26 +945,56 @@ ORDER BY occurred_at DESC
 LIMIT sqlc.arg(row_limit);
 
 -- name: ListServerMetricsSeries :many
+SELECT * FROM (
+    SELECT * FROM server_metrics_samples
+    WHERE sampled_at >= sqlc.arg(from_ts)::timestamptz
+      AND sampled_at < sqlc.arg(to_ts)::timestamptz
+    ORDER BY sampled_at DESC
+    LIMIT 2000
+) sub
+ORDER BY sampled_at ASC;
+
+-- name: GetLatestServerMetricsSample :one
 SELECT * FROM server_metrics_samples
+ORDER BY sampled_at DESC
+LIMIT 1;
+
+-- name: ListServerMetricsHourlySeries :many
+SELECT
+    date_trunc('hour', sampled_at)::timestamptz AS sampled_at,
+    COALESCE(AVG(cpu_percent), 0)::double precision AS cpu_percent,
+    COALESCE(AVG(load_1m), 0)::double precision AS load_1m,
+    COALESCE(AVG(load_5m), 0)::double precision AS load_5m,
+    COALESCE(AVG(mem_used_mb), 0)::bigint AS mem_used_mb,
+    COALESCE(MAX(mem_total_mb), 0)::bigint AS mem_total_mb,
+    COALESCE(MAX(disk_used_gb), 0)::double precision AS disk_used_gb,
+    COALESCE(MAX(disk_total_gb), 0)::double precision AS disk_total_gb,
+    COALESCE(AVG(net_rx_bps), 0)::bigint AS net_rx_bps,
+    COALESCE(AVG(net_tx_bps), 0)::bigint AS net_tx_bps,
+    COALESCE(MAX(mail_queue_depth), 0)::int AS mail_queue_depth,
+    COALESCE(MAX(fail2ban_banned_count), 0)::int AS fail2ban_banned_count
+FROM server_metrics_samples
 WHERE sampled_at >= sqlc.arg(from_ts)::timestamptz
   AND sampled_at < sqlc.arg(to_ts)::timestamptz
-ORDER BY sampled_at ASC
-LIMIT 2000;
+GROUP BY 1
+ORDER BY 1 ASC
+LIMIT 1000;
 
 -- name: QueryDataCoverageStats :one
 SELECT
     COUNT(*)::bigint AS raw_ledger_messages,
-    COALESCE(MIN(created_at), '1970-01-01T00:00:00Z'::timestamptz)::timestamptz AS earliest_ledger_at,
-    COALESCE(MAX(created_at), '1970-01-01T00:00:00Z'::timestamptz)::timestamptz AS latest_ledger_at,
-    COALESCE(MAX(updated_at), '1970-01-01T00:00:00Z'::timestamptz)::timestamptz AS latest_telemetry_at,
-    COUNT(*) FILTER (WHERE spf_result <> '' OR dkim_result <> '' OR dmarc_result <> '')::bigint AS auth_header_covered,
-    COUNT(*) FILTER (WHERE route_used LIKE 'relay:%' AND final_status = 'relayed')::bigint AS relay_unconfirmed_count,
-    COUNT(*) FILTER (WHERE final_status IN ('received', 'queued', 'accepted', 'delivering'))::bigint AS pending_unresolved_count
-FROM mail_ledger
-WHERE created_at >= sqlc.arg(from_ts)::timestamptz
-  AND created_at < sqlc.arg(to_ts)::timestamptz
-  AND (sqlc.arg(tenant_key)::text = '' OR COALESCE(tenant_id::text, '__global__') = sqlc.arg(tenant_key))
-  AND (sqlc.arg(domain_name)::text = '' OR lower(domain_name) = lower(sqlc.arg(domain_name)));
+    COALESCE(MIN(ml.created_at), '1970-01-01T00:00:00Z'::timestamptz)::timestamptz AS earliest_ledger_at,
+    COALESCE(MAX(ml.created_at), '1970-01-01T00:00:00Z'::timestamptz)::timestamptz AS latest_ledger_at,
+    COALESCE(MAX(ml.updated_at), '1970-01-01T00:00:00Z'::timestamptz)::timestamptz AS latest_telemetry_at,
+    COUNT(*) FILTER (WHERE ml.spf_result <> '' OR ml.dkim_result <> '' OR ml.dmarc_result <> '')::bigint AS auth_header_covered,
+    COUNT(*) FILTER (WHERE ml.route_used LIKE 'relay:%' AND ml.final_status = 'relayed')::bigint AS relay_unconfirmed_count,
+    COUNT(*) FILTER (WHERE ml.final_status IN ('received', 'queued', 'accepted', 'delivering'))::bigint AS pending_unresolved_count
+FROM mail_ledger ml
+LEFT JOIN domains d ON d.id = ml.domain_id
+WHERE ml.created_at >= sqlc.arg(from_ts)::timestamptz
+  AND ml.created_at < sqlc.arg(to_ts)::timestamptz
+  AND (sqlc.arg(tenant_key)::text = '' OR COALESCE((COALESCE(ml.tenant_id, d.tenant_id))::text, '__global__') = sqlc.arg(tenant_key))
+  AND (sqlc.arg(domain_name)::text = '' OR lower(ml.domain_name) = lower(sqlc.arg(domain_name)));
 
 -- name: ListAnalyticsAlerts :many
 SELECT * FROM analytics_alerts
@@ -1099,10 +1130,11 @@ SELECT
     COUNT(*)::bigint AS hit_count
 FROM mail_ledger ml
 LEFT JOIN mail_rules mr ON mr.id = ml.rule_id
+LEFT JOIN domains d ON d.id = ml.domain_id
 WHERE ml.created_at >= sqlc.arg(from_ts)::timestamptz
   AND ml.created_at < sqlc.arg(to_ts)::timestamptz
-  AND ml.final_status IN ('blocked', 'quarantined', 'discarded')
-  AND (sqlc.arg(tenant_key)::text = '' OR COALESCE(ml.tenant_id::text, '__global__') = sqlc.arg(tenant_key))
+  AND ml.final_status IN ('blocked', 'quarantined', 'discarded', 'rate_limited')
+  AND (sqlc.arg(tenant_key)::text = '' OR COALESCE((COALESCE(ml.tenant_id, d.tenant_id))::text, '__global__') = sqlc.arg(tenant_key))
   AND (sqlc.arg(domain_name)::text = '' OR lower(ml.domain_name) = lower(sqlc.arg(domain_name)))
 GROUP BY COALESCE(mr.name, 'Default Policy / Spam'), COALESCE(mr.id::text, ''), ml.direction, ml.final_status
 ORDER BY COUNT(*) DESC

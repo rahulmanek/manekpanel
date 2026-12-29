@@ -1029,27 +1029,41 @@ func (s *server) registerAnalyticsRoutes() {
 		f2bBans := liveSum.Fail2banBans
 		smtpConn := liveSum.SmtpConnections
 		tlsErrs := liveSum.SmtpTlsErrors
-		if settings.SecurityEventsRetentionDays > 0 && time.Since(sc.From) > time.Duration(settings.SecurityEventsRetentionDays)*24*time.Hour {
+		useDailyRollupTS := sc.To.Sub(sc.From) > 14*24*time.Hour ||
+			(settings.SecurityEventsRetentionDays > 0 && time.Since(sc.From) > time.Duration(settings.SecurityEventsRetentionDays)*24*time.Hour)
+		if useDailyRollupTS {
 			if rSum, rErr := s.store.Q.QuerySecuritySummaryFromRollups(ctx, db.QuerySecuritySummaryFromRollupsParams{
 				FromDate:   pgtype.Date{Time: sc.From.UTC(), Valid: true},
 				ToDate:     pgtype.Date{Time: sc.To.UTC(), Valid: true},
 				TenantKey:  sc.TenantKey,
 				DomainName: sc.Domain,
-			}); rErr == nil && (rSum.AuthFailed > authFailed || rSum.AuthSuccess > authSuccess) {
-				usingRollups = true
-				authFailed = rSum.AuthFailed
-				authSuccess = rSum.AuthSuccess
-				authBans = rSum.AuthBans
-				f2bBans = rSum.Fail2banBans
-				smtpConn = rSum.SmtpConnections
-				tlsErrs = rSum.SmtpTlsErrors
+			}); rErr == nil {
+				if rSum.AuthFailed > authFailed || rSum.AuthSuccess > authSuccess || rSum.AuthBans > authBans || rSum.Fail2banBans > f2bBans || rSum.SmtpConnections > smtpConn || rSum.SmtpTlsErrors > tlsErrs {
+					usingRollups = true
+				}
+				if rSum.AuthFailed > authFailed {
+					authFailed = rSum.AuthFailed
+				}
+				if rSum.AuthSuccess > authSuccess {
+					authSuccess = rSum.AuthSuccess
+				}
+				if rSum.AuthBans > authBans {
+					authBans = rSum.AuthBans
+				}
+				if rSum.Fail2banBans > f2bBans {
+					f2bBans = rSum.Fail2banBans
+				}
+				if rSum.SmtpConnections > smtpConn {
+					smtpConn = rSum.SmtpConnections
+				}
+				if rSum.SmtpTlsErrors > tlsErrs {
+					tlsErrs = rSum.SmtpTlsErrors
+				}
 			}
 		}
 
 		tsOut := make([]AnalyticsSecurityTSItem, 0, 64)
 		tsGran := "hour"
-		useDailyRollupTS := sc.To.Sub(sc.From) > 14*24*time.Hour ||
-			(settings.SecurityEventsRetentionDays > 0 && time.Since(sc.From) > time.Duration(settings.SecurityEventsRetentionDays)*24*time.Hour)
 		if useDailyRollupTS {
 			tsGran = "day"
 			rRows, _ := s.store.Q.ListSecurityTimeSeriesFromRollups(ctx, db.ListSecurityTimeSeriesFromRollupsParams{
@@ -1195,17 +1209,11 @@ func (s *server) registerAnalyticsRoutes() {
 		}
 
 		settings, _ := s.store.Q.GetAnalyticsSettings(ctx)
-		useRollups := sc.To.Sub(sc.From) > 14*24*time.Hour ||
+		span := sc.To.Sub(sc.From)
+		useRollups := span > 14*24*time.Hour ||
 			(settings.InfraRetentionDays > 0 && time.Since(sc.From) > time.Duration(settings.InfraRetentionDays)*24*time.Hour)
+		useHourlySeries := !useRollups && span > 32*time.Hour
 		resLabel := "1m_samples"
-
-		rows, err := s.store.Q.ListServerMetricsSeries(ctx, db.ListServerMetricsSeriesParams{
-			FromTs: sc.From,
-			ToTs:   sc.To,
-		})
-		if err != nil {
-			return nil, huma.Error500InternalServerError(err.Error())
-		}
 
 		toInfraPoint := func(r db.ServerMetricsSample) AnalyticsInfraPoint {
 			svcs := map[string]string{}
@@ -1227,16 +1235,25 @@ func (s *server) registerAnalyticsRoutes() {
 			}
 		}
 
-		pts := make([]AnalyticsInfraPoint, 0, len(rows))
+		var latestPtr *AnalyticsInfraPoint
+		if latestSample, lErr := s.store.Q.GetLatestServerMetricsSample(ctx); lErr == nil {
+			lp := toInfraPoint(latestSample)
+			latestPtr = &lp
+		}
+
+		pts := make([]AnalyticsInfraPoint, 0, 256)
 		if useRollups {
 			resLabel = "daily_rollups"
-			rRows, _ := s.store.Q.ListServerMetricsDailyRollups(ctx, db.ListServerMetricsDailyRollupsParams{
+			rRows, err := s.store.Q.ListServerMetricsDailyRollups(ctx, db.ListServerMetricsDailyRollupsParams{
 				FromDate: pgtype.Date{Time: sc.From.UTC(), Valid: true},
 				ToDate:   pgtype.Date{Time: sc.To.UTC(), Valid: true},
 			})
+			if err != nil {
+				return nil, huma.Error500InternalServerError(err.Error())
+			}
 			memTotalBaseline := int64(0)
-			if len(rows) > 0 {
-				memTotalBaseline = rows[len(rows)-1].MemTotalMb
+			if latestPtr != nil && latestPtr.MemTotalMB > 0 {
+				memTotalBaseline = latestPtr.MemTotalMB
 			}
 			for _, rr := range rRows {
 				var memUsedEst int64
@@ -1251,7 +1268,7 @@ func (s *server) registerAnalyticsRoutes() {
 					SampledAt:           rr.BucketDate.Time.UTC().Format(time.RFC3339),
 					CPUPercent:          rr.CpuAvg,
 					Load1m:              rr.Load1mAvg,
-					Load5m:              rr.Load1mMax,
+					Load5m:              0,
 					MemUsedMB:           memUsedEst,
 					MemTotalMB:          memTot,
 					DiskUsedGB:          rr.DiskUsedGbMax,
@@ -1263,9 +1280,43 @@ func (s *server) registerAnalyticsRoutes() {
 					ServicesStatus:      map[string]string{},
 				})
 			}
+		} else if useHourlySeries {
+			resLabel = "hourly_samples"
+			hRows, err := s.store.Q.ListServerMetricsHourlySeries(ctx, db.ListServerMetricsHourlySeriesParams{
+				FromTs: sc.From,
+				ToTs:   sc.To,
+			})
+			if err != nil {
+				return nil, huma.Error500InternalServerError(err.Error())
+			}
+			for _, hr := range hRows {
+				pts = append(pts, AnalyticsInfraPoint{
+					SampledAt:           hr.SampledAt.UTC().Format(time.RFC3339),
+					CPUPercent:          hr.CpuPercent,
+					Load1m:              hr.Load1m,
+					Load5m:              hr.Load5m,
+					MemUsedMB:           hr.MemUsedMb,
+					MemTotalMB:          hr.MemTotalMb,
+					DiskUsedGB:          hr.DiskUsedGb,
+					DiskTotalGB:         hr.DiskTotalGb,
+					NetRxBps:            hr.NetRxBps,
+					NetTxBps:            hr.NetTxBps,
+					MailQueueDepth:      hr.MailQueueDepth,
+					Fail2banBannedCount: hr.Fail2banBannedCount,
+					ServicesStatus:      map[string]string{},
+				})
+			}
 		}
-		if len(pts) == 0 {
+
+		if len(pts) == 0 && !useRollups {
 			resLabel = "1m_samples"
+			rows, err := s.store.Q.ListServerMetricsSeries(ctx, db.ListServerMetricsSeriesParams{
+				FromTs: sc.From,
+				ToTs:   sc.To,
+			})
+			if err != nil {
+				return nil, huma.Error500InternalServerError(err.Error())
+			}
 			step := 1
 			if len(rows) > 300 {
 				step = len(rows) / 300
@@ -1276,12 +1327,12 @@ func (s *server) registerAnalyticsRoutes() {
 			for i := 0; i < len(rows); i += step {
 				pts = append(pts, toInfraPoint(rows[i]))
 			}
+			if latestPtr == nil && len(rows) > 0 {
+				lp := toInfraPoint(rows[len(rows)-1])
+				latestPtr = &lp
+			}
 		}
-		var latestPtr *AnalyticsInfraPoint
-		if len(rows) > 0 {
-			lp := toInfraPoint(rows[len(rows)-1])
-			latestPtr = &lp
-		} else if s.agent != nil {
+		if latestPtr == nil && s.agent != nil {
 			// Live snapshot fallback before first ticker fires
 			if st, aErr := s.agent.SystemStatus(ctx); aErr == nil && st != nil {
 				svcs := map[string]string{}

@@ -128,6 +128,10 @@ func (s *server) reconcileAnalyticsIncremental(ctx context.Context) error {
 			} else if ledgerRetentionCutoff.IsZero() || !hrUTC.Before(ledgerRetentionCutoff) {
 				// Only clear empty hourly bucket if inside raw ledger window; never erase historical rollups whose raw rows expired.
 				_ = q.DeleteHourlyRollupsForHour(ctx, hrUTC)
+				dKey := hrUTC.Format("2006-01-02")
+				if _, ok := dirtyDates[dKey]; !ok {
+					dirtyDates[dKey] = time.Date(hrUTC.Year(), hrUTC.Month(), hrUTC.Day(), 0, 0, 0, 0, time.UTC)
+				}
 			}
 
 			// Compare-and-delete by dirty_gen: if a concurrent transaction wrote to hrUTC

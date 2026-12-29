@@ -35,6 +35,10 @@ type analyticsMockDB struct {
 	ledger   map[uuid.UUID]db.MailLedger
 	events   map[string]struct{} // source|extID dedup simulator
 	secEvents []db.InsertMailSecurityEventParams
+	secRollup *[6]int64
+	infraLatest *db.ServerMetricsSample
+	infraHourly []db.ListServerMetricsHourlySeriesRow
+	infraDaily  []db.ServerMetricsDailyRollup
 	rcpts    map[string]db.MailLedgerRecipient // ledger_id|email
 	sqlLog   []string
 }
@@ -75,6 +79,31 @@ func (m *analyticsMockDB) Query(_ context.Context, sql string, args ...any) (pgx
 	m.mu.Unlock()
 
 	switch {
+	case strings.Contains(sql, "name: ListServerMetricsHourlySeries"):
+		var out [][]any
+		m.mu.Lock()
+		for _, hr := range m.infraHourly {
+			out = append(out, []any{
+				hr.SampledAt, hr.CpuPercent, hr.Load1m, hr.Load5m,
+				hr.MemUsedMb, hr.MemTotalMb, hr.DiskUsedGb, hr.DiskTotalGb,
+				hr.NetRxBps, hr.NetTxBps, hr.MailQueueDepth, hr.Fail2banBannedCount,
+			})
+		}
+		m.mu.Unlock()
+		return &analyticsSliceRows{rows: out}, nil
+	case strings.Contains(sql, "name: ListServerMetricsDailyRollups"):
+		var out [][]any
+		m.mu.Lock()
+		for _, rr := range m.infraDaily {
+			out = append(out, []any{
+				rr.BucketDate, rr.SampleCount, rr.CpuAvg, rr.CpuMax,
+				rr.Load1mAvg, rr.Load1mMax, rr.MemUsedPctAvg, rr.MemUsedPctMax,
+				rr.DiskUsedGbMax, rr.NetRxBpsAvg, rr.NetTxBpsAvg,
+				rr.QueueDepthAvg, rr.QueueDepthMax, rr.Fail2banBannedMax, rr.UpdatedAt,
+			})
+		}
+		m.mu.Unlock()
+		return &analyticsSliceRows{rows: out}, nil
 	case strings.Contains(sql, "name: ListTopAttackingIPs"):
 		return &analyticsSliceRows{rows: [][]any{
 			{"203.0.113.44", int64(38), int64(2), int64(4), time.Now().UTC()},
@@ -209,6 +238,46 @@ func (m *analyticsMockDB) QueryRow(_ context.Context, sql string, args ...any) p
 			*(dest[4].(*int64)) = 9
 			*(dest[5].(*int64)) = 3
 			*(dest[6].(*int64)) = 0
+			return nil
+		})
+
+	case strings.Contains(sql, "name: GetLatestServerMetricsSample"):
+		if m.infraLatest == nil {
+			return qaFnRow(func(...any) error { return pgx.ErrNoRows })
+		}
+		s := *m.infraLatest
+		return qaFnRow(func(dest ...any) error {
+			*(dest[0].(*int64)) = s.ID
+			*(dest[1].(*time.Time)) = s.SampledAt
+			*(dest[2].(*float64)) = s.CpuPercent
+			*(dest[3].(*float64)) = s.Load1m
+			*(dest[4].(*float64)) = s.Load5m
+			*(dest[5].(*int64)) = s.MemUsedMb
+			*(dest[6].(*int64)) = s.MemTotalMb
+			*(dest[7].(*float64)) = s.DiskUsedGb
+			*(dest[8].(*float64)) = s.DiskTotalGb
+			*(dest[9].(*int64)) = s.NetRxBps
+			*(dest[10].(*int64)) = s.NetTxBps
+			*(dest[11].(*int32)) = s.MailQueueDepth
+			*(dest[12].(*int32)) = s.Fail2banBannedCount
+			*(dest[13].(*json.RawMessage)) = s.ServicesStatus
+			return nil
+		})
+
+	case strings.Contains(sql, "name: QuerySecuritySummaryFromRollups"):
+		if m.secRollup == nil {
+			return qaFnRow(func(dest ...any) error {
+				for i := 0; i < 6; i++ {
+					*(dest[i].(*int64)) = 0
+				}
+				return nil
+			})
+		}
+		vals := *m.secRollup
+		return qaFnRow(func(dest ...any) error {
+			for i, v := range vals {
+				*(dest[i].(*int64)) = v
+			}
 			return nil
 		})
 
@@ -948,5 +1017,132 @@ func TestSyncTelemetryAndOutboundIPSurvivesSlowReload(t *testing.T) {
 	if !strings.Contains(joined, "x:WebHook/set") || !strings.Contains(joined, "x:Action/set") ||
 		!strings.Contains(joined, "x:SystemSettings/set") || !strings.Contains(joined, "x:MtaRoute/get") {
 		t.Fatalf("expected subsequent sync steps after slow ReloadSettings (%v) to succeed without expired context; calls=%v", totalElapsed, calls)
+	}
+}
+
+func TestAnalyticsSecurityAndInfraRollupQueries(t *testing.T) {
+	now := time.Now().UTC()
+	ownerID := uuid.New()
+	ownerTok := "sec-infra-owner-tok"
+
+	mock := &analyticsMockDB{
+		aCfg: db.AnalyticsSetting{
+			ID:                          1,
+			AnalyticsRetentionDays:      400,
+			InfraRetentionDays:          90,
+			SecurityEventsRetentionDays: 90,
+			AnomalyAlertsEnabled:        true,
+		},
+		secRollup: &[6]int64{12, 95, 9, 4, 250, 3},
+		infraLatest: &db.ServerMetricsSample{
+			ID:             77,
+			SampledAt:      now,
+			CpuPercent:     14.5,
+			Load1m:         0.42,
+			Load5m:         0.38,
+			MemUsedMb:      2048,
+			MemTotalMb:     8192,
+			DiskUsedGb:     24.0,
+			DiskTotalGb:    120.0,
+			NetRxBps:       1024,
+			NetTxBps:       2048,
+			MailQueueDepth: 3,
+			ServicesStatus: []byte(`{"stalwart":"active"}`),
+		},
+		infraHourly: []db.ListServerMetricsHourlySeriesRow{
+			{SampledAt: now.Add(-48 * time.Hour), CpuPercent: 10.0, Load1m: 0.2, Load5m: 0.15, MemUsedMb: 2000, MemTotalMb: 8192},
+			{SampledAt: now.Add(-1 * time.Hour), CpuPercent: 14.5, Load1m: 0.42, Load5m: 0.38, MemUsedMb: 2048, MemTotalMb: 8192},
+		},
+		infraDaily: []db.ServerMetricsDailyRollup{
+			{
+				BucketDate:    pgtype.Date{Time: now.AddDate(0, 0, -20), Valid: true},
+				SampleCount:   1440,
+				CpuAvg:        11.2,
+				Load1mAvg:     0.31,
+				Load1mMax:     2.95,
+				MemUsedPctAvg: 25.0,
+				DiskUsedGbMax: 23.0,
+				UpdatedAt:     now,
+			},
+		},
+		sessions: map[string]db.GetSessionByTokenHashRow{
+			crypto.HashSHA256Hex(ownerTok): {
+				ID: uuid.New(), UserID: ownerID, TokenHash: crypto.HashSHA256Hex(ownerTok),
+				ExpiresAt: now.Add(time.Hour), UserEmail: "owner@example.com", UserRole: "owner",
+			},
+		},
+	}
+
+	cfg := config.Load()
+	srv := newServer(cfg, &db.Store{Q: db.New(mock)}, nil, nil, nil, nil)
+
+	// 1. Security 30d window should surface rollup bans/tls counts even when rollup auth_failed <= liveSum auth_failed (38).
+	secReq := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/analytics/security?from=%s&to=%s",
+		now.AddDate(0, 0, -30).Format(time.RFC3339), now.Format(time.RFC3339)), nil)
+	secReq.AddCookie(&http.Cookie{Name: "panel_session", Value: ownerTok})
+	secW := httptest.NewRecorder()
+	srv.handler().ServeHTTP(secW, secReq)
+	if secW.Code != http.StatusOK {
+		t.Fatalf("security endpoint status=%d body=%s", secW.Code, secW.Body.String())
+	}
+	var secBody struct {
+		Summary struct {
+			AuthFailed   int64 `json:"auth_failed"`
+			AuthBans     int64 `json:"auth_bans"`
+			Fail2banBans int64 `json:"fail2ban_bans"`
+			SmtpTlsErrs  int64 `json:"smtp_tls_errors"`
+			UsingRollups bool  `json:"using_rollups"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal(secW.Body.Bytes(), &secBody); err != nil {
+		t.Fatal(err)
+	}
+	if secBody.Summary.AuthFailed != 38 || secBody.Summary.AuthBans != 9 || secBody.Summary.Fail2banBans != 4 || secBody.Summary.SmtpTlsErrs != 3 || !secBody.Summary.UsingRollups {
+		t.Fatalf("unexpected merged security summary: %+v", secBody.Summary)
+	}
+
+	// 2. Infrastructure 7d window uses hourly_samples and returns true latest sample.
+	infReq7 := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/analytics/infrastructure?from=%s&to=%s",
+		now.AddDate(0, 0, -7).Format(time.RFC3339), now.Format(time.RFC3339)), nil)
+	infReq7.AddCookie(&http.Cookie{Name: "panel_session", Value: ownerTok})
+	infW7 := httptest.NewRecorder()
+	srv.handler().ServeHTTP(infW7, infReq7)
+	if infW7.Code != http.StatusOK {
+		t.Fatalf("infra 7d status=%d body=%s", infW7.Code, infW7.Body.String())
+	}
+	var inf7 struct {
+		Resolution string `json:"resolution"`
+		Points     []any  `json:"points"`
+		Latest     struct {
+			Load5m float64 `json:"load_5m"`
+		} `json:"latest"`
+	}
+	_ = json.Unmarshal(infW7.Body.Bytes(), &inf7)
+	if inf7.Resolution != "hourly_samples" || len(inf7.Points) != 2 || inf7.Latest.Load5m != 0.38 {
+		t.Fatalf("unexpected 7d infra response: %+v", inf7)
+	}
+
+	// 3. Infrastructure 30d window uses daily_rollups without falsely assigning load_1m_max into load_5m.
+	infReq30 := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/analytics/infrastructure?from=%s&to=%s",
+		now.AddDate(0, 0, -30).Format(time.RFC3339), now.Format(time.RFC3339)), nil)
+	infReq30.AddCookie(&http.Cookie{Name: "panel_session", Value: ownerTok})
+	infW30 := httptest.NewRecorder()
+	srv.handler().ServeHTTP(infW30, infReq30)
+	if infW30.Code != http.StatusOK {
+		t.Fatalf("infra 30d status=%d body=%s", infW30.Code, infW30.Body.String())
+	}
+	var inf30 struct {
+		Resolution string `json:"resolution"`
+		Points     []struct {
+			Load1m float64 `json:"load_1m"`
+			Load5m float64 `json:"load_5m"`
+		} `json:"points"`
+		Latest struct {
+			Load5m float64 `json:"load_5m"`
+		} `json:"latest"`
+	}
+	_ = json.Unmarshal(infW30.Body.Bytes(), &inf30)
+	if inf30.Resolution != "daily_rollups" || len(inf30.Points) != 1 || inf30.Points[0].Load5m != 0 || inf30.Latest.Load5m != 0.38 {
+		t.Fatalf("unexpected 30d infra response: %+v", inf30)
 	}
 }
