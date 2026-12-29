@@ -101,14 +101,6 @@ export function TimeSeriesStackedChart({
     return m
   }, [points, previousPoints, mode, showCompare])
 
-  if (points.length === 0) {
-    return (
-      <div className="flex h-56 items-center justify-center rounded border border-dashed border-outline-variant bg-surface-container-lowest/40 text-xs text-on-surface-variant">
-        No time-series data recorded in the selected range.
-      </div>
-    )
-  }
-
   const width = 880
   const height = 220
   const padL = 44
@@ -117,11 +109,11 @@ export function TimeSeriesStackedChart({
   const padB = 28
   const innerW = width - padL - padR
   const innerH = height - padT - padB
-  const colW = innerW / points.length
+  const colW = innerW / Math.max(1, points.length)
   const barW = Math.max(3, Math.min(28, colW * 0.7))
 
   const comparePath = useMemo(() => {
-    if (!showCompare || previousPoints.length === 0) return ''
+    if (!showCompare || points.length === 0 || previousPoints.length === 0) return ''
     const len = Math.min(points.length, previousPoints.length)
     const coords: string[] = []
     for (let i = 0; i < len; i++) {
@@ -133,6 +125,14 @@ export function TimeSeriesStackedChart({
     }
     return coords.join(' ')
   }, [showCompare, previousPoints, points.length, colW, innerH, maxY, mode])
+
+  if (points.length === 0) {
+    return (
+      <div className="flex h-56 items-center justify-center rounded border border-dashed border-outline-variant bg-surface-container-lowest/40 text-xs text-on-surface-variant">
+        No time-series data recorded in the selected range.
+      </div>
+    )
+  }
 
   const active = hoverIdx !== null && points[hoverIdx] ? points[hoverIdx] : null
   const activePrev = hoverIdx !== null && previousPoints[hoverIdx] ? previousPoints[hoverIdx] : null
